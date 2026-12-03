@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { SITE } from '@/config/site'
@@ -14,8 +15,15 @@ const copy = {
   ar: { search: 'ابحث عن المنتجات والعلامات التجارية', nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.' },
 }
 
-function Wordmark({ locale }: { locale: Locale }) {
-  return <Link href={pathFor(locale)} className="wordmark"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>{SITE.names[locale]}</Link>
+const wordmarkImages = {
+  header: { en: '/brand/Qiwam-English-Dark.svg', ar: '/brand/Qiwam-Arabic-Dark.svg' },
+  footer: { en: '/brand/Qiwam-English-Light.svg', ar: '/brand/Qiwam-Arabic-Light.svg' },
+} satisfies Record<'header' | 'footer', Record<Locale, string>>
+
+function Wordmark({ locale, variant }: { locale: Locale; variant: 'header' | 'footer' }) {
+  return <Link href={pathFor(locale)} className="wordmark">
+    <Image src={wordmarkImages[variant][locale]} alt={SITE.names[locale]} width={144} height={48} />
+  </Link>
 }
 
 export function StoreHeader({ locale }: { locale: Locale }) {
@@ -35,7 +43,7 @@ export function StoreHeader({ locale }: { locale: Locale }) {
         }}>{other === 'ar' ? 'العربية' : 'English'}</a>
       </div></div>
       <div className="site-width store-toolbar">
-        <Wordmark locale={locale} />
+        <Wordmark locale={locale} variant="header" />
         <form className="global-search" action={pathFor(locale, '/products')} role="search">
           <label className="visually-hidden" htmlFor="store-search">{ui.search[locale]}</label>
           <input id="store-search" type="search" name="q" placeholder={t.search} maxLength={120} />
@@ -60,7 +68,7 @@ export function StoreHeader({ locale }: { locale: Locale }) {
 
 export function StoreFooter({ locale }: { locale: Locale }) {
   return <footer className="store-footer"><div className="site-width footer-grid">
-    <div><Wordmark locale={locale} /><p>{copy[locale].footer}</p></div>
+    <div><Wordmark locale={locale} variant="footer" /><p>{copy[locale].footer}</p></div>
     <nav aria-label={copy[locale].nav}>{Object.entries(departments).map(([code, label]) =>
       <Link key={code} href={pathFor(locale, '/departments/' + code)}>{label[locale]}</Link>)}</nav>
     <nav aria-label={ui.catalog[locale]}>

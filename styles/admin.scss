@@ -3,7 +3,6 @@
 .admin-shell { min-height: 100dvh; display: grid; grid-template-columns: 14.25rem minmax(0, 1fr); }
 .admin-sidebar { background: var(--deep); color: #fff; padding: 1.35rem .9rem; }
 .admin-wordmark { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 760; }
-.admin-wordmark span { font: 750 1.45rem/1.1 'Qawam Cairo', Tahoma, sans-serif; }
 .admin-sidebar .admin-wordmark { color: #fff; margin: .35rem .6rem 1.55rem; }
 .admin-sidebar nav { display: grid; gap: .26rem; align-items: stretch; }
 .admin-sidebar nav a { display: flex; min-height: 2.75rem; align-items: center; color: #f4faf5; border-radius: .55rem; padding: .42rem .66rem; font-size: .9rem; text-decoration: none; }

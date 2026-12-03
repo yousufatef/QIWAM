@@ -1,3 +1,4 @@
+import Image from 'next/image'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { AdminNavigation, AdminSession } from '@/components/admin/navigation'
@@ -10,7 +11,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return <div className="admin-shell">
     <a href="#admin-content" className="skip-link">Skip to content</a>
     <aside className="admin-sidebar">
-      <Link className="admin-wordmark" href="/admin"><span lang="ar">قوام</span> Qawam Admin</Link>
+      <Link className="admin-wordmark" href="/admin" aria-label="Qawam Admin">
+        <Image src="/brand/Qiwam-English-Light.svg" alt="" width={144} height={48} />
+      </Link>
       <AdminNavigation role={actor.role} />
     </aside>
     <div className="admin-workspace">
