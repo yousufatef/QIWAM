@@ -1,0 +1,39 @@
+@font-face {
+  font-family: 'Qawam Manrope';
+  src: url('/fonts/manrope-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Qawam Cairo';
+  src: url('/fonts/cairo-arabic.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+:root {
+  --surface: #ffffff;
+  --canvas: #f8f7f3;
+  --text: #182b23;
+  --muted: #56665d;
+  --line: #d7dfd8;
+  --field-line: #829488;
+  --accent: #21563f;
+  --accent-hover: #173d2d;
+  --on-accent: #ffffff;
+  --accent-soft: #e9f0e8;
+  --deep: #183b2d;
+  --cream: #f3ede2;
+  --gold: #80591e;
+  --blush: #f2e5e3;
+  --lavender: #ece8f3;
+  --mint: #e4eee8;
+  --error: #a62925;
+  --focus: #916625;
+  --overlay: #17271fb8;
+  --radius: .875rem;
+  --radius-lg: 1.5rem;
+  --shadow: 0 12px 32px #19342912;
+  --font-ui: 'Qawam Manrope', 'Segoe UI', sans-serif;
+  --layout: min(100% - clamp(2rem, 7vw, 7rem), 80rem);
+}
+:root[lang=ar] { --font-ui: 'Qawam Cairo', 'Qawam Manrope', Tahoma, sans-serif; }

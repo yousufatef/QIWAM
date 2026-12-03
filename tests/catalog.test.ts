@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import { launchAssortment } from '../config/assortment'
+import { categories, departments } from '../config/catalog'
+import { compareCatalog, filterCatalog } from '../lib/catalog/discovery'
+import { validateBag } from '../lib/catalog/bag'
+import { localized, validateProduct } from '../lib/catalog/rules'
+import type { Product, PublicProduct, Variant, Verification } from '../lib/catalog/types'
+import { isCurrentApproval, productFingerprint } from '../server/modules/catalog/verification'
+import { reviewEvidence } from '../server/modules/catalog/service'
+import app from '../server/app'
+
+const bilingual = (en: string, ar = '') => ({ en, ar })
+function sku(patch: Partial<Variant> = {}): Variant {
+  return { id: 'sku-1', sku: 'ABC', pack: { amount: 150, unit: 'g' }, active: true, stock: 8, price: 400, sortOrder: 0, images: [], ...patch }
+}
+function product(category: string, type: string, variants: Variant[] = [sku()]): PublicProduct {
+  return {
+    id: 'product-1', slug: 'product', department: categories[category].department, category, type,
+    title: bilingual('Example', 'مثال'), description: bilingual('Description'), images: [], goals: [],
+    attributes: {}, facts: [], active: true, featured: false, imported: false, sortOrder: 0,
+    createdAt: '2026-12-03T00:00:00.000Z', variants,
+  }
+}
+function label(product: Product) {
+  product.servingSize = bilingual('1 scoop (30 g)', 'مكيال واحد (٣٠ جم)')
+  product.servings = 30
+}
+
+describe('approved launch configuration', () => {
+  it('retains exactly 5 departments, 18 categories, 27 products and 31 variants', () => {
+    expect(Object.keys(departments)).toHaveLength(5)
+    expect(Object.keys(categories)).toHaveLength(18)
+    expect(launchAssortment).toHaveLength(27)
+    expect(launchAssortment.reduce((total, item) => total + item.variants.length, 0)).toBe(31)
+    expect(launchAssortment.filter(item => item.department === 'sports-supplements').map(item => item.type)).not.toContain('eaa-powder')
+  })
+})
+
+describe('validation and discovery', () => {
+  it('detects duplicate pack, flavor and normalized weight combinations', () => {
+    const item = product('protein-powders', 'whey-isolate', [
+      sku({ flavor: 'chocolate', pack: { amount: 1000, unit: 'g' } }),
+      sku({ id: 'sku-2', sku: 'SKU2', flavor: 'chocolate', pack: { amount: 1, unit: 'kg' } }),
+    ])
+    label(item)
+    item.facts = [{ code: 'protein', amount: 25, unit: 'g' }]
+    expect(validateProduct(item, [])).toEqual(['DUPLICATE_VARIANT'])
+  })
+
+  it('requires the same variant to match flavor, price and stock filters', () => {
+    const item = product('protein-powders', 'whey-isolate', [
+      sku({ flavor: 'chocolate', price: 600 }),
+      sku({ id: 'sku-2', sku: 'SKU2', flavor: 'chocolate', price: 300, stock: 0 }),
+      sku({ id: 'sku-3', sku: 'SKU3', flavor: 'strawberry', price: 450 }),
+    ])
+    expect(filterCatalog([item], { flavor: 'chocolate', price: 'under-500', available: true })).toEqual([])
+    expect(filterCatalog([item], { flavor: 'strawberry', price: 'under-500', available: true })[0].variant.sku).toBe('SKU3')
+  })
+
+  it('supports overlapping skin types and English fallback', () => {
+    const item = product('facial-cleansers', 'gentle-hydrating')
+    item.attributes.skinType = ['dry', 'sensitive']
+    expect(validateProduct(item, ['skinType'])).toEqual([])
+    expect(validateProduct(item, [])).toContain('INVALID_ATTRIBUTE:skinType')
+    expect(filterCatalog([item], { skinType: ['oily', 'sensitive'] })).toHaveLength(1)
+    expect(localized(bilingual('Fallback'), 'ar')).toBe('Fallback')
+  })
+
+  it('requires separately declared EPA and DHA, along with separate pack and serving data', () => {
+    const item = product('omega-3', 'fish-oil', [sku({ pack: { amount: 30, unit: 'count' } })])
+    label(item)
+    item.facts = [{ code: 'fish-oil', amount: 2, unit: 'g' }]
+    expect(validateProduct(item, [])).toEqual(expect.arrayContaining(['FACT_REQUIRED:ABC:epa', 'FACT_REQUIRED:ABC:dha', 'PACK_COUNT_REQUIRED:ABC']))
+    item.variants[0].packCount = 30
+    item.facts.push({ code: 'epa', amount: 300, unit: 'mg' }, { code: 'dha', amount: 200, unit: 'mg' })
+    expect(validateProduct(item, [])).toEqual([])
+  })
+})
+
+describe('compare and SKU approval', () => {
+  it('compares like bases and suppresses winners and specialized facts across categories', () => {
+    const a = product('protein-powders', 'whey-isolate')
+    const b = product('protein-powders', 'whey-concentrate-blend')
+    label(a); label(b)
+    a.facts = [{ code: 'protein', amount: 25, unit: 'g' }]
+    b.facts = [{ code: 'protein', amount: 22000, unit: 'mg' }]
+    expect(compareCatalog(a, b, 'ar')?.rows[0].winner).toBe('a')
+    b.servingSize = bilingual('2 scoops (60 g)', 'مكيالان (٦٠ جم)')
+    expect(compareCatalog(a, b, 'en')?.rows).toEqual([])
+    expect(compareCatalog(a, product('shampoo', 'everyday-shampoo'), 'en')).toMatchObject({ limited: true, rows: [], servingWinner: null })
+  })
+
+  it('retains approval on routine stock and price edits and fails closed on changed labels or expiration', () => {
+    const item = product('omega-3', 'fish-oil')
+    const variant = item.variants[0]
+    const beforeExpiry = new Date('2026-12-03T09:00:00Z')
+    const approval: Verification = {
+      variantId: variant.id, fingerprint: productFingerprint(item, variant), status: 'approved',
+      classification: 'Test classification', authorization: 'Test evidence', labelReference: 'Test label',
+      warnings: 'Test warnings', allowedClaims: 'Test claims', channelEvidence: 'Test channel',
+      approvedBy: 'owner', approvedAt: beforeExpiry.toISOString(), expiresOn: '2026-12-03',
+    }
+    expect(isCurrentApproval(item, { ...variant, stock: 3, price: 900 }, approval, beforeExpiry)).toBe(true)
+    expect(isCurrentApproval(item, { ...variant, packCount: 60 }, approval, beforeExpiry)).toBe(false)
+    expect(isCurrentApproval(item, variant, approval, new Date('2026-12-03T22:10:00Z'))).toBe(false)
+    expect(isCurrentApproval(item, variant, { ...approval, status: 'pending' }, beforeExpiry)).toBe(false)
+  })
+
+  it('guards the admin catalog and verification endpoints before processing unauthenticated requests', async () => {
+    const response = await app.request('/api/admin/variants/123/review', { method: 'POST' })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ error: { code: 'AUTHENTICATION_REQUIRED' } })
+    expect((await app.request('/api/health')).status).toBe(200)
+    expect((await app.request('/api/admin/products/import', { method: 'POST' })).status).toBe(401)
+  })
+
+  it('checks the owner role before a staff member can approve evidence', async () => {
+    await expect(reviewEvidence('sku-1', { outcome: 'approved', fingerprint: 'test', reviewVersion: 'test' },
+      { id: 'staff', role: 'staff' })).rejects.toMatchObject({ status: 403, code: 'OWNER_REQUIRED' })
+  })
+
+  it('uses a structured error for an invalid public catalog filter', async () => {
+    const response = await app.request('/api/products?price=invalid')
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: { code: 'INVALID_REQUEST' } })
+  })
+
+  it('refreshes the bag from current eligible variants and removes unavailable SKU IDs', () => {
+    const item = product('shampoo', 'everyday-shampoo', [sku({ stock: 3, price: 120 })])
+    expect(validateBag([item], [
+      { kind: 'variant', id: 'sku-1', qty: 2 },
+      { kind: 'variant', id: 'sku-1', qty: 2 },
+      { kind: 'variant', id: 'ineligible', qty: 1 },
+    ])).toMatchObject({ refreshed: [{ id: 'sku-1', price: 120, qty: 3 }], removed: ['ineligible'] })
+  })
+})

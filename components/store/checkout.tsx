@@ -1,0 +1,164 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { money, pathFor } from '@/lib/catalog/copy'
+import { localized } from '@/lib/catalog/rules'
+import { egyptPhone, trackingStorageKey, type DeliveryZone, type OrderReceipt, type QuoteView } from '@/lib/commerce'
+import type { Locale } from '@/lib/catalog/types'
+import { removePurchased, revalidateBag, useBagLines } from './bag'
+import { commerceCopy, commerceMessage, commerceRequest, CommerceRequestError } from './commerce-copy'
+import { OrderSummary } from './order-summary'
+
+const checkoutKey = 'qawam:checkout-key'
+const fields = ['customerName', 'phone', 'email', 'city', 'address'] as const
+type Field = typeof fields[number]
+
+export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZone[] }) {
+  const router = useRouter()
+  const bag = useBagLines()
+  const t = commerceCopy[locale]
+  const [ready, setReady] = useState(false)
+  const [zone, setZone] = useState('')
+  const [promo, setPromo] = useState('')
+  const [review, setReview] = useState<{ quote: QuoteView; lines: string }>()
+  const [busy, setBusy] = useState<'quote' | 'place'>()
+  const [message, setMessage] = useState('')
+  const [validation, setValidation] = useState<Field[]>([])
+  const form = useRef<HTMLFormElement>(null)
+  const keyRef = useRef<string>(null)
+  const recovering = useRef(false)
+  const finish = useRef(false)
+  const lines = bag.map(({ id, qty }) => ({ id, qty }))
+  const lineKey = JSON.stringify(lines)
+  const reviewed = review?.lines === lineKey ? review.quote : undefined
+
+  const complete = useCallback(async (receipt: OrderReceipt) => {
+    if (finish.current) return
+    finish.current = true
+    try { sessionStorage.setItem(trackingStorageKey(receipt.number), receipt.lookupToken) } catch { /* Tracking lookup remains available. */ }
+    try { await removePurchased(receipt.lines) } catch { /* The order has already committed. */ }
+    try { sessionStorage.removeItem(checkoutKey) } catch { /* No persisted checkout key. */ }
+    router.replace(pathFor(locale, '/checkout/success') + '?n=' + encodeURIComponent(receipt.number))
+  }, [locale, router])
+
+  useEffect(() => {
+    if (recovering.current) return
+    recovering.current = true
+    async function prepare() {
+      let key: string | null = null
+      try { key = sessionStorage.getItem(checkoutKey) } catch { /* The checkout can start without a saved key. */ }
+      if (key) {
+        keyRef.current = key
+        try {
+          await complete(await commerceRequest<OrderReceipt>('/orders/receipt', {}, key))
+          return
+        } catch { /* A prior attempt may not have committed. */ }
+      }
+      try {
+        if ((await revalidateBag()).adjusted) setMessage(t.bagChanged)
+      } catch { setMessage(t.generic) }
+      setReady(true)
+    }
+    void prepare()
+  }, [complete, t.bagChanged, t.generic])
+
+  async function refresh() {
+    if (!zone) {
+      setMessage(t.invalidZone)
+      form.current?.querySelector<HTMLSelectElement>('[name=zone]')?.focus()
+      return
+    }
+    setBusy('quote')
+    setMessage('')
+    setReview(undefined)
+    try {
+      const quote = await commerceRequest<QuoteView>('/quote', { lines, zone, promo: promo.trim() || undefined })
+      setReview({ quote, lines: lineKey })
+      const prices = new Map(bag.map(line => [line.id, line.price]))
+      if (quote.lines.some(line => prices.get(line.id) !== line.unitPrice)) setMessage(t.changed)
+    } catch (error) { setMessage(commerceMessage(error, locale)) }
+    finally { setBusy(undefined) }
+  }
+
+  async function place(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!reviewed || busy || finish.current) return
+    const data = new FormData(event.currentTarget)
+    const read = (key: string) => String(data.get(key) ?? '').trim()
+    const phone = egyptPhone(read('phone'))
+    if (!phone) {
+      setValidation(['phone'])
+      setMessage(t.phoneError)
+      form.current?.querySelector<HTMLInputElement>('[name=phone]')?.focus()
+      return
+    }
+    setBusy('place')
+    setValidation([])
+    setMessage('')
+    try {
+      const key = keyRef.current ?? crypto.randomUUID()
+      keyRef.current = key
+      try { sessionStorage.setItem(checkoutKey, key) } catch { /* Retries in this view still use the same key. */ }
+      await complete(await commerceRequest<OrderReceipt>('/orders', {
+        lines, zone, promo: promo.trim() || undefined, locale, fingerprint: reviewed.fingerprint,
+        customer: { customerName: read('customerName'), phone, email: read('email') || undefined, city: read('city'),
+          address: read('address'), landmark: read('landmark') || undefined, notes: read('notes') || undefined },
+      }, key))
+    } catch (error) {
+      if (error instanceof CommerceRequestError && ['QUOTE_CHANGED', 'OUT_OF_STOCK', 'INVALID_PROMO', 'DELIVERY_UNAVAILABLE'].includes(error.code)) setReview(undefined)
+      const details = error instanceof CommerceRequestError ? error.details : undefined
+      if (Array.isArray(details)) {
+        const issues = fields.filter(field => details.some(item => typeof item === 'string' && item.startsWith('customer.' + field + ':')))
+        setValidation(issues)
+        if (issues.length) form.current?.querySelector<HTMLElement>('[name="' + issues[0] + '"]')?.focus()
+      }
+      setMessage(commerceMessage(error, locale))
+    } finally { setBusy(undefined) }
+  }
+
+  const errorText: Record<Field, string> = { customerName: t.nameError, phone: t.phoneError, email: t.emailError, city: t.cityError, address: t.addressError }
+  const invalid = (field: Field) => ({ 'aria-invalid': validation.includes(field) || undefined,
+    'aria-describedby': validation.includes(field) ? 'error-' + field : undefined })
+  const errorFor = (field: Field) => validation.includes(field) && <span id={'error-' + field} className="error">{errorText[field]}</span>
+  const selected = reviewed?.zone ?? zones.find(item => item.code === zone)
+  const confirmDisabled = !reviewed || Boolean(busy)
+  return <div className="stack commerce-page">
+    <Link href={pathFor(locale, '/bag')}>{t.back}</Link><h1>{t.checkout}</h1>
+    {!ready ? <p role="status">{t.loading}</p> : !bag.length || !zones.length ?
+      <><p className="panel" role="status">{!bag.length ? t.noBag : t.unavailable}</p>
+        {message && <p role="status">{message}</p>}</> :
+      <form className="commerce-grid" ref={form} onSubmit={place} aria-busy={Boolean(busy)}>
+        <div className="stack">
+          <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.contact}</legend>
+            <label>{t.name}<input name="customerName" autoComplete="name" required minLength={2} maxLength={80} {...invalid('customerName')} />{errorFor('customerName')}</label>
+            <label>{t.phone}<input name="phone" autoComplete="tel" type="tel" dir="ltr" required maxLength={40} {...invalid('phone')} />{errorFor('phone')}</label>
+            <label>{t.email}<input name="email" autoComplete="email" type="email" dir="ltr" maxLength={254} {...invalid('email')} />{errorFor('email')}</label>
+          </fieldset>
+          <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.delivery}</legend>
+            <label>{t.zone}<select name="zone" autoComplete="address-level1" value={zone} onChange={event => { setZone(event.target.value); setReview(undefined) }} required>
+              <option value="">{t.chooseZone}</option>
+              {zones.map(item => <option key={item.code} value={item.code}>{localized(item.name, locale)} · {money(item.fee, locale)} · {item.daysMin}–{item.daysMax} {t.days}</option>)}
+            </select></label>
+            {selected && <small>{t.deliveryEstimate} <bdi>{selected.daysMin}–{selected.daysMax}</bdi> {t.days}</small>}
+            <label>{t.city}<input name="city" required minLength={2} maxLength={60} autoComplete="address-level2" {...invalid('city')} />{errorFor('city')}</label>
+            <label>{t.address}<input name="address" required minLength={5} maxLength={200} autoComplete="street-address" {...invalid('address')} />{errorFor('address')}</label>
+            <label>{t.landmark}<input name="landmark" maxLength={500} /></label>
+            <label>{t.notes}<textarea name="notes" maxLength={500} rows={3} /></label>
+          </fieldset>
+        </div>
+        <aside className="panel checkout-summary stack">
+          <h2>{t.summary}</h2>
+          {reviewed ? <><OrderSummary locale={locale} order={reviewed} />
+            {reviewed.freeShippingRemaining > 0 && <small>{t.remaining} <bdi>{money(reviewed.freeShippingRemaining, locale)}</bdi></small>}</> :
+            <ul className="order-summary-lines">{bag.map(line => <li key={line.id}><strong>{localized(line.title, locale)}</strong><bdi>×{line.qty}</bdi></li>)}</ul>}
+          <label>{t.applyPromo}<input name="promo" dir="ltr" maxLength={32} value={promo} disabled={Boolean(busy)} onChange={event => { setPromo(event.target.value); setReview(undefined) }} /></label>
+          <button type="button" className="secondary" disabled={Boolean(busy)} onClick={refresh}>{busy === 'quote' ? t.reviewing : t.review}</button>
+          <p><strong>{t.cod}</strong><br />{t.codHint}</p>
+          {message && <p role="alert" className="commerce-feedback">{message}</p>}
+          <button type="submit" disabled={confirmDisabled}>{busy === 'place' ? t.submitting : t.place}</button>
+        </aside>
+      </form>}
+  </div>
+}

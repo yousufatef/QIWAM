@@ -1,0 +1,293 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from 'drizzle-orm'
+import type { z } from 'zod'
+import { governorates } from '../../../config/delivery'
+import { variantLabel } from '../../../lib/catalog/copy'
+import { egyptPhone, eligiblePromo, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type TrackingView } from '../../../lib/commerce'
+import type { Actor } from '../../../lib/catalog/types'
+import { database } from '../../db'
+import { commerceOrderEvents, commerceOrderItems, commerceOrders, commercePromos, commerceTrackingLimits, deliveryZones } from '../../db/commerce-schema'
+import { catalogProducts, catalogVariants } from '../../db/schema'
+import { CatalogError } from '../../shared/errors'
+import { eligibleCatalog, lockCatalog, type Transaction } from '../catalog/service'
+import { orderNumber, type PlaceInput, type QuoteInput, type fulfillmentInput, type orderQuery, type promoInput, type transitionInput, type zoneInput } from './schemas'
+
+type ZoneRow = typeof deliveryZones.$inferSelect
+type VariantRow = typeof catalogVariants.$inferSelect
+type Order = typeof commerceOrders.$inferSelect
+
+function zoneView(row: ZoneRow): DeliveryZone | undefined {
+  const { code, fee, daysMin, daysMax, active } = row
+  if (active && fee !== null && daysMin !== null && daysMax !== null) return { code, name: governorates[code], fee, daysMin, daysMax }
+}
+
+export async function activeZones() {
+  return (await database().select().from(deliveryZones).orderBy(asc(deliveryZones.code))).flatMap(row => {
+    const zone = zoneView(row)
+    return zone ? [zone] : []
+  })
+}
+
+function requestedQuantities(lines: QuoteInput['lines']) {
+  const quantities = new Map<string, number>()
+  for (const line of lines) quantities.set(line.id, (quantities.get(line.id) ?? 0) + line.qty)
+  if ([...quantities.values()].some(qty => qty > 20)) throw new CatalogError(422, 'QUANTITY_LIMIT')
+  return quantities
+}
+
+async function makeQuote(tx: Transaction, input: QuoteInput, lock: boolean) {
+  const quantities = requestedQuantities(input.lines)
+  const ids = [...quantities.keys()].sort()
+  const zoneQuery = tx.select().from(deliveryZones).where(eq(deliveryZones.code, input.zone))
+  const [zoneRow] = await (lock ? zoneQuery.for('share') : zoneQuery)
+  const zone = zoneRow && zoneView(zoneRow)
+  if (!zone) throw new CatalogError(422, 'DELIVERY_UNAVAILABLE')
+  const locked = lock ? await tx.select().from(catalogVariants).where(inArray(catalogVariants.id, ids))
+    .orderBy(asc(catalogVariants.id)).for('update') : []
+  const products = await eligibleCatalog(tx, { variantIds: ids })
+  const byId = new Map(products.flatMap(product => product.variants.map(variant => [variant.id, { product, variant }] as const)))
+  const failures = ids.filter(id => {
+    const stock = byId.get(id)?.variant.stock
+    return stock === undefined || (stock !== null && stock < (quantities.get(id) ?? 0))
+  })
+  if (failures.length) throw new CatalogError(409, 'OUT_OF_STOCK', failures)
+  const lines = ids.map(id => {
+    const item = byId.get(id)
+    if (!item) throw new CatalogError(409, 'OUT_OF_STOCK', [id])
+    const { product, variant } = item
+    return {
+      id, qty: quantities.get(id) ?? 0, sku: variant.sku, title: product.title,
+      option: { en: variantLabel(variant, 'en'), ar: variantLabel(variant, 'ar') },
+      unitPrice: variant.price, image: (variant.images[0] ?? product.images[0])?.url ?? null,
+    }
+  })
+  const subtotal = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0)
+  const promoQuery = tx.select().from(commercePromos).where(eq(commercePromos.code, input.promo ?? ''))
+  const [record] = input.promo ? await (lock ? promoQuery.for('update') : promoQuery) : []
+  if (input.promo && (!record || !eligiblePromo(record, subtotal, new Date()))) throw new CatalogError(422, 'INVALID_PROMO')
+  const priced = totals(subtotal, zone.fee, record)
+  const fingerprint = createHash('sha256').update(JSON.stringify([lines, zone, priced, record?.code])).digest('hex')
+  return { quote: { ...priced, zone, lines, fingerprint } satisfies QuoteView, locked, promo: record }
+}
+
+export async function quote(input: QuoteInput) {
+  return database().transaction(async tx => (await makeQuote(tx, input, false)).quote,
+    { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+function commerceHmac(scope: string, value: string) {
+  const secret = process.env.ADMIN_JWT_SECRET
+  if (!secret || secret.length < 32) throw new Error('Commerce signing secret is unavailable')
+  return createHmac('sha256', secret).update('commerce:' + scope + ':' + value).digest('base64url')
+}
+function trackingToken(order: Pick<Order, 'id' | 'number'>) {
+  return commerceHmac('tracking', order.id + ':' + order.number)
+}
+async function setStock(tx: Transaction, variant: VariantRow, stock: number) {
+  await tx.update(catalogVariants).set({ payload: { ...variant.payload, stock } }).where(eq(catalogVariants.id, variant.id))
+}
+async function bumpCatalogVersions(tx: Transaction, productIds: Set<string>) {
+  if (productIds.size) await tx.update(catalogProducts).set({ version: sql`${catalogProducts.version} + 1` })
+    .where(inArray(catalogProducts.id, [...productIds]))
+}
+
+export async function replayOrder(key: string) {
+  const [order] = await database().select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
+  return order && receipt(database(), order)
+}
+
+export async function placeOrder(key: string, input: PlaceInput) {
+  return database().transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(20261204, hashtext(${key}))`)
+    const [existing] = await tx.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
+    if (existing) return receipt(tx, existing)
+
+    await lockCatalog(tx)
+    const { quote, locked, promo } = await makeQuote(tx, input, true)
+    if (quote.fingerprint !== input.fingerprint) throw new CatalogError(409, 'QUOTE_CHANGED')
+    const number = 'QW-' + randomBytes(8).toString('hex').toUpperCase()
+    const orderRef = { id: crypto.randomUUID(), number }
+    const lookupToken = trackingToken(orderRef)
+    const [order] = await tx.insert(commerceOrders).values({
+      ...orderRef, idempotencyKey: key, locale: input.locale, ...input.customer, zoneCode: quote.zone.code, zoneName: quote.zone.name,
+      daysMin: quote.zone.daysMin, daysMax: quote.zone.daysMax, subtotal: quote.subtotal, discount: quote.discount,
+      deliveryFee: quote.deliveryFee, total: quote.total, promoCode: promo?.code,
+    }).returning()
+    const changed = new Set<string>()
+    const snapshots = []
+    const variants = new Map(locked.map(variant => [variant.id, variant]))
+    for (const { id, ...line } of quote.lines) {
+      const variant = variants.get(id)
+      if (!variant) throw new CatalogError(409, 'OUT_OF_STOCK', [id])
+      const stock = variant.payload.stock
+      if (stock !== null) {
+        await setStock(tx, variant, stock - line.qty)
+        changed.add(variant.productId)
+      }
+      snapshots.push({ ...line, orderId: order.id, variantId: id, deducted: stock === null ? 0 : line.qty })
+    }
+    await bumpCatalogVersions(tx, changed)
+    await tx.insert(commerceOrderItems).values(snapshots)
+    await tx.insert(commerceOrderEvents).values({ orderId: order.id, status: 'pending' })
+    if (promo) await tx.update(commercePromos).set({ usedCount: promo.usedCount + 1 }).where(eq(commercePromos.code, promo.code))
+    return { number, lookupToken, total: order.total, lines: quote.lines.map(({ id, qty }) => ({ id, qty })) }
+  })
+}
+
+type Reader = Transaction | ReturnType<typeof database>
+async function receipt(reader: Reader, order: Order): Promise<OrderReceipt> {
+  const lines = await reader.select({ id: commerceOrderItems.variantId, qty: commerceOrderItems.qty })
+    .from(commerceOrderItems).where(eq(commerceOrderItems.orderId, order.id))
+  return { number: order.number, lookupToken: trackingToken(order), total: order.total, lines }
+}
+const notFound = () => new CatalogError(404, 'ORDER_NOT_FOUND')
+
+export async function orderDetail(number: string) {
+  return database().transaction(async tx => {
+    const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.number, number))
+    if (!order) throw notFound()
+    return { order, ...await history(tx, order.id) }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+function history(reader: Reader, id: string) {
+  return Promise.all([
+    reader.select().from(commerceOrderItems).where(eq(commerceOrderItems.orderId, id)).orderBy(asc(commerceOrderItems.id)),
+    reader.select().from(commerceOrderEvents).where(eq(commerceOrderEvents.orderId, id)).orderBy(asc(commerceOrderEvents.id)),
+  ]).then(([items, events]) => ({ items, events }))
+}
+
+export const orderPageSize = 25
+export async function listOrders(params: z.infer<typeof orderQuery>) {
+  const { q, status, from, to, page } = params
+  const term = q && '%' + q.replace(/[\\%_]/g, char => '\\' + char) + '%'
+  const phone = q && egyptPhone(q)
+  const dateAtCairo = (date: string) => sql`(${date}::date::timestamp at time zone 'Africa/Cairo')`
+  const filters = and(status ? eq(commerceOrders.status, status) : undefined,
+    from ? gte(commerceOrders.createdAt, dateAtCairo(from)) : undefined,
+    to ? lt(commerceOrders.createdAt, sql`((${to}::date + 1)::timestamp at time zone 'Africa/Cairo')`) : undefined,
+    term ? or(ilike(commerceOrders.number, term), ilike(commerceOrders.customerName, term),
+      phone ? eq(commerceOrders.phone, phone) : ilike(commerceOrders.phone, term)) : undefined)
+  return database().transaction(async tx => {
+    const [{ total }] = await tx.select({ total: count() }).from(commerceOrders).where(filters)
+    const items = await tx.select().from(commerceOrders).where(filters).orderBy(desc(commerceOrders.createdAt), asc(commerceOrders.number))
+      .limit(orderPageSize).offset((page - 1) * orderPageSize)
+    return { items, total }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+async function restore(tx: Transaction, order: Order) {
+  await lockCatalog(tx)
+  const items = await tx.select().from(commerceOrderItems).where(eq(commerceOrderItems.orderId, order.id))
+  const finite = items.filter(item => item.deducted > 0)
+  if (finite.length) {
+    const rows = await tx.select().from(catalogVariants).where(inArray(catalogVariants.id, finite.map(item => item.variantId)))
+      .orderBy(asc(catalogVariants.id)).for('update')
+    const changed = new Set<string>()
+    for (const item of finite) {
+      const variant = rows.find(row => row.id === item.variantId)
+      if (!variant) throw new CatalogError(409, 'RESTORATION_FAILED')
+      if (variant.payload.stock === null) continue
+      const restored = item.deducted - item.restored
+      const stock = variant.payload.stock + restored
+      if (stock > 2147483647) throw new CatalogError(409, 'RESTORATION_FAILED')
+      await setStock(tx, variant, stock)
+      changed.add(variant.productId)
+      await tx.update(commerceOrderItems).set({ restored: item.restored + restored }).where(eq(commerceOrderItems.id, item.id))
+    }
+    await bumpCatalogVersions(tx, changed)
+  }
+  if (order.promoCode) await tx.update(commercePromos).set({ usedCount: sql`greatest(0, ${commercePromos.usedCount} - 1)` })
+    .where(eq(commercePromos.code, order.promoCode))
+}
+
+export async function transitionOrder(number: string, change: z.infer<typeof transitionInput>, actor: Actor) {
+  return database().transaction(async tx => {
+    const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.number, number)).for('update')
+    if (!order) throw notFound()
+    if (order.status !== change.from) throw new CatalogError(409, 'ORDER_STATUS_CHANGED')
+    if (!transitions[order.status].includes(change.to)) throw new CatalogError(422, 'INVALID_TRANSITION')
+    if (change.to === 'cancelled') {
+      if (!change.reason) throw new CatalogError(422, 'CANCELLATION_REASON_REQUIRED')
+      if (['shipped', 'out_for_delivery'].includes(order.status) && !change.returned) throw new CatalogError(422, 'CONFIRM_PHYSICAL_RETURN')
+      await restore(tx, order)
+    }
+    const now = new Date()
+    await tx.update(commerceOrders).set({ status: change.to, updatedAt: now }).where(eq(commerceOrders.id, order.id))
+    await tx.insert(commerceOrderEvents).values({ orderId: order.id, actorId: actor.id, status: change.to,
+      note: change.to === 'cancelled' ? change.reason : undefined, at: now })
+    return { status: change.to }
+  })
+}
+
+export async function fulfillOrder(number: string, values: z.infer<typeof fulfillmentInput>) {
+  const [order] = await database().update(commerceOrders).set({ ...values, updatedAt: new Date() })
+    .where(and(eq(commerceOrders.number, number), inArray(commerceOrders.status, ['pending', 'confirmed', 'shipped', 'out_for_delivery'])))
+    .returning({ number: commerceOrders.number })
+  if (!order) throw new CatalogError(409, 'FULFILLMENT_UNAVAILABLE')
+  return order
+}
+
+function requireOwner(actor: Actor) {
+  if (actor.role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+}
+export async function deliverySettings(actor: Actor) {
+  requireOwner(actor)
+  return database().select().from(deliveryZones).orderBy(asc(deliveryZones.code))
+}
+export async function saveDelivery(values: z.infer<typeof zoneInput>, actor: Actor) {
+  requireOwner(actor)
+  return (await database().insert(deliveryZones).values(values).onConflictDoUpdate({ target: deliveryZones.code, set: values }).returning())[0]
+}
+export async function promotionSettings(actor: Actor) {
+  requireOwner(actor)
+  return database().select().from(commercePromos).orderBy(asc(commercePromos.code))
+}
+export async function savePromotion(input: z.infer<typeof promoInput>, actor: Actor) {
+  requireOwner(actor)
+  return database().transaction(async tx => {
+    const [current] = await tx.select().from(commercePromos).where(eq(commercePromos.code, input.code)).for('update')
+    if (current && input.usageLimit !== null && input.usageLimit < current.usedCount) throw new CatalogError(422, 'PROMO_LIMIT_BELOW_USAGE')
+    const values = { ...input, expiresAt: input.expiresAt ? new Date(input.expiresAt) : null }
+    return (await tx.insert(commercePromos).values(values).onConflictDoUpdate({ target: commercePromos.code, set: values }).returning())[0]
+  })
+}
+
+export async function limitTracking(ip: string) {
+  const key = commerceHmac('tracking-limit', ip)
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + 600000)
+  const expired = lte(commerceTrackingLimits.expiresAt, now)
+  const db = database()
+  const [row] = await db.insert(commerceTrackingLimits).values({ key, hits: 1, expiresAt })
+    .onConflictDoUpdate({ target: commerceTrackingLimits.key, set: {
+      hits: sql`case when ${expired} then 1 else ${commerceTrackingLimits.hits} + 1 end`,
+      expiresAt: sql`case when ${expired} then excluded."expiresAt" else ${commerceTrackingLimits.expiresAt} end`,
+    }, setWhere: or(expired, lt(commerceTrackingLimits.hits, 10)) }).returning({ hits: commerceTrackingLimits.hits })
+  if (!row) throw new CatalogError(429, 'TRACKING_RATE_LIMIT')
+  if (row.hits === 1) await db.delete(commerceTrackingLimits).where(lt(commerceTrackingLimits.expiresAt, now))
+}
+
+const trackingMismatch = () => new CatalogError(404, 'TRACKING_NOT_FOUND')
+export async function lookup(number: string, phone: string, ip: string) {
+  await limitTracking(ip)
+  const normalized = egyptPhone(phone)
+  if (!normalized || !orderNumber.test(number)) throw trackingMismatch()
+  const [order] = await database().select().from(commerceOrders)
+    .where(and(eq(commerceOrders.number, number), eq(commerceOrders.phone, normalized)))
+  if (!order) throw trackingMismatch()
+  return { number, token: trackingToken(order) }
+}
+
+export async function track(number: string, token: string): Promise<TrackingView> {
+  if (!orderNumber.test(number) || !/^[\w-]{43}$/.test(token)) throw trackingMismatch()
+  return database().transaction(async tx => {
+    const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.number, number))
+    if (!order || !timingSafeEqual(Buffer.from(token), Buffer.from(trackingToken(order)))) throw trackingMismatch()
+    const { items, events } = await history(tx, order.id)
+    const { status, subtotal, discount, deliveryFee, total, city, zoneName, locale, daysMin, daysMax, courier, courierReference } = order
+    return { number, status, subtotal, discount, deliveryFee, total, city, zone: zoneName, locale, daysMin, daysMax, courier, courierReference,
+      lines: items.map(({ variantId, sku, title, option, unitPrice, qty, image }) => ({ id: variantId, sku, title, option, unitPrice, qty, image })),
+      events: events.map(({ status, at }) => ({ status, at: at.toISOString() })),
+    }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}

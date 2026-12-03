@@ -1,0 +1,75 @@
+'use client'
+
+import Link from 'next/link'
+import { useState } from 'react'
+import { launchAssortment } from '@/config/assortment'
+import { categories, departments, flavorLabels } from '@/config/catalog'
+import { money } from '@/lib/catalog/copy'
+import { wellness } from '@/lib/catalog/rules'
+import type { TaxonomyRecord } from '@/lib/catalog/types'
+import type { Saved } from './catalog'
+
+export function AdminRecords({ area, items, tree }: { area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[] }) {
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const search = query.trim().toLocaleLowerCase()
+  const visible = items.filter(({ product }) => {
+    if (area === 'verification' && !wellness(product)) return false
+    if (status && product.active !== (status === 'published')) return false
+    return !search || [product.title.en, product.title.ar, product.slug, ...product.variants.map(variant => variant.sku)]
+      .some(value => value.toLocaleLowerCase().includes(search))
+  })
+  const variants = visible.flatMap(({ product }) =>
+    product.variants.filter(variant => !search || [product.title.en, product.title.ar, product.slug, variant.sku]
+      .some(value => value.toLocaleLowerCase().includes(search))).map(variant => ({ product, variant })))
+  const editPath = (slug: string) => '/admin/products/' + encodeURIComponent(slug)
+  const title = area === 'inventory' ? 'SKU inventory and prices' : area === 'verification' ? 'Products requiring verification' : 'Catalog products'
+  return <div className="stack">
+    <div className="admin-list-controls">
+      <label>Search {area === 'inventory' ? 'inventory' : 'products'}<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Product name, slug, or SKU" /></label>
+      {area === 'products' && <label>Publication status<select value={status} onChange={event => setStatus(event.target.value)}>
+        <option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option>
+      </select></label>}
+    </div>
+    {(area === 'inventory' ? variants.length === 0 : visible.length === 0) ? <p className="panel" role="status">
+      {search || status ? 'No records match these filters.' : area === 'inventory' ? 'No variants have been recorded yet.' : area === 'verification' ? 'No Health & Wellness products have been added yet.' : 'No products yet. Create a product or use an approved template below.'}
+    </p> : <div className="panel scroll admin-table" tabIndex={0} role="region" aria-label={title}>
+      <table>
+        <caption>{title}</caption>
+        {area === 'inventory' ? <>
+          <thead><tr><th scope="col">SKU</th><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Stock</th><th scope="col">State</th></tr></thead>
+          <tbody>{variants.map(({ product, variant }) => <tr key={variant.id}>
+            <th scope="row"><Link href={editPath(product.slug) + '#' + variant.id} aria-label={'Edit SKU ' + variant.sku}>{variant.sku || 'Unassigned SKU'}</Link></th>
+            <td>{product.title.en || product.slug}</td><td>{money(variant.price, 'en')}</td>
+            <td>{variant.stock ?? 'Unlimited'}</td><td>{variant.active ? 'Active' : 'Inactive'}</td>
+          </tr>)}</tbody>
+        </> : <>
+          <thead><tr><th scope="col">Product</th><th scope="col">Category</th><th scope="col">Variants</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+          <tbody>{visible.map(({ product }) => <tr key={product.id}>
+            <th scope="row">{product.title.en || product.slug}</th>
+            <td>{tree.find(item => item.kind === 'category' && item.code === product.category)?.label.en ?? categories[product.category]?.label.en ?? product.category}</td>
+            <td>{product.variants.length}</td>
+            <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? 'Published' : 'Draft'}</span></td>
+            <td>{area === 'verification' ? <Link href={'/admin/verification/' + encodeURIComponent(product.slug)} aria-label={'Review ' + (product.title.en || product.slug)}>Review SKUs</Link> :
+              <Link href={editPath(product.slug)} aria-label={'Edit ' + (product.title.en || product.slug)}>Edit</Link>}</td>
+          </tr>)}</tbody>
+        </>}
+      </table>
+    </div>}
+    {area === 'products' && <details className="panel admin-templates">
+      <summary>Approved assortment templates</summary>
+      <div className="cards">{launchAssortment.map(item => {
+        const existing = items.find(({ product }) => product.slug === item.type && product.category === item.category && product.type === item.type)
+        return <article className="panel stack" key={item.type}>
+          <small>{departments[item.department].en} · {item.variants.length} planned {item.variants.length === 1 ? 'variant' : 'variants'}</small>
+          <h3>{item.title.en}</h3>
+          {item.variants.some(option => option.packTarget) && <ul>{item.variants.map((option, index) =>
+            <li key={index}>{[option.flavor && flavorLabels[option.flavor].en, option.packTarget].filter(Boolean).join(' · ')}</li>)}</ul>}
+          <Link href={existing ? editPath(existing.product.slug) : '/admin/products/create/new?template=' + encodeURIComponent(item.type)}>
+            {existing ? 'Edit existing draft' : 'Start from template'}
+          </Link>
+        </article>
+      })}</div>
+    </details>}
+  </div>
+}

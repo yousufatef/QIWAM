@@ -1,0 +1,286 @@
+import { eq, inArray, sql } from 'drizzle-orm'
+import { categories, defaultTaxonomy } from '../../../config/catalog'
+import { validateProduct, wellness } from '../../../lib/catalog/rules'
+import type { Actor, Product, PublicProduct, TaxonomyRecord, Verification } from '../../../lib/catalog/types'
+import { database } from '../../db'
+import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
+import { CatalogError } from '../../shared/errors'
+import { isCurrentApproval, productFingerprint, reviewVersion } from './verification'
+
+type Db = ReturnType<typeof database>
+export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
+type Reader = Db | Transaction
+
+export type EditRecord = { product: Product; version: number }
+
+function owner(actor: Actor) {
+  if (actor.role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+}
+
+function categoryDefinition(code: string) {
+  if (!Object.hasOwn(categories, code)) throw new CatalogError(404, 'CATEGORY_NOT_FOUND')
+  return categories[code]
+}
+
+async function records(reader: Reader, slug?: string, variantIds?: string[]): Promise<EditRecord[]> {
+  const selected = variantIds ? await reader.select().from(catalogVariants).where(inArray(catalogVariants.id, variantIds)) : undefined
+  if (selected && !selected.length) return []
+  const products = await reader.select().from(catalogProducts).where(selected
+    ? inArray(catalogProducts.id, [...new Set(selected.map(variant => variant.productId))])
+    : slug ? eq(catalogProducts.slug, slug) : undefined)
+  if (!products.length) return []
+  const variants = selected ?? await reader.select().from(catalogVariants).where(inArray(catalogVariants.productId, products.map(product => product.id)))
+  return products.map(row => ({
+    version: row.version,
+    product: {
+      ...row.payload, id: row.id, slug: row.slug, category: row.category, brand: row.brand ?? undefined,
+      variants: variants.filter(variant => variant.productId === row.id).map(({ id, sku, payload }) => ({ ...payload, id, sku })),
+    },
+  }))
+}
+
+async function verifyRecords(reader: Reader, variantIds: string[]) {
+  const rows = variantIds.length ? await reader.select().from(catalogVerifications).where(inArray(catalogVerifications.variantId, variantIds)) : []
+  return new Map(rows.map(row => [row.variantId, row.record]))
+}
+
+async function assigned(reader: Reader, code: string) {
+  const [row] = await reader.select().from(catalogCategories).where(eq(catalogCategories.code, code))
+  return row?.optionalAttributes ?? categoryDefinition(code).optional
+}
+
+const taxonomyKey = ({ kind, code }: Pick<TaxonomyRecord, 'kind' | 'code'>) => kind + ':' + code
+
+export async function taxonomy(reader?: Reader): Promise<TaxonomyRecord[]> {
+  if (!reader && !process.env.DATABASE_URL) return defaultTaxonomy()
+  const rows = await (reader ?? database()).select().from(catalogTaxonomy)
+  const overrides = new Map(rows.map(row => [row.key, row.payload]))
+  return defaultTaxonomy().map(record => overrides.get(taxonomyKey(record)) ?? record)
+    .sort((left, right) => left.sortOrder - right.sortOrder || left.code.localeCompare(right.code))
+}
+
+export async function saveTaxonomy(record: TaxonomyRecord) {
+  const key = taxonomyKey(record)
+  if (!defaultTaxonomy().some(item => taxonomyKey(item) === key)) throw new CatalogError(404, 'TAXONOMY_NOT_FOUND')
+  await database().transaction(async tx => {
+    await lockCatalog(tx)
+    await tx.insert(catalogTaxonomy).values({ key, kind: record.kind, payload: record }).onConflictDoUpdate({
+      target: catalogTaxonomy.key, set: { payload: record },
+    })
+  })
+  return record
+}
+
+export async function publicCatalog(slug?: string): Promise<PublicProduct[]> {
+  if (!process.env.DATABASE_URL) return []
+  return database().transaction(tx => eligibleCatalog(tx, { slug }), { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+export async function eligibleCatalog(tx: Transaction, { slug, variantIds }: { slug?: string; variantIds?: string[] }): Promise<PublicProduct[]> {
+    const active = new Set((await taxonomy(tx)).filter(record => record.active).map(taxonomyKey))
+    const list = (await records(tx, slug, variantIds)).filter(({ product }) =>
+      product.active && active.has('category:' + product.category) && active.has('department:' + categories[product.category]?.department),
+    )
+    const eligibility = await verifyRecords(tx, list.filter(({ product }) => wellness(product)).flatMap(({ product }) => product.variants.map(variant => variant.id)))
+    return list.flatMap(({ product }) => {
+      const variants = product.variants.filter(variant =>
+        variant.active && (!wellness(product) || isCurrentApproval(product, variant, eligibility.get(variant.id))),
+      )
+      const visible = variants.map(variant => {
+        const copy = { ...variant }
+        delete copy.vitaminCSource
+        return copy
+      })
+      return visible.length ? [{ ...product, variants: visible, department: categories[product.category].department }] : []
+    })
+}
+
+export async function listBrands() {
+  if (!process.env.DATABASE_URL) return []
+  return database().select().from(catalogBrands).orderBy(catalogBrands.slug)
+}
+
+export async function saveBrand(value: typeof catalogBrands.$inferInsert) {
+  return database().insert(catalogBrands).values(value).onConflictDoUpdate({
+    target: catalogBrands.slug,
+    set: { name: value.name, country: value.country ?? null, description: value.description ?? null, logo: value.logo ?? null },
+  }).returning()
+}
+
+export async function adminCatalog() {
+  return records(database())
+}
+
+export async function adminProduct(slug: string) {
+  return database().transaction(async tx => {
+    const [result] = await records(tx, slug)
+    if (!result) throw new CatalogError(404, 'PRODUCT_NOT_FOUND')
+    const verifications = await verifyRecords(tx, result.product.variants.map(variant => variant.id))
+    return {
+      ...result,
+      verification: result.product.variants.flatMap(variant => {
+        const record = verifications.get(variant.id)
+        return record ? [{ ...record, current: isCurrentApproval(result.product, variant, record), reviewVersion: reviewVersion(record) }] : []
+      }),
+    }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+export async function lockCatalog(tx: Transaction) {
+  await tx.execute(sql`select pg_advisory_xact_lock(20261203, 1)`)
+}
+
+export async function categoryAssignments() {
+  const assignedRows = await database().select().from(catalogCategories)
+  return Object.fromEntries(Object.entries(categories).map(([code, definition]) =>
+    [code, assignedRows.find(row => row.code === code)?.optionalAttributes ?? definition.optional],
+  ))
+}
+
+export async function saveAssignments(actor: Actor, code: string, optionalAttributes: string[]) {
+  owner(actor)
+  const definition = categoryDefinition(code)
+  if (new Set(optionalAttributes).size !== optionalAttributes.length ||
+      optionalAttributes.some(attribute => !definition.optional.includes(attribute))) {
+    throw new CatalogError(422, 'INVALID_ATTRIBUTE_ASSIGNMENTS')
+  }
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const conflicts = (await records(tx)).filter(({ product }) => product.category === code &&
+      Object.keys(product.attributes).some(attribute => !definition.required.includes(attribute) && !optionalAttributes.includes(attribute)))
+    if (conflicts.length) throw new CatalogError(409, 'ATTRIBUTES_IN_USE', conflicts.map(({ product }) => product.slug))
+    await tx.insert(catalogCategories).values({ code, optionalAttributes }).onConflictDoUpdate({
+      target: catalogCategories.code, set: { optionalAttributes },
+    })
+    return optionalAttributes
+  })
+}
+
+async function saveInTransaction(tx: Transaction, product: Product, version: number, actor: Actor) {
+  categoryDefinition(product.category)
+  const [existing] = await tx.select().from(catalogProducts).where(eq(catalogProducts.id, product.id))
+  if ((existing?.version ?? 0) !== version) throw new CatalogError(409, 'CATALOG_VERSION_CONFLICT')
+  if (existing && existing.slug !== product.slug) throw new CatalogError(422, 'PUBLISHED_IDENTITY_IS_STABLE')
+  if (product.brand) {
+    const [brand] = await tx.select().from(catalogBrands).where(eq(catalogBrands.slug, product.brand))
+    if (!brand) throw new CatalogError(422, 'INVALID_BRAND')
+  }
+  const problems = validateProduct(product, await assigned(tx, product.category))
+  if (problems.length) throw new CatalogError(422, 'INVALID_CATALOG_PRODUCT', problems)
+  const storedVariants = existing ? await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)) : []
+  if (storedVariants.some(row => !product.variants.some(variant => variant.id === row.id))) {
+    throw new CatalogError(422, 'DEACTIVATE_VARIANTS_INSTEAD')
+  }
+  const approvals = await verifyRecords(tx, product.variants.map(variant => variant.id))
+  const invalidated: Verification[] = []
+  for (const variant of product.variants) {
+    const oldApproval = approvals.get(variant.id)
+    if (oldApproval?.status === 'approved' && (!wellness(product) || productFingerprint(product, variant) !== oldApproval.fingerprint)) {
+      invalidated.push({ ...oldApproval, status: 'pending', approvedBy: undefined, approvedAt: undefined })
+    }
+    if (wellness(product) && variant.active && !isCurrentApproval(product, variant, oldApproval)) {
+      throw new CatalogError(422, 'SKU_REQUIRES_VERIFICATION', variant.sku)
+    }
+  }
+  const { id, slug, brand, category, variants, ...payload } = product
+  payload.createdAt = existing?.payload.createdAt ?? new Date().toISOString()
+  await tx.insert(catalogProducts).values({ id, slug, brand, category, payload, version: version + 1 }).onConflictDoUpdate({
+    target: catalogProducts.id,
+    set: { brand: brand ?? null, category, payload, version: version + 1 },
+  })
+  for (const { id: variantId, sku, ...variantPayload } of variants) {
+    const [alias] = await tx.select().from(catalogVariants).where(eq(catalogVariants.id, variantId))
+    if (alias && alias.productId !== id) throw new CatalogError(409, 'VARIANT_ALREADY_ASSIGNED')
+    await tx.insert(catalogVariants).values({ id: variantId, productId: id, sku, payload: variantPayload }).onConflictDoUpdate({
+      target: catalogVariants.id,
+      set: { sku, payload: variantPayload },
+    })
+  }
+  for (const record of invalidated) await writeVerification(tx, record, actor)
+  return { product: { ...product, createdAt: payload.createdAt }, version: version + 1 }
+}
+
+export async function saveProduct(product: Product, version: number, actor: Actor) {
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    return saveInTransaction(tx, product, version, actor)
+  })
+}
+
+class ImportPreview extends Error {
+  constructor(public readonly items: Array<{ slug: string; version: number }>) { super('Import preview') }
+}
+
+export async function importCatalog(items: EditRecord[], dryRun: boolean, actor: Actor) {
+  if (new Set(items.map(({ product }) => product.id)).size !== items.length ||
+      new Set(items.map(({ product }) => product.slug)).size !== items.length) {
+    throw new CatalogError(422, 'DUPLICATE_IMPORT_PRODUCT')
+  }
+  try {
+    return await database().transaction(async tx => {
+      await lockCatalog(tx)
+      const saved = []
+      for (const { product, version } of items) {
+        const result = await saveInTransaction(tx, product, version, actor)
+        saved.push({ slug: result.product.slug, version: result.version })
+      }
+      if (dryRun) throw new ImportPreview(saved)
+      return { items: saved, dryRun: false }
+    })
+  } catch (error) {
+    if (error instanceof ImportPreview) return { items: error.items, dryRun: true }
+    throw error
+  }
+}
+
+async function exactVariant(tx: Transaction, id: string) {
+  const [row] = await tx.select({ slug: catalogProducts.slug }).from(catalogVariants)
+    .innerJoin(catalogProducts, eq(catalogProducts.id, catalogVariants.productId))
+    .where(eq(catalogVariants.id, id))
+  if (!row) throw new CatalogError(404, 'VARIANT_NOT_FOUND')
+  const [{ product }] = await records(tx, row.slug)
+  const variant = product.variants.find(item => item.id === id)
+  if (!variant || !wellness(product)) throw new CatalogError(422, 'WELLNESS_SKU_REQUIRED')
+  return { product, variant }
+}
+
+async function writeVerification(tx: Transaction, record: Verification, actor: Actor) {
+  await tx.insert(catalogVerifications).values({ variantId: record.variantId, record }).onConflictDoUpdate({
+    target: catalogVerifications.variantId, set: { record },
+  })
+  await tx.insert(catalogVerificationHistory).values({ variantId: record.variantId, actorId: actor.id, record })
+}
+
+type Evidence = Omit<Verification, 'variantId' | 'status' | 'fingerprint' | 'approvedBy' | 'approvedAt'>
+
+export async function submitEvidence(id: string, evidence: Evidence, actor: Actor) {
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const { product, variant } = await exactVariant(tx, id)
+    const record: Verification = { ...evidence, variantId: id, status: 'pending', fingerprint: productFingerprint(product, variant) }
+    await writeVerification(tx, record, actor)
+    return { ...record, reviewVersion: reviewVersion(record) }
+  })
+}
+
+export async function reviewEvidence(id: string, review: { outcome: 'approved' | 'rejected'; fingerprint: string; reviewVersion: string }, actor: Actor) {
+  owner(actor)
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const { product, variant } = await exactVariant(tx, id)
+    const current = (await verifyRecords(tx, [id])).get(id)
+    if (!current || current.fingerprint !== review.fingerprint || current.fingerprint !== productFingerprint(product, variant) ||
+      reviewVersion(current) !== review.reviewVersion) throw new CatalogError(409, 'VERIFICATION_CHANGED')
+    const record: Verification = {
+      ...current, status: review.outcome, approvedBy: review.outcome === 'approved' ? actor.id : undefined,
+      approvedAt: review.outcome === 'approved' ? new Date().toISOString() : undefined,
+    }
+    if (review.outcome === 'approved') {
+      if (!isCurrentApproval(product, variant, record)) throw new CatalogError(422, 'VERIFICATION_EXPIRED')
+      const problems = validateProduct({ ...product, variants: [{ ...variant, active: true }] }, await assigned(tx, product.category), true)
+      if (problems.length) throw new CatalogError(422, 'INVALID_CATALOG_PRODUCT', problems)
+    }
+    await writeVerification(tx, record, actor)
+    return { ...record, reviewVersion: reviewVersion(record) }
+  })
+}

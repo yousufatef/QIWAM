@@ -1,0 +1,76 @@
+import type { Locale } from '@/lib/catalog/types'
+
+export const commerceCopy = {
+  en: {
+    checkout: 'Checkout', contact: 'Contact information', name: 'Full name', phone: 'Egyptian mobile number', email: 'Email (optional)',
+    delivery: 'Delivery', zone: 'Governorate', city: 'City or district', address: 'Street address and building', landmark: 'Landmark (optional)',
+    notes: 'Delivery notes (optional)', chooseZone: 'Select a governorate', unavailable: 'Delivery is currently unavailable. Please check again later.',
+    summary: 'Order summary', review: 'Review total', reviewing: 'Checking current prices and availability…', applyPromo: 'Promo code (optional)',
+    subtotal: 'Subtotal', discount: 'Discount', shipping: 'Delivery fee', total: 'Total', free: 'Free', days: 'days',
+    cod: 'Cash on delivery', codHint: 'Pay the total in cash when your order arrives.', place: 'Place COD order', submitting: 'Placing your order…',
+    noBag: 'Your bag is empty.', back: 'Back to bag', remaining: 'Add this amount for free delivery:',
+    changed: 'Prices or delivery terms changed. Review the updated total before placing your order.',
+    bagChanged: 'Your bag was updated to match current prices and availability.',
+    stock: 'Some items are no longer available in the requested quantity. Update your bag and try again.',
+    badPromo: 'This promotion is unavailable for your order.', invalid: 'Check the highlighted customer or address details.',
+    nameError: 'Enter a name with 2–80 characters.', phoneError: 'Enter a valid Egyptian mobile number.',
+    emailError: 'Enter a valid email address.', cityError: 'Enter a city or district.', addressError: 'Enter a street address and building.',
+    generic: 'We couldn’t complete that request. Try again.', missing: 'We couldn’t find an order with those details.',
+    limited: 'Too many attempts. Try again in a few minutes.', tracking: 'Track order', number: 'Order number',
+    lookup: 'Find order', loading: 'Loading…', timeline: 'Order timeline', confirmed: 'Order received',
+    save: 'Save your order number to track it later using your mobile number.', finish: 'Your order has been received. We’ll review it before shipping.',
+    trackHint: 'Enter your order number and the mobile number you used at checkout.', lookupAgain: 'Look up an order', courier: 'Courier',
+    reference: 'Courier reference', destination: 'Delivery area', deliveryEstimate: 'Estimated delivery', invalidZone: 'Choose a governorate available for delivery.',
+  },
+  ar: {
+    checkout: 'إتمام الطلب', contact: 'بيانات التواصل', name: 'الاسم بالكامل', phone: 'رقم الموبايل المصري', email: 'البريد الإلكتروني (اختياري)',
+    delivery: 'التوصيل', zone: 'المحافظة', city: 'المدينة أو الحي', address: 'اسم الشارع ورقم المبنى', landmark: 'علامة مميزة (اختياري)',
+    notes: 'ملاحظات التوصيل (اختياري)', chooseZone: 'اختر المحافظة', unavailable: 'التوصيل غير متاح حاليًا. حاول مرة أخرى لاحقًا.',
+    summary: 'ملخص الطلب', review: 'راجع الإجمالي', reviewing: 'جارٍ التحقق من الأسعار والتوفر…', applyPromo: 'كود الخصم (اختياري)',
+    subtotal: 'المجموع الفرعي', discount: 'الخصم', shipping: 'رسوم التوصيل', total: 'الإجمالي', free: 'مجاني', days: 'أيام',
+    cod: 'الدفع عند الاستلام', codHint: 'ادفع إجمالي الطلب نقدًا عند الاستلام.', place: 'أكّد الطلب والدفع عند الاستلام', submitting: 'جارٍ إرسال الطلب…',
+    noBag: 'حقيبتك فارغة.', back: 'العودة إلى الحقيبة', remaining: 'المبلغ المتبقي للحصول على توصيل مجاني:',
+    changed: 'تغيّرت الأسعار أو شروط التوصيل. راجع الإجمالي المحدّث قبل تأكيد الطلب.',
+    bagChanged: 'تم تحديث الحقيبة حسب الأسعار والتوفر الحاليين.',
+    stock: 'بعض المنتجات غير متوفرة بالكمية المطلوبة. حدّث حقيبتك وحاول مرة أخرى.',
+    badPromo: 'كود الخصم غير متاح لهذا الطلب.', invalid: 'راجع بيانات التواصل أو العنوان الموضّحة.',
+    nameError: 'أدخل اسمًا من حرفين إلى ٨٠ حرفًا.', phoneError: 'أدخل رقم موبايل مصري صحيح.',
+    emailError: 'أدخل بريدًا إلكترونيًا صحيحًا.', cityError: 'أدخل اسم المدينة أو الحي.', addressError: 'أدخل اسم الشارع ورقم المبنى.',
+    generic: 'تعذّر إكمال الطلب. حاول مرة أخرى.', missing: 'لم نجد طلبًا بهذه البيانات.',
+    limited: 'محاولات كثيرة. حاول مرة أخرى بعد عدة دقائق.', tracking: 'تتبّع الطلب', number: 'رقم الطلب',
+    lookup: 'ابحث عن الطلب', loading: 'جارٍ التحميل…', timeline: 'حالة الطلب', confirmed: 'تم استلام الطلب',
+    save: 'احتفظ برقم الطلب لتتبعه لاحقًا باستخدام رقم الموبايل.', finish: 'استلمنا طلبك وسنراجعه قبل الشحن.',
+    trackHint: 'أدخل رقم الطلب ورقم الموبايل المستخدم عند إتمامه.', lookupAgain: 'ابحث عن طلب', courier: 'شركة الشحن',
+    reference: 'رقم الشحنة', destination: 'منطقة التوصيل', deliveryEstimate: 'مدة التوصيل المتوقعة', invalidZone: 'اختر محافظة متاحة للتوصيل.',
+  },
+} as const
+
+export class CommerceRequestError extends Error {
+  constructor(readonly code: string, readonly details: unknown) { super(code) }
+}
+
+export async function commerceRequest<T>(path: string, body: unknown, key?: string): Promise<T> {
+  const response = await fetch('/api' + path, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const result = await response.json().catch(() => null)
+    throw new CommerceRequestError(result?.error?.code ?? 'INTERNAL_ERROR', result?.error?.details)
+  }
+  return response.json() as Promise<T>
+}
+
+export function commerceMessage(error: unknown, locale: Locale) {
+  const t = commerceCopy[locale]
+  switch (error instanceof CommerceRequestError ? error.code : '') {
+    case 'QUOTE_CHANGED': return t.changed
+    case 'OUT_OF_STOCK': case 'QUANTITY_LIMIT': return t.stock
+    case 'INVALID_PROMO': return t.badPromo
+    case 'DELIVERY_UNAVAILABLE': return t.unavailable
+    case 'TRACKING_NOT_FOUND': return t.missing
+    case 'TRACKING_RATE_LIMIT': return t.limited
+    case 'INVALID_REQUEST': return t.invalid
+    default: return t.generic
+  }
+}

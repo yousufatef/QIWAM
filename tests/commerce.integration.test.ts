@@ -1,0 +1,205 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { hash } from 'bcryptjs'
+import { eq } from 'drizzle-orm'
+import { beforeAll, describe, expect, it } from 'vitest'
+import site from '../server/app'
+import { SITE } from '../config/site'
+import { database } from '../server/db'
+import { commerceOrders, commercePromos, deliveryZones } from '../server/db/commerce-schema'
+import { adminUsers, catalogProducts, catalogVariants } from '../server/db/schema'
+import type { OrderReceipt, QuoteView } from '../lib/commerce'
+
+const url = process.env.QAWAM_COMMERCE_TEST_DATABASE_URL
+if (url) {
+  const target = new URL(url)
+  if (target.protocol !== 'postgresql:' || target.hostname !== '127.0.0.1' || !target.pathname.startsWith('/qawam_commerce_')) {
+    throw new Error('Commerce integration tests require a disposable loopback qawam_commerce_ database')
+  }
+  process.env.DATABASE_URL = url
+  process.env.ADMIN_JWT_SECRET = randomBytes(32).toString('hex')
+}
+
+const input = { customerName: 'Fixture Buyer', phone: '01012345678', city: 'Cairo district', address: 'Fixture Street 42',
+  email: 'guest@example.test', notes: 'Fixture private note' }
+const run = randomBytes(5).toString('hex')
+const code = 'TEST-' + run.toUpperCase()
+const verificationId = () => randomUUID()
+let ownerCookie = ''
+let staffCookie = ''
+
+async function api(path: string, data?: unknown, options: { key?: string; method?: string; cookie?: string; csrf?: boolean } = {}) {
+  return site.request('/api' + path, {
+    method: options.method ?? (data === undefined ? 'GET' : 'POST'),
+    headers: { 'Content-Type': 'application/json',
+      ...(options.key ? { 'Idempotency-Key': options.key } : {}),
+      ...(options.cookie ? { Cookie: options.cookie } : {}),
+      ...(options.csrf ? { 'x-requested-with': SITE.csrfValue } : {}),
+    },
+    body: data === undefined ? undefined : JSON.stringify(data),
+  })
+}
+
+async function seed(stock: number | null, price = 1000, wellness = false) {
+  const productId = randomUUID()
+  const id = verificationId()
+  const name = wellness ? 'Unapproved omega' : 'Fixture whey'
+  await database().insert(catalogProducts).values({
+    id: productId, slug: 'commerce-' + id, category: wellness ? 'omega-3' : 'protein-powders',
+    payload: { type: wellness ? 'fish-oil' : 'whey-isolate', title: { en: name, ar: 'منتج تجريبي' },
+      description: { en: 'Test only', ar: 'للاختبار فقط' }, attributes: {}, facts: [], images: [], goals: [], featured: false,
+      imported: false, sortOrder: 0, active: true, createdAt: new Date().toISOString() },
+  })
+  await database().insert(catalogVariants).values({ id, productId, sku: 'TEST-' + id,
+    payload: { pack: { amount: 900, unit: 'g' }, stock, price, images: [], sortOrder: 0, active: true } })
+  return { id, productId }
+}
+
+function orderInput(id: string, qty = 1, promo?: string) {
+  return { zone: 'cairo', lines: [{ id, qty }], ...(promo ? { promo } : {}) }
+}
+async function quoted(id: string, qty = 1, promo?: string) {
+  const selection = orderInput(id, qty, promo)
+  const result = await api('/quote', selection)
+  expect(result.status).toBe(200)
+  const quote = await result.json() as QuoteView
+  return { quote, body: { ...selection, fingerprint: quote.fingerprint, customer: input, locale: 'en' } }
+}
+async function stock(id: string) {
+  const [row] = await database().select().from(catalogVariants).where(eq(catalogVariants.id, id))
+  return row.payload.stock
+}
+function change(number: string, from: string, to: string, details: object = {}) {
+  return api('/admin/orders/' + number + '/status', { from, to, ...details }, { cookie: ownerCookie, csrf: true })
+}
+
+describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
+  beforeAll(async () => {
+    await database().update(deliveryZones).set({ active: true, fee: 65, daysMin: 2, daysMax: 4 }).where(eq(deliveryZones.code, 'cairo'))
+    await database().insert(commercePromos).values({ code, kind: 'percent', value: 10, active: true, usageLimit: 1 })
+    const password = randomBytes(16).toString('hex')
+    const passwordHash = await hash(password, 4)
+    for (const role of ['owner', 'staff'] as const) {
+      const email = role + '-' + run + '@example.test'
+      await database().insert(adminUsers).values({ role, email, name: 'Test ' + role, passwordHash })
+      const result = await api('/admin/login', { email, password })
+      expect(result.status).toBe(200)
+      const cookie = result.headers.get('set-cookie')?.split(';')[0] ?? ''
+      expect(cookie).toBeTruthy()
+      if (role === 'owner') ownerCookie = cookie
+      else staffCookie = cookie
+    }
+  }, 10000)
+
+  it('places a bilingual COD order, replays concurrent duplicate submissions, snapshots prices, protects tracking, and restores once', async () => {
+    const { id, productId } = await seed(2, 1500)
+    const { quote, body } = await quoted(id, 1, code)
+    expect(quote.total).toBe(1415)
+    const key = randomUUID()
+    const responses = await Promise.all([api('/orders', { ...body, locale: 'ar' }, { key }), api('/orders', { ...body, locale: 'ar' }, { key })])
+    for (const response of responses) expect(response.status).toBe(200)
+    const [first, second] = await Promise.all(responses.map(response => response.json() as Promise<OrderReceipt>))
+    expect(second).toEqual(first)
+    expect((await api('/orders', { changed: true }, { key })).status).toBe(200)
+    expect((await api('/orders/receipt', {}, { key })).status).toBe(200)
+    expect(await stock(id)).toBe(1)
+    expect((await database().select().from(catalogProducts).where(eq(catalogProducts.id, productId)))[0].version).toBe(2)
+    expect((await database().select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key)))).toHaveLength(1)
+    expect((await database().select().from(commercePromos).where(eq(commercePromos.code, code)))[0].usedCount).toBe(1)
+    const [variant] = await database().select().from(catalogVariants).where(eq(catalogVariants.id, id))
+    await database().update(catalogVariants).set({ payload: { ...variant.payload, price: 1800 } }).where(eq(catalogVariants.id, id))
+    expect((await api('/orders/track', { number: first.number, phone: '01212345678' })).status).toBe(404)
+    expect((await api('/orders/tracking', { number: first.number, token: 'a'.repeat(43) })).status).toBe(404)
+    const lookup = await api('/orders/track', { number: first.number, phone: input.phone })
+    expect(lookup.status).toBe(200)
+    const token = (await lookup.json() as { token: string }).token
+    const tracked = await api('/orders/tracking', { number: first.number, token })
+    const response = await tracked.text()
+    expect(tracked.headers.get('cache-control')).toBe('no-store')
+    expect(JSON.parse(response)).toMatchObject({ total: 1415, locale: 'ar', lines: [{ unitPrice: 1500 }], status: 'pending' })
+    for (const value of [input.customerName, input.email, input.address, input.notes, '+201012345678']) expect(response).not.toContain(value)
+    expect((await api('/admin/orders/' + first.number)).status).toBe(401)
+    expect((await api('/admin/orders/' + first.number + '/status', { from: 'pending', to: 'confirmed' }, { cookie: ownerCookie })).status).toBe(403)
+    expect((await api('/admin/delivery', undefined, { cookie: staffCookie })).status).toBe(403)
+    expect((await api('/admin/delivery', undefined, { cookie: ownerCookie })).status).toBe(200)
+    const staffSearch = await api('/admin/orders?q=' + first.number + '&status=&from=&to=', undefined, { cookie: staffCookie })
+    expect(staffSearch.status).toBe(200)
+    expect(await staffSearch.json()).toMatchObject({ total: 1, items: [{ number: first.number }] })
+    expect((await change(first.number, 'pending', 'delivered')).status).toBe(422)
+    expect((await change(first.number, 'pending', 'confirmed')).status).toBe(200)
+    const cancelled = await Promise.all([change(first.number, 'confirmed', 'cancelled', { reason: 'Fixture cancel' }),
+      change(first.number, 'confirmed', 'cancelled', { reason: 'Fixture duplicate' })])
+    expect(cancelled.map(item => item.status).sort()).toEqual([200, 409])
+    expect(await stock(id)).toBe(2)
+    const adminDetail = await api('/admin/orders/' + first.number, undefined, { cookie: ownerCookie })
+    expect(await adminDetail.json()).toMatchObject({ items: [{ deducted: 1, restored: 1, unitPrice: 1500 }], order: { status: 'cancelled' } })
+    expect((await database().select().from(commercePromos).where(eq(commercePromos.code, code)))[0].usedCount).toBe(0)
+  }, 15000)
+
+  it('rejects stale prices, invalid input, stock shortages, and unapproved wellness SKUs', async () => {
+    const { id } = await seed(1)
+    const { body } = await quoted(id)
+    expect((await api('/orders', { ...body, customer: { ...input, phone: '123' } }, { key: randomUUID() })).status).toBe(400)
+    const [variant] = await database().select().from(catalogVariants).where(eq(catalogVariants.id, id))
+    await database().update(catalogVariants).set({ payload: { ...variant.payload, price: 2000 } }).where(eq(catalogVariants.id, id))
+    const stale = await api('/orders', body, { key: randomUUID() })
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toMatchObject({ error: { code: 'QUOTE_CHANGED' } })
+    expect(await stock(id)).toBe(1)
+    expect((await api('/quote', orderInput(id, 2))).status).toBe(409)
+    expect((await api('/quote', { ...orderInput(id), zone: 'giza' })).status).toBe(422)
+    const omega = await seed(1, 500, true)
+    expect((await api('/quote', orderInput(omega.id))).status).toBe(409)
+  })
+
+  it('allows only one of two competing orders for the last unit', async () => {
+    const { id } = await seed(1)
+    const { body } = await quoted(id)
+    const results = await Promise.all([api('/orders', body, { key: randomUUID() }), api('/orders', body, { key: randomUUID() })])
+    expect(results.map(response => response.status).sort()).toEqual([200, 409])
+    expect(await stock(id)).toBe(0)
+    const rejected = results.find(item => item.status === 409)
+    expect(await rejected?.json()).toMatchObject({ error: { code: 'OUT_OF_STOCK' } })
+  })
+
+  it('allows only one of two orders to use the last promotion redemption', async () => {
+    const promo = 'LIMIT-' + run.toUpperCase()
+    const promotion = { code: promo, kind: 'fixed', value: 50, active: true, usageLimit: 1, minSubtotal: 0, expiresAt: null }
+    expect((await api('/admin/promos', promotion, { method: 'PUT', cookie: staffCookie, csrf: true })).status).toBe(403)
+    expect((await api('/admin/promos', promotion, { method: 'PUT', cookie: ownerCookie, csrf: true })).status).toBe(200)
+    const variants = await Promise.all([seed(1), seed(1)])
+    const quotes = await Promise.all(variants.map(variant => quoted(variant.id, 1, promo)))
+    const results = await Promise.all(quotes.map(({ body }) => api('/orders', body, { key: randomUUID() })))
+    expect(results.map(response => response.status).sort()).toEqual([200, 422])
+    expect((await Promise.all(variants.map(variant => stock(variant.id)))).sort()).toEqual([0, 1])
+  })
+
+  it('lets owners configure delivery and rejects incomplete rate settings', async () => {
+    const request = { code: 'aswan', fee: 80, daysMin: 3, daysMax: 5, active: true }
+    const options = { method: 'PUT', cookie: ownerCookie, csrf: true }
+    expect((await api('/admin/delivery', { ...request, fee: null }, options)).status).toBe(400)
+    expect((await api('/admin/delivery', request, { ...options, cookie: staffCookie })).status).toBe(403)
+    expect((await api('/admin/delivery', request, options)).status).toBe(200)
+    expect(await (await api('/delivery-zones')).json()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'aswan', fee: 80, daysMin: 3, daysMax: 5 }),
+    ]))
+  })
+
+  it('requires returned stock after dispatch and keeps unlimited inventory unchanged', async () => {
+    const { id } = await seed(null)
+    const { body } = await quoted(id)
+    const placed = await api('/orders', body, { key: randomUUID() })
+    const { number } = await placed.json() as OrderReceipt
+    expect((await change(number, 'pending', 'confirmed')).status).toBe(200)
+    expect((await change(number, 'confirmed', 'shipped')).status).toBe(200)
+    expect((await change(number, 'shipped', 'cancelled', { reason: 'Test refusal' })).status).toBe(422)
+    expect((await change(number, 'shipped', 'cancelled', { reason: 'Test return', returned: true })).status).toBe(200)
+    expect(await stock(id)).toBeNull()
+  })
+
+  it('throttles repeated failed lookups', async () => {
+    const statuses: number[] = []
+    for (let index = 0; index < 11; index++) statuses.push((await api('/orders/track', { number: 'QW-0000000000000000', phone: '01212345678' })).status)
+    expect(statuses).toContain(404)
+    expect(statuses.at(-1)).toBe(429)
+  })
+})
