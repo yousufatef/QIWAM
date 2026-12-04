@@ -5,7 +5,7 @@ import { pathFor, sorts, ui } from '@/lib/catalog/copy'
 import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { localized } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
-import { listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
+import { listBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { CompareTray } from './compare-controls'
 import { FiltersPanel, type Facet, type Facets } from './filters'
 import { ProductCard } from './product-card'
@@ -27,7 +27,7 @@ function filterValues(query: Query): Filters {
 }
 
 export async function Catalog({ locale, query, section, slug }: { locale: Locale; query: Query; section?: string; slug?: string }) {
-  const [products, brands, tree] = await Promise.all([publicCatalog(), listBrands(), taxonomy()])
+  const [products, brands, tree] = await Promise.all([storefrontCatalog(), listBrands(), taxonomy()])
   const group: Record<string, Facet> = { departments: 'department', categories: 'category', brands: 'brand', goals: 'goal' }
   const mode = section ? group[section] : undefined
   const locked: Partial<Filters> = mode && slug ? { [mode]: slug } : section === 'offers' ? { sale: true } : {}

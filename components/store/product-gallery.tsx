@@ -17,11 +17,11 @@ export function ProductGallery({ images, locale, department }: { images: Product
   const t = copy[locale]
   if (!images.length) return <div className="product-hero-media" data-department={department}><MediaFallback /></div>
   const image = images[selected] ?? images[0]
-  const picture = (width: number, height: number) => <Image src={image.url} width={width} height={height}
-    alt={localized(image.alt, locale)} unoptimized />
+  const picture = (width: number, height: number, loading?: 'lazy' | 'eager') => <Image src={image.url} width={width} height={height}
+    alt={localized(image.alt, locale)} loading={loading} unoptimized />
   return <section className="gallery" aria-label={t.gallery}>
     <button type="button" className="product-hero-media gallery-trigger" data-department={department} aria-label={t.open}
-      onClick={() => dialog.current?.showModal()}>{picture(680, 640)}</button>
+      onClick={() => dialog.current?.showModal()}>{picture(680, 640, 'eager')}</button>
     {images.length > 1 && <nav className="gallery-thumbnails" aria-label={t.gallery}>
       {images.map((item, index) => <button type="button" className="secondary" key={item.url + index}
         aria-pressed={index === selected} aria-label={localized(item.alt, locale) || t.gallery + ' ' + (index + 1)}

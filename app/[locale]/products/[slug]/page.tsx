@@ -4,17 +4,17 @@ import { cache } from 'react'
 import { attributes, categories, factDefinitions, flavorLabels, productForms } from '@/config/catalog'
 import { first, type Query } from '@/components/store/catalog'
 import { CompareToggle } from '@/components/store/compare-controls'
-import { ProductCard, productHref } from '@/components/store/product-card'
+import { previewAvailability, ProductCard, productHref } from '@/components/store/product-card'
 import { ProductGallery } from '@/components/store/product-gallery'
 import { Purchase } from '@/components/store/product-purchase'
-import { measure, money, pathFor, storefrontLocale, ui } from '@/lib/catalog/copy'
+import { measure, money, pathFor, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
 import { catalogMetadata } from '@/lib/catalog/metadata'
 import { defaultVariant, inStock, labelFacts, localized, pricePerServing, sale, servingSize, servings, sortedVariants } from '@/lib/catalog/rules'
 import type { Variant } from '@/lib/catalog/types'
-import { listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
+import { listBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 
 export const dynamic = 'force-dynamic'
-const loadProduct = cache(async (slug: string) => (await publicCatalog(slug))[0])
+const loadProduct = cache(async (slug: string) => (await storefrontCatalog(slug))[0])
 const copy = {
   en: { sku: 'SKU', details: 'Product details', related: 'You may also like', bestBefore: 'Best before', save: 'Save', texture: 'Texture', skinFeel: 'Skin feel', use: 'Intended use' },
   ar: { sku: 'رمز المنتج', details: 'تفاصيل المنتج', related: 'قد يعجبك أيضًا', bestBefore: 'يفضل استخدامه قبل', save: 'خصم', texture: 'القوام', skinFeel: 'الملمس على البشرة', use: 'الاستخدام' },
@@ -38,7 +38,7 @@ export default async function ProductPage({ params, searchParams }: {
   const locale = storefrontLocale(segment)
   if (!locale) notFound()
   const query = await searchParams
-  const [product, brands, tree, catalog] = await Promise.all([loadProduct(slug), listBrands(), taxonomy(), publicCatalog()])
+  const [product, brands, tree, catalog] = await Promise.all([loadProduct(slug), listBrands(), taxonomy(), storefrontCatalog()])
   if (!product) notFound()
   const variant = defaultVariant(product.variants, first(query.v))
   if (!variant) notFound()
@@ -52,6 +52,8 @@ export default async function ProductPage({ params, searchParams }: {
   const gallery = variant.images.length ? variant.images : product.images
   const facts = labelFacts(product, variant)
   const options = sortedVariants(product.variants)
+  const requestedQuantity = Number(first(query.qty))
+  const initialQuantity = Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1
   const flavors = [...new Set(options.map(option => option.flavor))]
   const packs = [...new Map(options.map(option => [packKey(option), option])).values()]
   const related = catalog.filter(other => other.id !== product.id && other.department === product.department)
@@ -59,7 +61,7 @@ export default async function ProductPage({ params, searchParams }: {
   const optionLink = (candidate: Variant | undefined, label: string, current: boolean) => {
     return candidate ?
       <Link className={'option' + (current ? ' option--selected' : '')} aria-current={current ? 'true' : undefined}
-        href={productHref(locale, product, candidate)}>{label}{!inStock(candidate) && <small>· {ui.soldOut[locale]}</small>}</Link> :
+        href={productHref(locale, product, candidate)}>{label}{!product.previewOnly && !inStock(candidate) && <small>· {ui.soldOut[locale]}</small>}</Link> :
       <button className="option" type="button" disabled>{label}</button>
   }
   return <article className="product-page">
@@ -81,7 +83,8 @@ export default async function ProductPage({ params, searchParams }: {
           {sale(variant) && <><del>{money(variant.compareAt, locale)}</del>
             <span className="detail-saving">{t.save} {Math.round(100 * (variant.compareAt - variant.price) / variant.compareAt)}%</span></>}
         </div>
-        <div className="row"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>{ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</span>
+        <div className="row"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>
+          {product.previewOnly ? previewAvailability[locale] : ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</span>
           <small>{t.sku} <bdi>{variant.sku}</bdi></small></div>
         {per !== undefined && <small>{ui.perServing[locale]} · {money(per, locale)}</small>}
         {flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
@@ -101,7 +104,8 @@ export default async function ProductPage({ params, searchParams }: {
             return <span key={packKey(pack)}>{optionLink(match, packLabel(pack, locale), packKey(pack) === packKey(variant))}</span>
           })}</div>
         </section>
-        <Purchase key={variant.id} locale={locale} id={variant.id} max={Math.min(20, variant.stock ?? 20)} />
+        {!product.previewOnly && <Purchase key={variant.id + ':' + initialQuantity} locale={locale} id={variant.id}
+          max={Math.min(20, variant.stock ?? 20)} price={variant.price} option={variantLabel(variant, locale)} initialQuantity={initialQuantity} />}
         <CompareToggle slug={slug} locale={locale} />
       </div>
     </div>

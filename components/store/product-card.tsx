@@ -35,11 +35,14 @@ export function ProductCard({ product, variant, locale, brand }: { product: Publ
       <div className="row product-price"><strong>{money(variant.price, locale)}</strong>
         {sale(variant) && <del>{money(variant.compareAt, locale)}</del>}</div>
       {per !== undefined && <small>{ui.perServing[locale]} · {money(per, locale)}</small>}
-      {!inStock(variant) && <small>{ui.soldOut[locale]}</small>}
+      {product.previewOnly ? <small>{previewAvailability[locale]}</small> :
+        <small>{ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>}
       <div className="product-actions">
-        {inStock(variant) && <QuickAdd locale={locale} variantId={variant.id} />}
+        {inStock(variant) && <QuickAdd locale={locale} variantId={variant.id} price={variant.price} />}
         <CompareToggle slug={product.slug} locale={locale} />
       </div>
     </div>
   </article>
 }
+
+export const previewAvailability = { en: 'Preview only', ar: 'للمعاينة فقط' }

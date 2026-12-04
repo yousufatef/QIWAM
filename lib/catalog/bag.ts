@@ -1,3 +1,4 @@
+import { variantLabel } from './copy'
 import { inStock } from './rules'
 import type { PublicProduct } from './types'
 
@@ -13,6 +14,7 @@ export function validateBag(products: PublicProduct[], lines: Array<{ kind: 'var
       return []
     }
     return [{ kind: 'variant' as const, id, sku: variant.sku, slug: product.slug, price: variant.price, title: product.title,
+      option: { en: variantLabel(variant, 'en'), ar: variantLabel(variant, 'ar') },
       qty: Math.min(qty, variant.stock ?? qty) }]
   })
   return { refreshed, removed }

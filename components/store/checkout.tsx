@@ -5,22 +5,24 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { money, pathFor } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
-import { egyptPhone, trackingStorageKey, type DeliveryZone, type OrderReceipt, type QuoteView } from '@/lib/commerce'
+import { egyptPhone, quotePriceChanged, trackingStorageKey, type DeliveryZone, type OrderReceipt, type QuoteView } from '@/lib/commerce'
 import type { Locale } from '@/lib/catalog/types'
 import { removePurchased, revalidateBag, useBagLines } from './bag'
 import { commerceCopy, commerceMessage, commerceRequest, CommerceRequestError } from './commerce-copy'
 import { OrderSummary } from './order-summary'
+import { DeliveryWindow, FreeShippingProgress, useDeliveryZone } from './delivery-estimate'
 
 const checkoutKey = 'qawam:checkout-key'
 const fields = ['customerName', 'phone', 'email', 'city', 'address'] as const
 type Field = typeof fields[number]
 
-export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZone[] }) {
+export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale; zones: DeliveryZone[]; quoteOnly?: boolean }) {
   const router = useRouter()
   const bag = useBagLines()
   const t = commerceCopy[locale]
   const [ready, setReady] = useState(false)
-  const [zone, setZone] = useState('')
+  const { zone: deliveryZone, choose: setZone } = useDeliveryZone(zones)
+  const zone = deliveryZone?.code ?? ''
   const [promo, setPromo] = useState('')
   const [review, setReview] = useState<{ quote: QuoteView; lines: string }>()
   const [busy, setBusy] = useState<'quote' | 'place'>()
@@ -31,8 +33,8 @@ export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZon
   const recovering = useRef(false)
   const finish = useRef(false)
   const lines = bag.map(({ id, qty }) => ({ id, qty }))
-  const lineKey = JSON.stringify(lines)
-  const reviewed = review?.lines === lineKey ? review.quote : undefined
+  const lineKey = JSON.stringify(bag.map(({ id, qty, price }) => ({ id, qty, price })))
+  const reviewed = review?.lines === lineKey && review.quote.zone.code === zone ? review.quote : undefined
 
   const complete = useCallback(async (receipt: OrderReceipt) => {
     if (finish.current) return
@@ -76,15 +78,14 @@ export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZon
     try {
       const quote = await commerceRequest<QuoteView>('/quote', { lines, zone, promo: promo.trim() || undefined })
       setReview({ quote, lines: lineKey })
-      const prices = new Map(bag.map(line => [line.id, line.price]))
-      if (quote.lines.some(line => prices.get(line.id) !== line.unitPrice)) setMessage(t.changed)
+      if (quotePriceChanged(quote, bag)) setMessage(t.changed)
     } catch (error) { setMessage(commerceMessage(error, locale)) }
     finally { setBusy(undefined) }
   }
 
   async function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!reviewed || busy || finish.current) return
+    if (!reviewed || busy || finish.current || quoteOnly) return
     const data = new FormData(event.currentTarget)
     const read = (key: string) => String(data.get(key) ?? '').trim()
     const phone = egyptPhone(read('phone'))
@@ -122,8 +123,8 @@ export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZon
   const invalid = (field: Field) => ({ 'aria-invalid': validation.includes(field) || undefined,
     'aria-describedby': validation.includes(field) ? 'error-' + field : undefined })
   const errorFor = (field: Field) => validation.includes(field) && <span id={'error-' + field} className="error">{errorText[field]}</span>
-  const selected = reviewed?.zone ?? zones.find(item => item.code === zone)
-  const confirmDisabled = !reviewed || Boolean(busy)
+  const selected = reviewed?.zone ?? deliveryZone
+  const confirmDisabled = !reviewed || Boolean(busy) || quoteOnly
   return <div className="stack commerce-page">
     <Link href={pathFor(locale, '/bag')}>{t.back}</Link><h1>{t.checkout}</h1>
     {!ready ? <p role="status">{t.loading}</p> : !bag.length || !zones.length ?
@@ -141,7 +142,7 @@ export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZon
               <option value="">{t.chooseZone}</option>
               {zones.map(item => <option key={item.code} value={item.code}>{localized(item.name, locale)} · {money(item.fee, locale)} · {item.daysMin}–{item.daysMax} {t.days}</option>)}
             </select></label>
-            {selected && <small>{t.deliveryEstimate} <bdi>{selected.daysMin}–{selected.daysMax}</bdi> {t.days}</small>}
+            {selected && <small><DeliveryWindow zone={selected} locale={locale} /></small>}
             <label>{t.city}<input name="city" required minLength={2} maxLength={60} autoComplete="address-level2" {...invalid('city')} />{errorFor('city')}</label>
             <label>{t.address}<input name="address" required minLength={5} maxLength={200} autoComplete="street-address" {...invalid('address')} />{errorFor('address')}</label>
             <label>{t.landmark}<input name="landmark" maxLength={500} /></label>
@@ -151,11 +152,13 @@ export function Checkout({ locale, zones }: { locale: Locale; zones: DeliveryZon
         <aside className="panel checkout-summary stack">
           <h2>{t.summary}</h2>
           {reviewed ? <><OrderSummary locale={locale} order={reviewed} />
-            {reviewed.freeShippingRemaining > 0 && <small>{t.remaining} <bdi>{money(reviewed.freeShippingRemaining, locale)}</bdi></small>}</> :
+            <FreeShippingProgress quote={reviewed} locale={locale} /></> :
             <ul className="order-summary-lines">{bag.map(line => <li key={line.id}><strong>{localized(line.title, locale)}</strong><bdi>×{line.qty}</bdi></li>)}</ul>}
           <label>{t.applyPromo}<input name="promo" dir="ltr" maxLength={32} value={promo} disabled={Boolean(busy)} onChange={event => { setPromo(event.target.value); setReview(undefined) }} /></label>
           <button type="button" className="secondary" disabled={Boolean(busy)} onClick={refresh}>{busy === 'quote' ? t.reviewing : t.review}</button>
           <p><strong>{t.cod}</strong><br />{t.codHint}</p>
+          {quoteOnly && <p>{locale === 'ar' ? 'تقدر تراجع الإجمالي. إرسال الطلبات متوقف في وضع التطوير.' :
+            'You can review the total. Order submission is disabled in this development preview.'}</p>}
           {message && <p role="alert" className="commerce-feedback">{message}</p>}
           <button type="submit" disabled={confirmDisabled}>{busy === 'place' ? t.submitting : t.place}</button>
         </aside>

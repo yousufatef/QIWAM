@@ -13,7 +13,10 @@
     "db:migrate": "drizzle-kit migrate",
     "db:create-admin": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/create-admin.ts",
     "db:set-owner-password": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/create-admin.ts --set-owner-password",
-    "db:seed-catalog": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-catalog.ts"
+    "db:seed-catalog": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-catalog.ts",
+    "db:seed-demo": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-demo-catalog.ts",
+    "db:seed-neon-demo": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-neon-demo.ts",
+    "db:cleanup-neon-demo": "npm run db:seed-neon-demo -- --cleanup"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.7.0",

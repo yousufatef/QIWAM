@@ -24,3 +24,9 @@
   .commerce-grid { grid-template-columns: minmax(0, 1fr); }
   .checkout-summary { position: static; }
 }
+.bag-delivery, .delivery-quote, .delivery-progress, .delivery-retry { display:grid; gap:.45rem; }
+.bag-delivery { border-block-start:1px solid var(--line); padding-block-start:.75rem; }
+.bag-delivery h3 { margin:0; font-size:1rem; }
+.bag-delivery .order-summary-totals { margin:0; }
+.delivery-progress progress { inline-size:100%; block-size:.65rem; accent-color:var(--accent); }
+.delivery-retry button { justify-self:start; }

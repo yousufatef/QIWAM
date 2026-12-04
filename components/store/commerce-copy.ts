@@ -49,10 +49,10 @@ export class CommerceRequestError extends Error {
   constructor(readonly code: string, readonly details: unknown) { super(code) }
 }
 
-export async function commerceRequest<T>(path: string, body: unknown, key?: string): Promise<T> {
+export async function commerceRequest<T>(path: string, body: unknown, key?: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api' + path, { method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body), signal,
   })
   if (!response.ok) {
     const result = await response.json().catch(() => null)

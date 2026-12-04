@@ -10,6 +10,13 @@ export type Actor = { id: string; role: Role }
 export type ProductForm = 'powder' | 'capsule' | 'tablet' | 'softgel' | 'liquid' | 'bar' | 'gel' | 'lotion' | 'cream' | 'spray' | 'other'
 export type TaxonomyKind = 'department' | 'category'
 export type TaxonomyRecord = { code: string; kind: TaxonomyKind; label: Copy; intro?: Copy; image?: Image; sortOrder: number; active: boolean }
+export type SourcingData = {
+  supplier?: string; brand?: string; sku?: string; barcode?: string
+  packAmount?: number; packUnit?: 'g' | 'kg' | 'mL' | 'L' | 'count'
+  price?: number; stock?: number; images?: string; labelEvidence?: string; regulatoryEvidence?: string; notes?: string
+}
+export type SourcingRecord = { data: SourcingData; updatedAt: string; updatedBy: string; verifiedAt?: string; verifiedBy?: string }
+export type PlannedVariant = { key: string; flavor?: string; packTarget?: string; sourcing?: SourcingRecord }
 
 export interface Product {
   id: string
@@ -41,12 +48,16 @@ export interface Product {
   sortOrder: number
   active: boolean
   createdAt: string
+  plannedVariants?: PlannedVariant[]
+  demoFixture?: 'neon-development-v1'
   variants: Variant[]
 }
 
 export interface Variant {
   id: string
   sku: string
+  launchSlot?: string
+  demoFixture?: 'neon-development-v1'
   pack: Measure
   packCount?: number
   flavor?: string
@@ -78,6 +89,11 @@ export interface Verification {
   status: 'pending' | 'approved' | 'rejected'
   approvedBy?: string
   approvedAt?: string
+  fixture?: 'neon-development-v1'
 }
 
-export type PublicProduct = Omit<Product, 'variants'> & { department: string; variants: Omit<Variant, 'vitaminCSource'>[] }
+export type PublicProduct = Omit<Product, 'variants' | 'plannedVariants'> & {
+  department: string
+  previewOnly?: boolean
+  variants: Omit<Variant, 'vitaminCSource' | 'launchSlot'>[]
+}

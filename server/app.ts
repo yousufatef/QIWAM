@@ -3,15 +3,18 @@ import { Hono, type ValidationTargets } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { SITE } from '../config/site'
+import { neonDemoEnabled } from '../config/demo'
 import { attributes, categories, departments, goals } from '../config/catalog'
 import { launchAssortment } from '../config/assortment'
 import { filterCatalog, compareCatalog, type Filters } from '../lib/catalog/discovery'
 import type { Actor } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
-import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, publicCatalog, reviewEvidence, saveAssignments, saveBrand, saveProduct, saveTaxonomy, submitEvidence, taxonomy } from './modules/catalog/service'
+import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, publicCatalog, reviewEvidence, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
 import { assignmentsInput, brandInput, importInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
+import { downloadSourcing, importSourcing, saveSourcing, sourcingCatalog, verifySourcing } from './modules/catalog/sourcing-service'
+import { sourcingEditInput, sourcingImportInput, sourcingVerifyInput } from './modules/catalog/sourcing-schemas'
 import { activeZones, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 
@@ -55,20 +58,20 @@ app.get('/health', c => c.json({ ok: true }))
 app.get('/catalog', async c => c.json({ departments, categories, goals, brands: await listBrands(), taxonomy: (await taxonomy()).filter(record => record.active) }))
 app.get('/products', validate('query', filters), async c => {
   const filters = c.req.valid('query') satisfies Filters
-  const [products, brands] = await Promise.all([publicCatalog(), filters.q ? listBrands() : []])
+  const [products, brands] = await Promise.all([storefrontCatalog(), filters.q ? listBrands() : []])
   const items = filterCatalog(products, filters, Object.fromEntries(brands.map(brand => [brand.slug, brand.name])))
   return c.json({ items, total: items.length })
 })
 app.get('/products/compare', validate('query', compareQuery), async c => {
   const query = c.req.valid('query')
-  const products = await publicCatalog()
+  const products = await storefrontCatalog()
   const left = products.find(product => product.slug === query.a)
   const right = products.find(product => product.slug === query.b)
   if (!left || !right || left.id === right.id) throw new CatalogError(404, 'COMPARISON_NOT_FOUND')
   return c.json(compareCatalog(left, right, query.locale, query.aSku, query.bSku))
 })
 app.get('/products/:slug', async c => {
-  const [product] = await publicCatalog(c.req.param('slug'))
+  const [product] = await storefrontCatalog(c.req.param('slug'))
   if (!product) throw new CatalogError(404, 'PRODUCT_NOT_FOUND')
   return c.json(product)
 })
@@ -87,6 +90,7 @@ app.post('/orders/receipt', async c => {
   return c.json(result)
 })
 app.post('/orders', async (c, next) => {
+  if (neonDemoEnabled()) throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
   const key = z.uuidv4().safeParse(c.req.header('Idempotency-Key'))
   if (!key.success) throw new CatalogError(400, 'INVALID_IDEMPOTENCY_KEY')
   const prior = await replayOrder(key.data)
@@ -149,6 +153,22 @@ app.get('/admin/products', async c => {
   return c.json({ items, total: items.length })
 })
 app.get('/admin/products/:slug', async c => c.json(await adminProduct(c.req.param('slug'))))
+app.get('/admin/sourcing', async c => c.json(await sourcingCatalog()))
+app.get('/admin/sourcing/export', async c => {
+  c.header('Content-Type', 'text/csv; charset=utf-8')
+  c.header('Content-Disposition', 'attachment; filename="qawam-sourcing.csv"')
+  return c.body(await downloadSourcing())
+})
+app.put('/admin/sourcing/:slug/:key', validate('json', sourcingEditInput), async c => {
+  const { version, data } = c.req.valid('json')
+  return c.json(await saveSourcing(c.req.param('slug'), c.req.param('key'), version, data, c.get('actor')))
+})
+app.post('/admin/sourcing/:slug/:key/verify', validate('json', sourcingVerifyInput), async c =>
+  c.json(await verifySourcing(c.req.param('slug'), c.req.param('key'), c.req.valid('json').version, c.get('actor'))))
+app.post('/admin/sourcing/import', validate('json', sourcingImportInput), async c => {
+  const { csv, preview } = c.req.valid('json')
+  return c.json(await importSourcing(csv, preview, c.get('actor')))
+})
 app.put('/admin/products', validate('json', saveInput), async c => {
   const { product, version } = c.req.valid('json')
   return c.json(await saveProduct(product, version, c.get('actor')))

@@ -6,16 +6,19 @@ import { launchAssortment } from '@/config/assortment'
 import { categories, departments, flavorLabels } from '@/config/catalog'
 import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
+import { missingSourcing, sourcingStatus } from '@/lib/catalog/sourcing'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
 import type { Saved } from './catalog'
 
 export function AdminRecords({ area, items, tree }: { area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[] }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
+  const [sourcing, setSourcing] = useState(false)
   const search = query.trim().toLocaleLowerCase()
   const visible = items.filter(({ product }) => {
     if (area === 'verification' && !wellness(product)) return false
     if (status && product.active !== (status === 'published')) return false
+    if (sourcing && !product.plannedVariants?.some(plan => sourcingStatus(product, plan) !== 'Verified')) return false
     return !search || [product.title.en, product.title.ar, product.slug, ...product.variants.map(variant => variant.sku)]
       .some(value => value.toLocaleLowerCase().includes(search))
   })
@@ -30,9 +33,10 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
       {area === 'products' && <label>Publication status<select value={status} onChange={event => setStatus(event.target.value)}>
         <option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option>
       </select></label>}
+      {area === 'products' && <label className="inline"><input type="checkbox" checked={sourcing} onChange={event => setSourcing(event.target.checked)} />Show products with unverified sourcing</label>}
     </div>
     {(area === 'inventory' ? variants.length === 0 : visible.length === 0) ? <p className="panel" role="status">
-      {search || status ? 'No records match these filters.' : area === 'inventory' ? 'No variants have been recorded yet.' : area === 'verification' ? 'No Health & Wellness products have been added yet.' : 'No products yet. Create a product or use an approved template below.'}
+      {search || status || sourcing ? 'No records match these filters.' : area === 'inventory' ? 'No variants have been recorded yet.' : area === 'verification' ? 'No Health & Wellness products have been added yet.' : 'No products yet. Create a product or use an approved template below.'}
     </p> : <div className="panel scroll admin-table" tabIndex={0} role="region" aria-label={title}>
       <table>
         <caption>{title}</caption>
@@ -48,8 +52,13 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
           <tbody>{visible.map(({ product }) => <tr key={product.id}>
             <th scope="row">{product.title.en || product.slug}</th>
             <td>{tree.find(item => item.kind === 'category' && item.code === product.category)?.label.en ?? categories[product.category]?.label.en ?? product.category}</td>
-            <td>{product.variants.length}</td>
-            <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? 'Published' : 'Draft'}</span></td>
+            <td>{product.variants.length} saved{product.plannedVariants?.length ? <>
+              <br /><small>{product.plannedVariants.filter(plan => missingSourcing(product, plan.sourcing?.data).length > 0).length} of {product.plannedVariants.length} missing sourcing information</small>
+              <br /><small>{product.plannedVariants.filter(plan => sourcingStatus(product, plan) === 'Ready for Review').length} ready for review · {product.plannedVariants.filter(plan => sourcingStatus(product, plan) === 'Verified').length} verified</small>
+              <br /><Link href={'/admin/variant-plans?product=' + encodeURIComponent(product.slug)}>View sourcing</Link>
+            </> : null}</td>
+            <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? 'Published' : 'Draft'}</span>
+              {product.demoFixture && <><br /><small>Development fixture</small></>}</td>
             <td>{area === 'verification' ? <Link href={'/admin/verification/' + encodeURIComponent(product.slug)} aria-label={'Review ' + (product.title.en || product.slug)}>Review SKUs</Link> :
               <Link href={editPath(product.slug)} aria-label={'Edit ' + (product.title.en || product.slug)}>Edit</Link>}</td>
           </tr>)}</tbody>

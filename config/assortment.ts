@@ -21,3 +21,8 @@ export const launchAssortment = Object.entries(categories).flatMap(([category, d
     variants: variantsByType[type] ?? [{}],
   })),
 )
+
+export function plannedVariants(product: { slug: string; category: string; type: string }) {
+  const template = launchAssortment.find(item => item.type === product.slug && item.type === product.type && item.category === product.category)
+  return template?.variants.map((option, index) => ({ ...option, key: template.type + '-' + (index + 1) }))
+}

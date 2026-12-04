@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
-import { launchAssortment } from '../config/assortment.ts'
+import { launchAssortment, plannedVariants } from '../config/assortment.ts'
 import { categories, defaultTaxonomy } from '../config/catalog.ts'
 
 class SeedError extends Error {}
@@ -60,6 +60,7 @@ async function main() {
             featured: false,
             imported: false,
             active: false,
+            plannedVariants: plannedVariants({ slug: template.type, category: template.category, type: template.type }),
             sortOrder,
             createdAt: new Date().toISOString(),
           }],

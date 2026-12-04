@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { demoImagePath, neonDemoEnabled } from '../../../config/demo'
 
 const bilingual = z.object({ en: z.string().max(10000), ar: z.string().max(10000) })
 const token = z.string().trim().min(1).max(100)
@@ -7,7 +8,8 @@ const integer = z.number().int().nonnegative().max(2147483647)
 const positive = integer.min(1)
 const unit = z.enum(['g', 'kg', 'mg', 'µg', 'kcal', 'IU', 'mL', 'L', 'count'])
 const image = z.object({
-  url: z.url({ protocol: /^https$/ }),
+  url: z.string().refine(value => z.url({ protocol: /^https$/ }).safeParse(value).success ||
+    (neonDemoEnabled() && demoImagePath(value)), 'An HTTPS image URL is required'),
   publicId: token.optional(),
   alt: bilingual,
 })
@@ -16,6 +18,7 @@ const attributes = z.record(token, z.union([z.string().max(1000), z.array(token)
 const variant = z.object({
   id: z.uuid(),
   sku: token,
+  launchSlot: token.optional(),
   pack: z.object({ amount: z.number().positive(), unit: z.enum(['g', 'kg', 'mL', 'L', 'count']) }),
   packCount: positive.optional(),
   flavor: token.optional(),

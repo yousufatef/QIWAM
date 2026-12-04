@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { labelFacts, servings, servingSize } from '../../../lib/catalog/rules'
+import { labelFacts, servings, servingSize } from '../../../lib/catalog/rules.ts'
+import { neonDemoBrand, neonDemoEnabled, neonFixture } from '../../../config/demo.ts'
 import type { Product, Variant, Verification } from '../../../lib/catalog/types'
 
 function canonical(value: unknown): unknown {
@@ -32,7 +33,12 @@ export function productFingerprint(product: Product, variant: Variant) {
 export const reviewVersion = (record: Verification) => hash(record)
 
 export function isCurrentApproval(product: Product, variant: Variant, record?: Verification, date = new Date()) {
-  return record?.status === 'approved' && record.variantId === variant.id && !!record.approvedBy && !!record.approvedAt &&
-    (!record.expiresOn || record.expiresOn >= date.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })) &&
-    record.fingerprint === productFingerprint(product, variant)
+  if (record?.status !== 'approved' || record.variantId !== variant.id ||
+      (record.expiresOn && record.expiresOn < date.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })) ||
+      record.fingerprint !== productFingerprint(product, variant)) return false
+  if (record.fixture || product.demoFixture || variant.demoFixture || neonDemoBrand(product.brand)) {
+    return neonDemoEnabled() && record.fixture === neonFixture && product.demoFixture === neonFixture &&
+      variant.demoFixture === neonFixture && neonDemoBrand(product.brand)
+  }
+  return !!record.approvedBy && !!record.approvedAt
 }

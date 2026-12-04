@@ -4,7 +4,7 @@ import { first, type Query } from '@/components/store/catalog'
 import { measure, money, pathFor, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
 import { compareCatalog } from '@/lib/catalog/discovery'
 import { inStock, localized, servingSize, servings } from '@/lib/catalog/rules'
-import { listBrands, publicCatalog } from '@/server/modules/catalog/service'
+import { listBrands, storefrontCatalog } from '@/server/modules/catalog/service'
 import { QuickAdd } from '@/components/store/bag'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   const locale = storefrontLocale((await params).locale)
   if (!locale) notFound()
   const query = await searchParams
-  const [products, brands] = await Promise.all([publicCatalog(), listBrands()])
+  const [products, brands] = await Promise.all([storefrontCatalog(), listBrands()])
   const a = products.find(product => product.slug === first(query.a))
   const b = products.find(product => product.slug === first(query.b))
   const result = a && b && a.id !== b.id ? compareCatalog(a, b, locale, first(query.aSku), first(query.bSku)) : undefined
@@ -78,7 +78,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
       <div className="row">{([{ product: a, variant: result.left }, { product: b, variant: result.right }]).filter(({ variant }) => inStock(variant))
         .map(({ product, variant }) => <div className="panel" key={variant.id} role="group" aria-label={localized(product.title, locale)}>
           <p>{localized(product.title, locale)} · {variantLabel(variant, locale)}</p>
-          <QuickAdd locale={locale} variantId={variant.id} />
+          <QuickAdd locale={locale} variantId={variant.id} price={variant.price} />
         </div>)}</div>
     </>}
   </div>

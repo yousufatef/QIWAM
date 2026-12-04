@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { launchAssortment } from '../config/assortment'
+import { describe, expect, it, vi } from 'vitest'
+import { launchAssortment, plannedVariants } from '../config/assortment'
 import { categories, departments } from '../config/catalog'
+import { demoCatalogEnabled, demoPin, neonDemoEnabled, neonFixture } from '../config/demo'
 import { compareCatalog, filterCatalog } from '../lib/catalog/discovery'
 import { validateBag } from '../lib/catalog/bag'
 import { localized, validateProduct } from '../lib/catalog/rules'
@@ -27,12 +28,88 @@ function label(product: Product) {
 }
 
 describe('approved launch configuration', () => {
+  it('accepts a synthetic wellness approval only in explicitly pinned Neon development mode', () => {
+    const host = 'example-pooler.neon.tech'
+    const uri = 'postgresql://' + host + '/development?sslmode=require'
+    const candidate: PublicProduct = { ...product('omega-3', 'fish-oil'), brand: 'qawam-demo-health-wellness', demoFixture: neonFixture }
+    const variant: Variant = { ...candidate.variants[0], demoFixture: neonFixture }
+    const fixture: Verification = {
+      variantId: variant.id, fingerprint: productFingerprint(candidate, variant), status: 'approved', fixture: neonFixture,
+      classification: 'test', authorization: 'test', labelReference: 'test', warnings: 'test', allowedClaims: 'test', channelEvidence: 'test',
+    }
+    try {
+      vi.stubEnv('NODE_ENV', 'development')
+      vi.stubEnv('VERCEL', undefined)
+      vi.stubEnv('QAWAM_NEON_DEMO', '1')
+      vi.stubEnv('QAWAM_NEON_DEMO_TARGET', demoPin(host + '|5432|/development'))
+      vi.stubEnv('QAWAM_NEON_DEMO_BRANCH', 'a'.repeat(64))
+      vi.stubEnv('DATABASE_URL', uri)
+      expect(neonDemoEnabled()).toBe(true)
+      expect(isCurrentApproval(candidate, variant, fixture)).toBe(true)
+      expect(isCurrentApproval({ ...candidate, brand: 'commercial-brand' }, variant, fixture)).toBe(false)
+      vi.stubEnv('DATABASE_URL', uri + '&host=alternate')
+      expect(neonDemoEnabled()).toBe(false)
+      vi.stubEnv('DATABASE_URL', uri.replace('/development', '/production'))
+      expect(neonDemoEnabled()).toBe(false)
+      vi.stubEnv('DATABASE_URL', uri)
+      vi.stubEnv('NODE_ENV', 'production')
+      expect(isCurrentApproval(candidate, variant, fixture)).toBe(false)
+    } finally { vi.unstubAllEnvs() }
+  })
+
+  it('enables demo records only on a dedicated loopback database in development', () => {
+    const local = 'postgresql://demo@127.0.0.1:55429/qawam_demo_storefront'
+    try {
+      vi.stubEnv('NODE_ENV', 'development')
+      vi.stubEnv('QAWAM_DEMO_CATALOG', '1')
+      vi.stubEnv('VERCEL', undefined)
+      vi.stubEnv('DATABASE_URL', local)
+      expect(demoCatalogEnabled()).toBe(true)
+      vi.stubEnv('DATABASE_URL', local + '?host=postgres.example')
+      expect(demoCatalogEnabled()).toBe(false)
+      vi.stubEnv('DATABASE_URL', local.replace('127.0.0.1', 'postgres.example'))
+      expect(demoCatalogEnabled()).toBe(false)
+      vi.stubEnv('DATABASE_URL', local.replace('qawam_demo_storefront', 'qawam_preview'))
+      expect(demoCatalogEnabled()).toBe(false)
+      vi.stubEnv('DATABASE_URL', local)
+      vi.stubEnv('VERCEL', '1')
+      expect(demoCatalogEnabled()).toBe(false)
+      vi.stubEnv('VERCEL', undefined)
+      vi.stubEnv('NODE_ENV', 'production')
+      expect(demoCatalogEnabled()).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('retains exactly 5 departments, 18 categories, 27 products and 31 variants', () => {
     expect(Object.keys(departments)).toHaveLength(5)
     expect(Object.keys(categories)).toHaveLength(18)
     expect(launchAssortment).toHaveLength(27)
     expect(launchAssortment.reduce((total, item) => total + item.variants.length, 0)).toBe(31)
     expect(launchAssortment.filter(item => item.department === 'sports-supplements').map(item => item.type)).not.toContain('eaa-powder')
+  })
+
+  it('derives 31 unique plan keys only for matching launch product identities', () => {
+    const slots = launchAssortment.flatMap(item => plannedVariants({ ...item, slug: item.type }) ?? [])
+    expect(new Set(slots.map(slot => slot.key)).size).toBe(31)
+    expect(plannedVariants({ slug: 'whey-isolate', type: 'whey-isolate', category: 'creatine' })).toBeUndefined()
+    expect(slots.filter(slot => slot.key.startsWith('whey-concentrate-blend-')).map(slot => slot.flavor))
+      .toEqual(['chocolate', 'chocolate', 'strawberry', 'strawberry'])
+  })
+
+  it('rejects duplicate plan assignments, wrong products and mismatched planned flavors', () => {
+    const example = product('protein-powders', 'whey-isolate', [])
+    example.slug = 'whey-isolate'
+    example.active = false
+    const variant = sku({ active: false, launchSlot: 'whey-isolate-1', flavor: 'chocolate' })
+    expect(validateProduct({ ...example, variants: [variant] }, [])).toEqual([])
+    expect(validateProduct({ ...example, variants: [variant, { ...variant, id: 'sku-2', sku: 'SKU2',
+      pack: { amount: 900, unit: 'g' } }] }, [])).toContain('DUPLICATE_PLANNED_VARIANT:whey-isolate-1')
+    expect(validateProduct({ ...example, variants: [{ ...variant, flavor: 'strawberry' }] }, []))
+      .toContain('INVALID_PLANNED_VARIANT:whey-isolate-1')
+    expect(validateProduct({ ...example, variants: [{ ...variant, launchSlot: 'body-wash-1' }] }, []))
+      .toContain('INVALID_PLANNED_VARIANT:body-wash-1')
   })
 })
 
@@ -131,6 +208,6 @@ describe('compare and SKU approval', () => {
       { kind: 'variant', id: 'sku-1', qty: 2 },
       { kind: 'variant', id: 'sku-1', qty: 2 },
       { kind: 'variant', id: 'ineligible', qty: 1 },
-    ])).toMatchObject({ refreshed: [{ id: 'sku-1', price: 120, qty: 3 }], removed: ['ineligible'] })
+    ])).toMatchObject({ refreshed: [{ id: 'sku-1', price: 120, qty: 3, option: { en: '150 g', ar: '150 جم' } }], removed: ['ineligible'] })
   })
 })

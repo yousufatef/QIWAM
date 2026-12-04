@@ -1,4 +1,5 @@
-import { attributes, categories, factDefinitions, flavorLabels, goals } from '../../config/catalog'
+import { attributes, categories, factDefinitions, flavorLabels, goals } from '../../config/catalog.ts'
+import { plannedVariants } from '../../config/assortment.ts'
 import type { AttributeValue, Copy, Fact, Measure, Product, Variant } from './types'
 
 export const localized = (value: Copy | undefined, locale: 'en' | 'ar') => value?.[locale]?.trim() || value?.en?.trim() || ''
@@ -8,7 +9,7 @@ export const inStock = (variant: Variant) => variant.stock === null || variant.s
 export const servings = (product: Product, variant: Variant) => variant.servings ?? product.servings
 export const servingSize = (product: Product, variant: Variant) => variant.servingSize ?? product.servingSize
 export const labelFacts = (product: Product, variant: Variant) => variant.facts ?? product.facts
-export const wellness = (product: Product) => categories[product.category]?.department === 'health-wellness'
+export const wellness = (product: Pick<Product, 'category'>) => categories[product.category]?.department === 'health-wellness'
 
 export function normalizedMeasure({ amount, unit }: Measure): Measure {
   if (unit === 'kg') return { amount: amount * 1000, unit: 'g' }
@@ -72,6 +73,15 @@ export function validateProduct(product: Product, optional: readonly string[], p
   if (new Set(product.variants.map(variant => variant.sku)).size !== product.variants.length ||
       new Set(product.variants.map(variant => variant.id)).size !== product.variants.length ||
       new Set(product.variants.map(combination)).size !== product.variants.length) problems.push('DUPLICATE_VARIANT')
+  const plans = plannedVariants(product)
+  const slots = new Set<string>()
+  for (const { launchSlot, flavor } of product.variants) {
+    if (!launchSlot) continue
+    const plan = plans?.find(option => option.key === launchSlot)
+    if (!plan || (plan.flavor && plan.flavor !== flavor)) problems.push('INVALID_PLANNED_VARIANT:' + launchSlot)
+    if (slots.has(launchSlot)) problems.push('DUPLICATE_PLANNED_VARIANT:' + launchSlot)
+    slots.add(launchSlot)
+  }
   const active = product.variants.filter(variant => variant.active)
   if (publish) {
     if (!product.title.en.trim()) problems.push('PRODUCT_TITLE_REQUIRED')

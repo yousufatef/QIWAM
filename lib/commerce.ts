@@ -41,6 +41,10 @@ export type OrderLine = { id: string; qty: number }
 export type QuotedLine = OrderLine & { sku: string; title: Copy; option: Copy; unitPrice: number; image: string | null }
 export type DeliveryZone = { code: ZoneCode; name: Copy; fee: number; daysMin: number; daysMax: number }
 export type QuoteView = ReturnType<typeof totals> & { lines: QuotedLine[]; zone: DeliveryZone; fingerprint: string }
+export function quotePriceChanged(quote: Pick<QuoteView, 'lines'>, lines: Array<{ id: string; price: number }>) {
+  const prices = new Map(lines.map(line => [line.id, line.price]))
+  return quote.lines.some(line => prices.get(line.id) !== line.unitPrice)
+}
 export type OrderReceipt = { number: string; lookupToken: string; total: number; lines: OrderLine[] }
 export type TrackingView = Pick<QuoteView, 'lines' | 'subtotal' | 'discount' | 'deliveryFee' | 'total'> & {
   number: string; status: Status; zone: Copy; city: string; locale: Locale

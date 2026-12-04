@@ -2,6 +2,8 @@
 
 **Baseline audit date:** 3 December 2026. The baseline findings cover the original storefront and admin page types and launch gaps in the approved five-department catalog. The implementation evidence below records the subsequent UI work.
 
+The baseline findings and loopback fixture screenshots remain historical. The [current implementation checklist](IMPLEMENTATION_CHECKLIST.md#current-stage) distinguishes the later Neon Development demo, the earlier Preview checks, and remaining hosted verification. The [roadmap](PROJECT_ROADMAP.md) supersedes the original improvement order below.
+
 ## Implementation evidence
 
 - UI completion milestone 1 replaced the minimal storefront shell with shared responsive navigation, footer, focus styles, and bilingual query-based search. Headless Edge verified the shell at 390, 768, and 1280px and preserved the Arabic query when switching to English. The findings below retain the baseline comparison.
@@ -85,3 +87,25 @@ The homepage still life was generated with the built-in ImageGen tool and saved 
 | **P2 · Finish merchandising and release checks** | Add homepage/CMS and content, media pipeline, wishlist and comparison polish, structured data, SEO and indexing, performance, accessibility, and deployment verification. | Validate real content and assets, Preview indexing controls, required performance/accessibility gates, and production readiness. |
 
 Update the checklist only after the relevant change and its verification are complete. This audit does not authorize a redesign.
+
+## Populated development storefront · 4 December 2026
+
+The read-only Neon audit confirmed 27 inactive products, 31 saved plans, zero commercial variants, and zero published products. The five departments and 18 categories were active with all drafts mapped. The COD tables were absent. The development review used the same Qawam site routes with a separate loopback PostgreSQL database and the existing migrations.
+
+| Department | Products displayed | Demo variants |
+| --- | --- | ---: |
+| Sports Supplements | Whey Concentrate/Blend, Whey Isolate, Creatine Monohydrate, Caffeinated Pre-Workout Powder, Mass-Gainer Powder, BCAA Powder | 10 |
+| Skincare | Gentle Hydrating Cleanser, Gentle Foaming Cleanser, Lightweight Gel-Cream, Rich Cream, Hydrating Facial Sunscreen, Matte Facial Sunscreen, Niacinamide Serum, Vitamin C Serum | 8 |
+| Hair Care | Gentle Everyday Shampoo, Lightweight Detangling Conditioner, Moisturizing Leave-In Cream | 3 |
+| Personal Care | Gentle Daily Body Wash, Gentle Cleansing Bar, Lightweight Daily Body Lotion, Rich Body Cream for Dry Skin, Odor-control Deodorant, Sweat-control Antiperspirant | 6 |
+| Health & Wellness | General Adult Multivitamin, Vitamin D3, Magnesium Bisglycinate, Omega-3 Fish Oil | 4 |
+
+Verified 104 bilingual HTTP routes and sampled the rendered listing and details in Edge at 390 and 1440 pixels. Cards displayed localized titles, sample packs, the demo brand, prices, a discount where configured and availability. All four Health & Wellness items were labeled as previews. They retained inactive sample variants, and a wellness quote was blocked at the API. [English catalog](screenshots/demo-catalog-en-1440.png), [Arabic department](screenshots/demo-catalog-ar-390.png), [English detail](screenshots/demo-product-en-1440.png)
+
+The five department illustrations in [public/demo](../public/demo) came from the built-in image generation tool. The prompt requested a five-panel studio contact sheet with a dark teal sports tub, ochre skincare dropper, sage haircare pump, rose personal-care tube and pale blue wellness bottle. Each package reads “DEMO” and has no brand, claims, quantities or barcode. The same illustration is reused within each department for this preview.
+
+### Guest checkout retest
+
+Edge completed a guest order at 1440 pixels in English and at 390 pixels in Arabic. Both runs exercised search, category filtering, a sold-out and an available variant, guest bag reload, quantity editing, removal, checkout loading, invalid phone feedback, stale-quote rejection and review, COD confirmation, and tracking after clearing the browser’s tracking credential. The Arabic run accepted Eastern Arabic numerals for the mobile number. PostgreSQL recorded two units deducted per order, bilingual title and selected-pack snapshots, a 50 EGP test promotion, paid shipping on the English order, and free shipping on the Arabic order. A forged tracking credential returned 404, and the customer name and street address were absent from the guest tracking screens. [English guest checkout](screenshots/demo-checkout-en-1440.png), [Arabic guest checkout](screenshots/demo-checkout-ar-390.png), [Arabic tracking](screenshots/demo-tracking-ar-390.png)
+
+The existing PostgreSQL commerce integration suite passed for duplicate submissions, last-unit concurrency, insufficient stock, snapshots, access control, tracking throttling, and cancellation restoration. Actual sourced media, commercial price and inventory, hosted commerce schema, verified rates, and hosted checkout remain release tasks.

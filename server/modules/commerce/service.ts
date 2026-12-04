@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { governorates } from '../../../config/delivery'
+import { neonDemoEnabled, neonDemoSkuPrefix } from '../../../config/demo'
 import { variantLabel } from '../../../lib/catalog/copy'
 import { egyptPhone, eligiblePromo, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type TrackingView } from '../../../lib/commerce'
 import type { Actor } from '../../../lib/catalog/types'
@@ -18,6 +19,9 @@ type Order = typeof commerceOrders.$inferSelect
 
 function zoneView(row: ZoneRow): DeliveryZone | undefined {
   const { code, fee, daysMin, daysMax, active } = row
+  if (neonDemoEnabled() && (code === 'cairo' || code === 'giza')) {
+    return { code, name: governorates[code], fee: code === 'cairo' ? 65 : 80, daysMin: 2, daysMax: 4 }
+  }
   if (active && fee !== null && daysMin !== null && daysMax !== null) return { code, name: governorates[code], fee, daysMin, daysMax }
 }
 
@@ -97,6 +101,7 @@ export async function replayOrder(key: string) {
 }
 
 export async function placeOrder(key: string, input: PlaceInput) {
+  if (neonDemoEnabled()) throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
   return database().transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(20261204, hashtext(${key}))`)
     const [existing] = await tx.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
@@ -104,6 +109,9 @@ export async function placeOrder(key: string, input: PlaceInput) {
 
     await lockCatalog(tx)
     const { quote, locked, promo } = await makeQuote(tx, input, true)
+    if (locked.some(variant => variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix))) {
+      throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
+    }
     if (quote.fingerprint !== input.fingerprint) throw new CatalogError(409, 'QUOTE_CHANGED')
     const number = 'QW-' + randomBytes(8).toString('hex').toUpperCase()
     const orderRef = { id: crypto.randomUUID(), number }

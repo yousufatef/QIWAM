@@ -1,23 +1,32 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { usePathname } from 'next/navigation'
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { SITE } from '@/config/site'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { createMutationQueue } from '@/lib/catalog/bag-queue'
 import type { Copy, Locale } from '@/lib/catalog/types'
+import { DeliveryEstimate } from './delivery-estimate'
 
-type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number }
+type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number; option?: Copy }
 type Selection = Pick<Line, 'id' | 'qty' | 'kind'>
 type Validation = { refreshed: Line[]; removed: string[] }
-type Action = { type: 'add' | 'set'; id: string; quantity: number } | { type: 'remove'; id: string } | { type: 'check' }
+type Action = { type: 'add'; id: string; quantity: number; expectedPrice: number } |
+  { type: 'set'; id: string; quantity: number } | { type: 'remove'; id: string } | { type: 'check' }
 
 const key = SITE.storageKey + ':bag'
 const eventName = key + ':change'
 const enqueue = createMutationQueue()
+const DrawerContext = createContext<(() => void) | undefined>(undefined)
+const drawerId = 'shopping-bag-drawer'
 const copy = {
-  en: { subtotal: 'Subtotal', quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity', changed: 'The bag was updated to match current prices and availability.', checking: 'Checking availability…' },
-  ar: { subtotal: 'المجموع الفرعي', quantity: 'الكمية', increase: 'زيادة الكمية', decrease: 'تقليل الكمية', changed: 'تم تحديث الحقيبة حسب الأسعار والتوفر الحاليين.', checking: 'جارٍ التحقق من التوفر…' },
+  en: { subtotal: 'Subtotal', quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity',
+    changed: 'The bag was updated to match current prices and availability.', checking: 'Checking availability…',
+    close: 'Close bag', view: 'View bag', full: 'Open full bag', removed: 'Item removed from your bag.', updated: 'Quantity updated.' },
+  ar: { subtotal: 'المجموع الفرعي', quantity: 'الكمية', increase: 'زيادة الكمية', decrease: 'تقليل الكمية',
+    changed: 'تم تحديث الحقيبة حسب الأسعار والتوفر الحاليين.', checking: 'جارٍ التحقق من التوفر…',
+    close: 'أغلق الحقيبة', view: 'عرض الحقيبة', full: 'افتح صفحة الحقيبة', removed: 'تمت إزالة المنتج من حقيبتك.', updated: 'تم تحديث الكمية.' },
 }
 
 function snapshot() {
@@ -81,7 +90,8 @@ function mutate(action: Action) {
     const adjusted = result.removed.length > 0 || result.refreshed.some(line => {
       const before = proposed.find(item => item.id === line.id)
       const price = current.find(item => item.id === line.id)?.price
-      return before?.qty !== line.qty || (price !== undefined && price !== line.price)
+      return before?.qty !== line.qty || (price !== undefined && price !== line.price) ||
+        (action.type === 'add' && action.id === line.id && action.expectedPrice !== line.price)
     }) || (requested !== undefined && received !== requested)
     store(result.refreshed)
     return { adjusted, accepted: action.type !== 'add' || (received ?? 0) > (previous ?? 0) }
@@ -89,61 +99,125 @@ function mutate(action: Action) {
   return enqueue(async () => navigator.locks ? await navigator.locks.request(key, commit) : commit())
 }
 
+let checkingBag: ReturnType<typeof mutate> | undefined
+
 export function revalidateBag() {
-  return mutate({ type: 'check' })
+  checkingBag ??= mutate({ type: 'check' }).finally(() => { checkingBag = undefined })
+  return checkingBag
 }
 
 export function BagLink({ locale }: { locale: Locale }) {
   const count = useBagLines().reduce((sum, line) => sum + line.qty, 0)
-  return <Link className="bag-nav" href={pathFor(locale, '/bag')}>{ui.bag[locale]} <span>{count}</span></Link>
+  const open = useContext(DrawerContext)
+  const label = <>{ui.bag[locale]} <span>{count}</span></>
+  return open ? <button type="button" className="bag-nav" aria-haspopup="dialog" aria-controls={drawerId} onClick={open}>{label}</button> :
+    <Link className="bag-nav" href={pathFor(locale, '/bag')}>{label}</Link>
 }
 
-export function QuickAdd({ locale, variantId, quantity = 1 }: { locale: Locale; variantId: string; quantity?: number }) {
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function add() {
-    if (busy) return
-    setBusy(true)
-    try {
-      const result = await mutate({ type: 'add', id: variantId, quantity })
-      setNotice(!result.accepted ? ui.unavailableQty[locale] : result.adjusted ? copy[locale].changed : ui.added[locale])
-    } catch { setNotice(ui.cartError[locale]) }
-    finally { setBusy(false) }
+export function BagDrawerProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [opened, setOpened] = useState(false)
+  const pathname = usePathname()
+  useEffect(() => { dialog.current?.close() }, [pathname])
+  function open() {
+    const element = dialog.current
+    if (!element || element.open) return
+    element.showModal()
+    setOpened(true)
   }
-  return <div className="add-control"><button type="button" onClick={add} disabled={busy}>{ui.addToBag[locale]}</button>
-    <span role="status">{notice}</span></div>
+  const close = () => dialog.current?.close()
+  return <DrawerContext.Provider value={open}>
+    {children}
+    <dialog ref={dialog} id={drawerId} aria-labelledby="bag-drawer-title" className="bag-drawer"
+      onClose={() => setOpened(false)} onClick={event => { if (event.target === event.currentTarget) close() }}>
+      <div className="bag-drawer-panel">
+        <header className="bag-drawer-header"><h2 id="bag-drawer-title">{ui.bag[locale]}</h2>
+          <button type="button" className="secondary" onClick={close}>{copy[locale].close}</button></header>
+        {opened && <Bag locale={locale} closeDrawer={close} />}
+      </div>
+    </dialog>
+  </DrawerContext.Provider>
 }
 
-export function Bag({ locale }: { locale: Locale }) {
+export function useBagAdd(locale: Locale, variantId: string, price: number, quantity: number) {
+  const [feedback, setFeedback] = useState<{ message: string; added: boolean }>()
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  async function add() {
+    if (pending.current) return false
+    pending.current = true
+    setBusy(true)
+    setFeedback(undefined)
+    try {
+      const result = await mutate({ type: 'add', id: variantId, quantity, expectedPrice: price })
+      setFeedback({ added: result.accepted,
+        message: !result.accepted ? ui.unavailableQty[locale] : result.adjusted ? copy[locale].changed : ui.added[locale] })
+      return result.accepted && !result.adjusted
+    } catch {
+      setFeedback({ added: false, message: ui.cartError[locale] })
+      return false
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+  return { add, busy, feedback }
+}
+
+export function BagAddFeedback({ feedback, locale }: { feedback?: { message: string; added: boolean }; locale: Locale }) {
+  const open = useContext(DrawerContext)
+  return <div className="purchase-feedback">
+    <span role="status">{feedback?.message}</span>
+    {feedback?.added && (open ?
+      <button type="button" className="bag-text-action" onClick={open} aria-haspopup="dialog">{copy[locale].view}</button> :
+      <Link href={pathFor(locale, '/bag')} prefetch={false}>{copy[locale].view}</Link>)}
+  </div>
+}
+
+export function QuickAdd({ locale, variantId, price }: { locale: Locale; variantId: string; price: number }) {
+  const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
+  return <div className="add-control"><button type="button" onClick={add} disabled={busy}>
+    {busy ? (locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…') : ui.addToBag[locale]}
+  </button><BagAddFeedback feedback={feedback} locale={locale} /></div>
+}
+
+export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () => void }) {
   const lines = useBagLines()
   const t = copy[locale]
   const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
+  const status = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     let cancelled = false
     revalidateBag().then(result => {
       if (!cancelled && result.adjusted) setNotice(t.changed)
     }).catch(() => { if (!cancelled) setNotice(ui.cartError[locale]) })
+      .finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
   }, [locale, t.changed])
-  async function update(action: Action) {
+  async function update(action: Exclude<Action, { type: 'add' }>) {
+    const focused = document.activeElement
     setBusy(true)
     try {
-      const result = await mutate(action)
-      setNotice(result.adjusted ? t.changed : action.type === 'check' ? ui.bagRefreshed[locale] : '')
+      const result = await (action.type === 'check' ? revalidateBag() : mutate(action))
+      const messages = { check: ui.bagRefreshed[locale], remove: t.removed, set: t.updated }
+      setNotice(result.adjusted ? t.changed : messages[action.type])
     } catch { setNotice(ui.cartError[locale]) }
-    finally { setBusy(false) }
+    finally {
+      setBusy(false)
+      requestAnimationFrame(() => { if (focused && !focused.isConnected) status.current?.focus() })
+    }
   }
   return <div className="stack">
-    <h1>{ui.bag[locale]}</h1>
-    <p role="status" className="muted bag-status">{busy ? t.checking : notice}</p>
+    {!closeDrawer && <h1>{ui.bag[locale]}</h1>}
+    <p ref={status} tabIndex={-1} role="status" className="muted bag-status">{busy ? t.checking : notice}</p>
     {!lines.length ? <div className="empty-state"><p>{ui.emptyBag[locale]}</p>
-      <Link className="button" href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link></div> :
+      <Link className="button" href={pathFor(locale, '/products')} onNavigate={closeDrawer}>{ui.catalog[locale]}</Link></div> :
       <div className="bag-layout">
         <div className="stack">{lines.map(line => <article className="panel bag-line" key={line.id}>
-          <div><h2><Link href={pathFor(locale, '/products/' + line.slug) + '?v=' + encodeURIComponent(line.sku)}>{line.title[locale] || line.title.en}</Link></h2>
-            <small><bdi>{line.sku}</bdi> · {money(line.price, locale)}</small></div>
-          <strong>{money(line.price * line.qty, locale)}</strong>
+          <div><h2><Link onNavigate={closeDrawer} href={pathFor(locale, '/products/' + line.slug) + '?' + new URLSearchParams({ v: line.sku, qty: String(line.qty) })}>{line.title[locale] || line.title.en}</Link></h2>
+            <small>{line.option?.[locale] || line.option?.en || <bdi>{line.sku}</bdi>} · <bdi>{money(line.price, locale)}</bdi></small></div>
+          <strong><bdi>{money(line.price * line.qty, locale)}</bdi></strong>
           <div className="quantity bag-quantity" role="group" aria-label={t.quantity + ' ' + (line.title[locale] || line.title.en)}>
             <button type="button" className="secondary" aria-label={t.decrease} disabled={busy || line.qty <= 1}
               onClick={() => update({ type: 'set', id: line.id, quantity: line.qty - 1 })}>−</button>
@@ -155,9 +229,10 @@ export function Bag({ locale }: { locale: Locale }) {
             onClick={() => update({ type: 'remove', id: line.id })}>{ui.removeFromBag[locale]}</button>
         </article>)}</div>
         <aside className="panel bag-summary"><h2>{t.subtotal}</h2><strong>{money(lines.reduce((sum, line) => sum + line.price * line.qty, 0), locale)}</strong>
-          <Link className="button" href={pathFor(locale, '/checkout')}>{locale === 'ar' ? 'إتمام الطلب' : 'Checkout'}</Link>
+          <DeliveryEstimate lines={lines} locale={locale} />
+          <Link className="button" href={pathFor(locale, '/checkout')} onNavigate={closeDrawer}>{locale === 'ar' ? 'إتمام الطلب' : 'Checkout'}</Link>
           <button className="secondary" type="button" disabled={busy} onClick={() => update({ type: 'check' })}>{ui.refreshBag[locale]}</button>
-          <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>
+          <Link href={pathFor(locale, closeDrawer ? '/bag' : '/products')} onNavigate={closeDrawer}>{closeDrawer ? t.full : ui.catalog[locale]}</Link>
         </aside>
       </div>}
   </div>

@@ -1,4 +1,9 @@
 .admin-body { background: #f2f5f1; }
+.sourcing-plan summary > :is(bdi, span) { margin-inline-start: .55rem; }
+.sourcing-plan summary { overflow-wrap: anywhere; }
+.sourcing-plan > .stack { margin-block-start: .85rem; }
+.sourcing-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; }
+.admin-metric dd { margin: 0; font-size: 1.5rem; font-weight: 750; }
 .admin-body :is(input, textarea)[dir=rtl] { font-family: 'Qawam Cairo', 'Qawam Manrope', Tahoma, sans-serif; }
 .admin-shell { min-height: 100dvh; display: grid; grid-template-columns: 14.25rem minmax(0, 1fr); }
 .admin-sidebar { background: var(--deep); color: #fff; padding: 1.35rem .9rem; }

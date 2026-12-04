@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { demoCatalogEnabled } from '@/config/demo'
 import { pathFor } from '@/lib/catalog/copy'
 import { publicCatalog } from '@/server/modules/catalog/service'
 
@@ -6,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = process.env.NEXT_PUBLIC_SITE_URL
-  if (!origin || process.env.NEXT_PUBLIC_INDEXABLE !== 'true') return []
+  if (!origin || demoCatalogEnabled() || process.env.NEXT_PUBLIC_INDEXABLE !== 'true') return []
   const products = await publicCatalog()
   const paths = new Set(['/', '/products'])
   for (const product of products) {

@@ -1,6 +1,9 @@
 import { eq, inArray, sql } from 'drizzle-orm'
 import { categories, defaultTaxonomy } from '../../../config/catalog'
+import { plannedVariants } from '../../../config/assortment'
+import { demoBrandSlug, demoImagePath, demoSkuPrefix, loopbackDemoEnabled, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture } from '../../../config/demo'
 import { validateProduct, wellness } from '../../../lib/catalog/rules'
+import { matchesSourcedVariant, sourcingStatus } from '../../../lib/catalog/sourcing'
 import type { Actor, Product, PublicProduct, TaxonomyRecord, Verification } from '../../../lib/catalog/types'
 import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
@@ -76,28 +79,59 @@ export async function publicCatalog(slug?: string): Promise<PublicProduct[]> {
   return database().transaction(tx => eligibleCatalog(tx, { slug }), { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
 
+export async function storefrontCatalog(slug?: string): Promise<PublicProduct[]> {
+  if (!loopbackDemoEnabled()) return publicCatalog(slug)
+  return database().transaction(async tx => {
+    const eligible = await eligibleCatalog(tx, { slug })
+    const active = new Set((await taxonomy(tx)).filter(record => record.active).map(taxonomyKey))
+    if (!active.has('department:health-wellness')) return eligible
+    const previews = (await records(tx, slug)).flatMap(({ product }) => {
+      if (product.active || product.brand !== demoBrandSlug || !wellness(product) ||
+          !active.has('category:' + product.category)) return []
+      const { plannedVariants: _, variants, ...display } = product
+      void _
+      const samplePacks = variants.filter(variant => !variant.active && variant.stock === 0 && variant.sku.startsWith(demoSkuPrefix))
+        .map(({ id, sku, pack, price, images, sortOrder }) => ({ id, sku, pack, price, images, sortOrder, active: false, stock: 0 }))
+      return samplePacks.length ? [{ ...display, department: 'health-wellness', previewOnly: true, variants: samplePacks }] : []
+    })
+    return [...eligible, ...previews]
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
 export async function eligibleCatalog(tx: Transaction, { slug, variantIds }: { slug?: string; variantIds?: string[] }): Promise<PublicProduct[]> {
     const active = new Set((await taxonomy(tx)).filter(record => record.active).map(taxonomyKey))
-    const list = (await records(tx, slug, variantIds)).filter(({ product }) =>
-      product.active && active.has('category:' + product.category) && active.has('department:' + categories[product.category]?.department),
-    )
+  const localDemo = loopbackDemoEnabled()
+  const neonDemo = neonDemoEnabled()
+  const list = (await records(tx, slug, variantIds)).filter(({ product }) => {
+    if (product.demoFixture || neonDemoBrand(product.brand)) {
+      if (!neonDemo || product.demoFixture !== neonFixture || !neonDemoBrand(product.brand)) return false
+    }
+    return product.active && (localDemo || product.brand !== demoBrandSlug) &&
+      active.has('category:' + product.category) && active.has('department:' + categories[product.category]?.department)
+  })
     const eligibility = await verifyRecords(tx, list.filter(({ product }) => wellness(product)).flatMap(({ product }) => product.variants.map(variant => variant.id)))
     return list.flatMap(({ product }) => {
       const variants = product.variants.filter(variant =>
-        variant.active && (!wellness(product) || isCurrentApproval(product, variant, eligibility.get(variant.id))),
+        variant.active && (!(variant.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix)) ||
+          (neonDemo && product.demoFixture === neonFixture && variant.demoFixture === neonFixture)) &&
+          (!wellness(product) || isCurrentApproval(product, variant, eligibility.get(variant.id))),
       )
       const visible = variants.map(variant => {
         const copy = { ...variant }
         delete copy.vitaminCSource
+        delete copy.launchSlot
         return copy
       })
-      return visible.length ? [{ ...product, variants: visible, department: categories[product.category].department }] : []
+      const publicProduct = { ...product, variants: visible, department: categories[product.category].department }
+      delete publicProduct.plannedVariants
+      return visible.length ? [publicProduct] : []
     })
 }
 
 export async function listBrands() {
   if (!process.env.DATABASE_URL) return []
-  return database().select().from(catalogBrands).orderBy(catalogBrands.slug)
+  const brands = await database().select().from(catalogBrands).orderBy(catalogBrands.slug)
+  return neonDemoEnabled() ? brands : brands.filter(brand => !neonDemoBrand(brand.slug))
 }
 
 export async function saveBrand(value: typeof catalogBrands.$inferInsert) {
@@ -161,6 +195,12 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   const [existing] = await tx.select().from(catalogProducts).where(eq(catalogProducts.id, product.id))
   if ((existing?.version ?? 0) !== version) throw new CatalogError(409, 'CATALOG_VERSION_CONFLICT')
   if (existing && existing.slug !== product.slug) throw new CatalogError(422, 'PUBLISHED_IDENTITY_IS_STABLE')
+  const fixture = existing?.payload.demoFixture === neonFixture
+  if (fixture && (!neonDemoEnabled() || product.brand !== existing.brand || product.category !== existing.category ||
+    product.type !== existing.payload.type)) throw new CatalogError(422, 'DEMO_IDENTITY_IS_STABLE')
+  if (!fixture && (neonDemoBrand(product.brand) || [...product.images, ...product.variants.flatMap(variant => variant.images)]
+    .some(image => demoImagePath(image.url)))) throw new CatalogError(422, 'DEMO_MEDIA_RESERVED')
+  if (fixture) product = { ...product, demoFixture: neonFixture }
   if (product.brand) {
     const [brand] = await tx.select().from(catalogBrands).where(eq(catalogBrands.slug, product.brand))
     if (!brand) throw new CatalogError(422, 'INVALID_BRAND')
@@ -168,8 +208,34 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   const problems = validateProduct(product, await assigned(tx, product.category))
   if (problems.length) throw new CatalogError(422, 'INVALID_CATALOG_PRODUCT', problems)
   const storedVariants = existing ? await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)) : []
+  for (const variant of product.variants) {
+    const stored = storedVariants.find(row => row.id === variant.id)
+    if (stored?.payload.demoFixture === neonFixture) {
+      if (!fixture || variant.sku !== stored.sku || variant.launchSlot !== stored.payload.launchSlot) {
+        throw new CatalogError(422, 'DEMO_IDENTITY_IS_STABLE')
+      }
+      variant.demoFixture = neonFixture
+    } else if (fixture || variant.sku.startsWith(neonDemoSkuPrefix)) {
+      throw new CatalogError(422, 'DEMO_VARIANTS_RESERVED')
+    }
+  }
   if (storedVariants.some(row => !product.variants.some(variant => variant.id === row.id))) {
     throw new CatalogError(422, 'DEACTIVATE_VARIANTS_INSTEAD')
+  }
+  const options = plannedVariants(product)
+  const storedPlans = existing?.payload.plannedVariants ?? []
+  for (const variant of product.variants) {
+    if (!options?.length || storedVariants.some(row => row.id === variant.id)) continue
+    const plan = storedPlans.find(item => item.key === variant.launchSlot)
+    if (!plan?.sourcing || sourcingStatus(product, plan) !== 'Verified') {
+      throw new CatalogError(422, 'SKU_SOURCING_VERIFICATION_REQUIRED')
+    }
+    if (!matchesSourcedVariant(variant, plan.sourcing.data)) {
+      throw new CatalogError(422, 'SKU_DIFFERS_FROM_VERIFIED_SOURCING', variant.sku)
+    }
+    if (variant.active || product.active && !existing?.payload.active) {
+      throw new CatalogError(422, 'SAVE_SOURCED_SKU_INACTIVE_FIRST')
+    }
   }
   const approvals = await verifyRecords(tx, product.variants.map(variant => variant.id))
   const invalidated: Verification[] = []
@@ -183,6 +249,13 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
     }
   }
   const { id, slug, brand, category, variants, ...payload } = product
+  if (storedPlans.some(plan => plan.sourcing && !options?.some(option => option.key === plan.key))) {
+    throw new CatalogError(409, 'PRODUCT_HAS_SOURCING_RECORDS')
+  }
+  payload.plannedVariants = options?.map(option => {
+    const sourcing = storedPlans.find(plan => plan.key === option.key)?.sourcing
+    return sourcing ? { ...option, sourcing } : option
+  })
   payload.createdAt = existing?.payload.createdAt ?? new Date().toISOString()
   await tx.insert(catalogProducts).values({ id, slug, brand, category, payload, version: version + 1 }).onConflictDoUpdate({
     target: catalogProducts.id,
@@ -197,7 +270,7 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
     })
   }
   for (const record of invalidated) await writeVerification(tx, record, actor)
-  return { product: { ...product, createdAt: payload.createdAt }, version: version + 1 }
+  return { product: { ...product, createdAt: payload.createdAt, plannedVariants: payload.plannedVariants }, version: version + 1 }
 }
 
 export async function saveProduct(product: Product, version: number, actor: Actor) {
@@ -241,6 +314,7 @@ async function exactVariant(tx: Transaction, id: string) {
   const [{ product }] = await records(tx, row.slug)
   const variant = product.variants.find(item => item.id === id)
   if (!variant || !wellness(product)) throw new CatalogError(422, 'WELLNESS_SKU_REQUIRED')
+  if (product.demoFixture || variant.demoFixture) throw new CatalogError(422, 'DEMO_REGULATORY_FIXTURE_READ_ONLY')
   return { product, variant }
 }
 

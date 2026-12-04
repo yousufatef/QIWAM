@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { egyptPhone, eligiblePromo, totals, transitions, type Promo } from '../lib/commerce'
+import { egyptPhone, eligiblePromo, quotePriceChanged, totals, transitions, type Promo } from '../lib/commerce'
 import { governorates } from '../config/delivery'
 import { customerInput, quoteInput } from '../server/modules/commerce/schemas'
 
@@ -34,5 +34,14 @@ describe('COD commerce rules', () => {
     expect(transitions.delivered).toEqual([])
     expect(transitions.cancelled).toEqual([])
     expect(Object.keys(governorates)).toHaveLength(27)
+  })
+
+  it('detects a stale bag price by variant ID even if quote display order changes', () => {
+    const title = { en: 'Sample', ar: 'مثال' }
+    const first = { id: 'one', qty: 1, sku: '1', title, option: title, image: null, unitPrice: 100 }
+    const second = { ...first, id: 'two', sku: '2', unitPrice: 200 }
+    const quote = { lines: [second, first] }
+    expect(quotePriceChanged(quote, [{ id: 'one', price: 100 }, { id: 'two', price: 200 }])).toBe(false)
+    expect(quotePriceChanged(quote, [{ id: 'one', price: 90 }, { id: 'two', price: 200 }])).toBe(true)
   })
 })

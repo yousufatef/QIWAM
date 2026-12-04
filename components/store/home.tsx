@@ -4,7 +4,7 @@ import { categories } from '@/config/catalog'
 import { pathFor } from '@/lib/catalog/copy'
 import { defaultVariant, localized, sale } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
-import { listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
+import { listBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { ProductCard } from './product-card'
 
 const copy = {
@@ -34,7 +34,7 @@ const departmentMarks: Record<string, string> = {
 const featuredCategories = ['protein-powders', 'facial-sunscreens', 'shampoo', 'body-cleansing', 'vitamins-multivitamins']
 
 export async function Home({ locale }: { locale: Locale }) {
-  const [tree, products, brands] = await Promise.all([taxonomy(), publicCatalog(), listBrands()])
+  const [tree, products, brands] = await Promise.all([taxonomy(), storefrontCatalog(), listBrands()])
   const t = copy[locale]
   const departments = tree.filter(item => item.active && item.kind === 'department')
   const visibleCategories = featuredCategories.flatMap(code => {

@@ -12,6 +12,7 @@ export function AdminNavigation({ role }: { role: Role }) {
   return <nav aria-label="Admin navigation">
     <Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>Overview</Link>
     <Link href="/admin/orders" aria-current={pathname === '/admin/orders' || pathname.startsWith('/admin/orders/') ? 'page' : undefined}>Orders</Link>
+    <Link href="/admin/variant-plans" aria-current={pathname === '/admin/variant-plans' ? 'page' : undefined}>Variant Plans</Link>
     {Object.entries(adminAreas).filter(([key]) => key !== 'attributes' || role === 'owner').map(([key, [label]]) => {
       const href = '/admin/' + key
       return <Link key={key} href={href} aria-current={pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined}>{label}</Link>
