@@ -1,11 +1,19 @@
 import { attributes, categories, factDefinitions, flavorLabels, goals } from '../../config/catalog'
 import { defaultVariant, inStock, labelFacts, localized, normalizedMeasure, pricePerServing, sale, servingSize } from './rules'
-import type { Copy, Fact, Locale, PublicProduct } from './types'
+import { normalizeSearch } from './search-query'
+import type { Copy, Fact, Locale, ProductForm, PublicProduct, Variant } from './types'
+
+export { normalizeSearch } from './search-query'
 
 export type Filters = {
   department?: string; category?: string; brand?: string; goal?: string; type?: string;
-  flavor?: string; skinType?: string[]; available?: boolean; sale?: boolean; price?: string; q?: string;
+  form?: ProductForm; flavor?: string; skinType?: string[]; available?: boolean; sale?: boolean; price?: string; q?: string;
   sort?: 'featured' | 'newest' | 'price-asc' | 'price-desc' | 'discount' | 'per-serving' | 'protein';
+}
+
+export function countListingOptions(variants: readonly Variant[]) {
+  const sellable = variants.filter(variant => variant.active && inStock(variant))
+  return { variants: sellable.length, flavors: new Set(sellable.flatMap(variant => variant.flavor ? [variant.flavor] : [])).size }
 }
 
 function band(price: number, selected?: string) {
@@ -16,21 +24,17 @@ function band(price: number, selected?: string) {
   return true
 }
 
-export function normalizeSearch(value: string) {
-  return value.toLowerCase().normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670]/g, '')
-    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
-    .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16))
-}
-
 export function filterCatalog(products: PublicProduct[], filters: Filters, brands: Record<string, Copy> = {}) {
   const terms = normalizeSearch(filters.q ?? '').trim().split(/\s+/).filter(Boolean)
   const filtered = products.flatMap(product => {
+    if (terms.length && product.previewOnly) return []
     const skinTypes = product.attributes.skinType
     if ((filters.department && product.department !== filters.department) ||
         (filters.category && product.category !== filters.category) ||
         (filters.brand && product.brand !== filters.brand) ||
         (filters.goal && !product.goals.includes(filters.goal)) ||
         (filters.type && product.type !== filters.type) ||
+        (filters.form && product.form !== filters.form) ||
         (filters.skinType?.length && (!Array.isArray(skinTypes) || !filters.skinType.some(type => skinTypes.includes(type))))) return []
     const category = categories[product.category]
     const searchIndex = terms.length ? normalizeSearch([
@@ -46,14 +50,14 @@ export function filterCatalog(products: PublicProduct[], filters: Filters, brand
         : normalizeSearch(searchIndex + ' ' + (variant.flavor ? Object.values(flavorLabels[variant.flavor] ?? {}).join(' ') : '')).includes(term)),
     )
     const variant = defaultVariant(matches)
-    return variant ? [{ product, variant, from: Math.min(...matches.map(item => item.price)) }] : []
+    return variant ? [{ product, variant, from: Math.min(...matches.map(item => item.price)), optionCount: countListingOptions(matches) }] : []
   })
   const protein = (fact?: Fact) => fact ? normalizedMeasure(fact).amount : -1
   return filtered.sort((a, b) => {
     switch (filters.sort) {
       case 'newest': return b.product.createdAt.localeCompare(a.product.createdAt)
-      case 'price-asc': return a.from - b.from
-      case 'price-desc': return b.from - a.from
+      case 'price-asc': return a.variant.price - b.variant.price
+      case 'price-desc': return b.variant.price - a.variant.price
       case 'discount': return (b.variant.compareAt ?? b.variant.price) - b.variant.price - ((a.variant.compareAt ?? a.variant.price) - a.variant.price)
       case 'per-serving': return (pricePerServing(a.product, a.variant) ?? Number.MAX_SAFE_INTEGER) -
         (pricePerServing(b.product, b.variant) ?? Number.MAX_SAFE_INTEGER)

@@ -6,6 +6,8 @@ export const ui = {
   catalog: copy('Catalog', 'الكتالوج'), compare: copy('Compare', 'قارن'), departments: copy('Departments', 'الأقسام'),
   empty: copy('No products available for this selection.', 'لا توجد منتجات متاحة لهذا الاختيار.'),
   all: copy('All', 'الكل'), category: copy('Category', 'الفئة'), brand: copy('Brand', 'العلامة التجارية'),
+  categories: copy('Browse categories', 'تصفح الفئات'), brands: copy('Browse brands', 'تصفح العلامات التجارية'),
+  form: copy('Product form', 'شكل المنتج'),
   goal: copy('Shopping goal', 'هدف التسوق'), type: copy('Product type', 'نوع المنتج'), flavor: copy('Flavor', 'النكهة'),
   price: copy('Price', 'السعر'), from: copy('From', 'ابتداءً من'), sort: copy('Sort', 'الترتيب'),
   availability: copy('Availability', 'التوفر'), inStock: copy('In stock', 'متوفر'), soldOut: copy('Out of stock', 'نفد المخزون'),

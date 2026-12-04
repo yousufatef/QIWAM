@@ -1,0 +1,146 @@
+'use client'
+
+import Image from 'next/image'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { SITE } from '@/config/site'
+import { money, pathFor, ui } from '@/lib/catalog/copy'
+import { inStock, localized } from '@/lib/catalog/rules'
+import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
+import { readWishlist, toggleWishlist } from '@/lib/catalog/wishlist'
+
+const key = SITE.storageKey + ':wishlist'
+const changed = key + ':change'
+const empty = '[]'
+let temporary: string | undefined
+type ListedProduct = { product: PublicProduct; variant: Variant }
+const copy = {
+  en: {
+    title: 'Wishlist', add: 'Save to wishlist', remove: 'Remove from wishlist', close: 'Close wishlist',
+    empty: 'Your wishlist is empty.', loading: 'Loading saved products…', error: 'Could not load saved products.',
+    retry: 'Try again', unavailable: 'A saved product is no longer listed.', removed: 'Removed from your wishlist.',
+    preview: 'Preview only',
+  },
+  ar: {
+    title: 'المفضلة', add: 'احفظ في المفضلة', remove: 'أزل من المفضلة', close: 'أغلق المفضلة',
+    empty: 'قائمة المفضلة فارغة.', loading: 'جارٍ تحميل المنتجات المحفوظة…', error: 'تعذّر تحميل المنتجات المحفوظة.',
+    retry: 'حاول مرة أخرى', unavailable: 'أحد المنتجات المحفوظة لم يعد معروضًا.', removed: 'تمت الإزالة من المفضلة.',
+    preview: 'للمعاينة فقط',
+  },
+}
+
+function snapshot() {
+  try { return temporary ?? localStorage.getItem(key) ?? empty } catch { return temporary ?? empty }
+}
+
+function subscribe(listener: () => void) {
+  const onStorage = (event: StorageEvent) => { if (event.key === key || event.key === null) listener() }
+  window.addEventListener(changed, listener)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener(changed, listener)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+function useWishlist() {
+  return readWishlist(useSyncExternalStore(subscribe, snapshot, () => empty))
+}
+
+function toggle(slug: string) {
+  const next = JSON.stringify(toggleWishlist(readWishlist(snapshot()), slug))
+  try {
+    localStorage.setItem(key, next)
+    temporary = undefined
+  } catch {
+    temporary = next
+  }
+  window.dispatchEvent(new Event(changed))
+}
+
+export function WishlistToggle({ slug, title, locale }: { slug: string; title: string; locale: Locale }) {
+  const saved = useWishlist().includes(slug)
+  return <button type="button" className="secondary wishlist-toggle" aria-pressed={saved}
+    aria-label={copy[locale].add + ' · ' + title} onClick={() => toggle(slug)}>
+    <span aria-hidden="true">{saved ? '♥' : '♡'}</span>
+  </button>
+}
+
+export function WishlistDrawer({ locale }: { locale: Locale }) {
+  const slugs = useWishlist()
+  const t = copy[locale]
+  const pathname = usePathname()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const [opened, setOpened] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [results, setResults] = useState<Map<string, ListedProduct> | null>()
+  const [notice, setNotice] = useState('')
+  const hasItems = slugs.length > 0
+
+  useEffect(() => { dialog.current?.close() }, [pathname])
+  useEffect(() => {
+    if (!opened || !hasItems) return
+    const controller = new AbortController()
+    fetch('/api/products', { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('WISHLIST_UNAVAILABLE')
+        const { items }: { items: ListedProduct[] } = await response.json()
+        if (!controller.signal.aborted) setResults(new Map(items.map(item => [item.product.slug, item])))
+      })
+      .catch(() => { if (!controller.signal.aborted) setResults(null) })
+    return () => controller.abort()
+  }, [opened, hasItems, attempt])
+
+  function open() {
+    const element = dialog.current
+    if (!element || element.open) return
+    setResults(undefined)
+    setNotice('')
+    element.showModal()
+    setOpened(true)
+  }
+
+  function remove(slug: string, title: string) {
+    closeButton.current?.focus()
+    toggle(slug)
+    setNotice(title ? title + ' · ' + t.removed : t.removed)
+  }
+
+  const close = () => dialog.current?.close()
+  return <>
+    <button type="button" className="bag-nav wishlist-nav" aria-haspopup="dialog" aria-controls="wishlist-drawer" onClick={open}>
+      {t.title} <span>{slugs.length}</span>
+    </button>
+    <dialog ref={dialog} id="wishlist-drawer" className="bag-drawer" aria-labelledby="wishlist-heading"
+      onClose={() => setOpened(false)} onClick={event => { if (event.target === event.currentTarget) close() }}>
+      <div className="bag-drawer-panel">
+        <header className="bag-drawer-header"><h2 id="wishlist-heading">{t.title}</h2>
+          <button ref={closeButton} type="button" className="secondary" onClick={close}>{t.close}</button></header>
+        <div role="status" className="muted wishlist-status">{notice}</div>
+        {!hasItems ? <div className="empty-state"><p>{t.empty}</p>
+          <Link className="button" href={pathFor(locale, '/products')} onNavigate={close}>{ui.catalog[locale]}</Link></div> :
+          results === undefined ? <p role="status">{t.loading}</p> :
+            results === null ? <div><p role="alert">{t.error}</p>
+              <button type="button" className="secondary" onClick={() => { setResults(undefined); setAttempt(attempt + 1) }}>{t.retry}</button></div> :
+              <ul className="wishlist-lines">{slugs.map(slug => {
+                const { product, variant } = results.get(slug) ?? {}
+                const title = localized(product?.title, locale)
+                const image = variant?.images[0] ?? product?.images[0]
+                return <li key={slug} className="panel wishlist-line">
+                  <div className="wishlist-item">
+                    {image && <Image src={image.url} alt="" width={56} height={56} unoptimized />}
+                    {product && variant ? <div>
+                      <Link prefetch={false} onNavigate={close} href={pathFor(locale, '/products/' + slug) + '?v=' + encodeURIComponent(variant.sku)}>{title}</Link>
+                      <small><bdi>{money(variant.price, locale)}</bdi> · {product.previewOnly ? t.preview : ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
+                    </div> : <div><p>{t.unavailable}</p><small><bdi>{slug}</bdi></small></div>}
+                  </div>
+                  <button type="button" className="secondary" aria-label={t.remove + ' · ' + (title || slug)}
+                    onClick={() => remove(slug, title)}>{t.remove}</button>
+                </li>
+              })}</ul>}
+      </div>
+    </dialog>
+  </>
+}

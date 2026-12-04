@@ -3,7 +3,9 @@ import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { attributes, categories, factDefinitions, flavorLabels, productForms } from '@/config/catalog'
 import { first, type Query } from '@/components/store/catalog'
-import { CompareToggle } from '@/components/store/compare-controls'
+import { ComparePicker, CompareToggle } from '@/components/store/compare-controls'
+import { compareChoices } from '@/lib/catalog/compare-selection'
+import { WishlistToggle } from '@/components/store/wishlist'
 import { previewAvailability, ProductCard, productHref } from '@/components/store/product-card'
 import { ProductGallery } from '@/components/store/product-gallery'
 import { Purchase } from '@/components/store/product-purchase'
@@ -56,6 +58,8 @@ export default async function ProductPage({ params, searchParams }: {
   const initialQuantity = Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1
   const flavors = [...new Set(options.map(option => option.flavor))]
   const packs = [...new Map(options.map(option => [packKey(option), option])).values()]
+  const comparison = compareChoices(catalog.filter(item => item.category === product.category), locale)
+  const anchor = comparison.find(item => item.slug === slug)
   const related = catalog.filter(other => other.id !== product.id && other.department === product.department)
     .sort((a, b) => Number(b.category === product.category) - Number(a.category === product.category)).slice(0, 4)
   const optionLink = (candidate: Variant | undefined, label: string, current: boolean) => {
@@ -106,7 +110,11 @@ export default async function ProductPage({ params, searchParams }: {
         </section>
         {!product.previewOnly && <Purchase key={variant.id + ':' + initialQuantity} locale={locale} id={variant.id}
           max={Math.min(20, variant.stock ?? 20)} price={variant.price} option={variantLabel(variant, locale)} initialQuantity={initialQuantity} />}
-        <CompareToggle slug={slug} locale={locale} />
+        <div className="row">
+          <CompareToggle slug={slug} locale={locale} />
+          {anchor && <ComparePicker locale={locale} anchor={{ ...anchor, sku: variant.sku }} choices={comparison} />}
+          <WishlistToggle slug={slug} title={localized(product.title, locale)} locale={locale} />
+        </div>
       </div>
     </div>
     <div className="product-information">

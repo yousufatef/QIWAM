@@ -1,15 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SITE } from '@/config/site'
+import { comparisonHref, matchCompareChoices, type CompareChoice } from '@/lib/catalog/compare-selection'
 import { pathFor, ui } from '@/lib/catalog/copy'
+import { searchQueryLimit } from '@/lib/catalog/search-query'
 import type { Locale } from '@/lib/catalog/types'
+import { CompareThumbnail } from './compare-thumbnail'
 
 const key = SITE.storageKey + ':compare'
 const changed = key + ':change'
 const empty = '[]'
-const copy = { en: { replace: 'Replace product', cancel: 'Cancel' }, ar: { replace: 'استبدل المنتج', cancel: 'إلغاء' } }
+const copy = {
+  en: { replace: 'Replace product', cancel: 'Cancel', choose: 'Compare with…', title: 'Choose a product to compare',
+    sameCategory: 'Products in the same category', empty: 'No other products in this category are available for comparison.',
+    noResults: 'No products match your search.', allCategories: 'Choose from all categories' },
+  ar: { replace: 'استبدل المنتج', cancel: 'إلغاء', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
+    sameCategory: 'منتجات من الفئة نفسها', empty: 'لا توجد منتجات أخرى من هذه الفئة متاحة للمقارنة.',
+    noResults: 'لا توجد منتجات مطابقة لبحثك.', allCategories: 'اختر من جميع الفئات' },
+}
 
 function snapshot() {
   try { return localStorage.getItem(key) ?? empty } catch { return empty }
@@ -34,12 +44,15 @@ function save(list: string[]) {
     window.dispatchEvent(new Event(changed))
   } catch { /* Browser storage is unavailable. */ }
 }
-function compareUrl(locale: Locale, [a, b]: string[]) {
-  return pathFor(locale, '/compare') + (a ? '?' + new URLSearchParams({ a, ...(b ? { b } : {}) }) : '')
+export function CompareLink({ locale }: { locale: Locale }) {
+  return <Link href={comparisonHref(locale, useSelection())}>{ui.compare[locale]}</Link>
 }
 
-export function CompareLink({ locale }: { locale: Locale }) {
-  return <Link href={compareUrl(locale, useSelection())}>{ui.compare[locale]}</Link>
+export function RestoreComparison({ a, b }: { a: string; b: string }) {
+  useEffect(() => {
+    if (!parse(snapshot()).length) save([a, b])
+  }, [a, b])
+  return null
 }
 
 export function CompareToggle({ slug, locale }: { slug: string; locale: Locale }) {
@@ -69,12 +82,60 @@ export function CompareToggle({ slug, locale }: { slug: string; locale: Locale }
   </>
 }
 
-export function CompareTray({ locale, catalog }: { locale: Locale; catalog: Record<string, string> }) {
-  const selection = useSelection().filter(slug => Object.hasOwn(catalog, slug))
-  if (!selection.length) return null
+export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anchor: CompareChoice; choices: CompareChoice[] }) {
+  const t = copy[locale]
+  const dialog = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
+  const available = matchCompareChoices(choices, anchor, '')
+  const shown = query.trim() ? matchCompareChoices(available, anchor, query) : available
+  function open() {
+    setQuery('')
+    dialog.current?.showModal()
+    input.current?.focus()
+  }
+  const close = () => dialog.current?.close()
+  return <>
+    <button ref={trigger} className="secondary compare-picker-trigger" type="button" aria-haspopup="dialog" onClick={open}>{t.choose}</button>
+    <dialog ref={dialog} className="compare-picker" aria-label={t.title}
+      onClose={() => trigger.current?.focus({ preventScroll: true })}
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); close() } }}
+      onClick={event => { if (event.target === event.currentTarget) close() }}>
+      <div className="stack compare-picker-body">
+        <div className="section-heading"><h2>{t.title}</h2>
+          <button className="secondary" type="button" onClick={close}>{t.cancel}</button></div>
+        {available.length ? <>
+          <label>{ui.search[locale]}
+            <input ref={input} type="search" dir="auto" maxLength={searchQueryLimit} value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          <p className="muted" role="status">{shown.length ? t.sameCategory + ' · ' + shown.length : t.noResults}</p>
+          <ul className="compare-picker-results">
+            {shown.map(choice => <li key={choice.slug}>
+              <Link prefetch={false} href={comparisonHref(locale, [anchor.slug, choice.slug], { aSku: anchor.sku, bSku: choice.sku })}
+                onNavigate={() => { save([anchor.slug, choice.slug]); close() }}>
+                <CompareThumbnail src={choice.thumbnail} /><span>{choice.title}</span>
+              </Link>
+            </li>)}
+          </ul>
+        </> : <p className="muted">{t.empty}</p>}
+        <Link className="compare-all-categories" prefetch={false}
+          href={comparisonHref(locale, [anchor.slug], { aSku: anchor.sku })} onNavigate={close}>{t.allCategories}</Link>
+      </div>
+    </dialog>
+  </>
+}
+
+export function CompareTray({ locale, catalog }: { locale: Locale; catalog: CompareChoice[] }) {
+  const [first, second] = useSelection().map(slug => catalog.find(choice => choice.slug === slug)).filter(choice => choice !== undefined)
+  if (!first) return null
   return <aside className="panel row compare-tray" aria-label={ui.compare[locale]}>
-    {selection.map(slug => <Link key={slug} href={pathFor(locale, '/products/' + slug)}>{catalog[slug]}</Link>)}
-    <Link className="button" href={compareUrl(locale, selection)}>{ui[selection.length === 2 ? 'compare' : 'choose'][locale]}</Link>
+    {[first, ...(second ? [second] : [])].map(choice =>
+      <Link className="compare-tray-item" key={choice.slug} href={pathFor(locale, '/products/' + choice.slug)}>
+        <CompareThumbnail src={choice.thumbnail} />{choice.title}
+      </Link>)}
+    {second ? <Link className="button" href={comparisonHref(locale, [first.slug, second.slug])}>{ui.compare[locale]}</Link> :
+      <ComparePicker locale={locale} anchor={first} choices={catalog} />}
     <button type="button" className="secondary" onClick={() => save([])}>{ui.clear[locale]}</button>
   </aside>
 }

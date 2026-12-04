@@ -51,12 +51,15 @@ td, th { padding: .75rem; border-block-end: 1px solid var(--line); text-align: s
 .brand-mark { display: inline-flex; align-items: center; justify-content: center; gap: .15rem; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .brand-mark i { display: block; width: .15rem; height: .72rem; border-radius: 1rem; background: currentColor; transform: skew(-19deg); }
 .brand-mark i:nth-child(2) { height: 1rem; }
-.global-search { display: flex; align-items: stretch; position: relative; }
-.global-search input { background: var(--canvas); padding-inline-end: 3rem; border-radius: 10rem; }
-.global-search button { position: absolute; inset-inline-end: .3rem; inset-block: .25rem; min-block-size: 0; width: 2.45rem; padding: 0; border: 0; border-radius: 50%; }
-.search-icon { position: relative; inline-size: .78rem; block-size: .78rem; border: 2px solid currentColor; border-radius: 50%; }
+.global-search { min-inline-size: 0; }
+.global-search .search-trigger { inline-size: 100%; justify-content: start; gap: .85rem; padding-inline: 1rem;
+  background: var(--canvas); border: 1px solid var(--field-line); border-radius: 10rem; color: var(--text); text-align: start; }
+.global-search .search-trigger:hover { background: var(--accent-soft); }
+.search-trigger-compact { display: none; }
+.search-icon { position: relative; flex: none; inline-size: .78rem; block-size: .78rem; border: 2px solid currentColor; border-radius: 50%; }
 .search-icon::after { content: ''; position: absolute; inline-size: .35rem; block-size: 2px; inset-inline-end: -.27rem; inset-block-end: -.15rem; background: currentColor; rotate: 42deg; }
 .store-tools { justify-content: flex-end; }
+.store-tools > a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
 .store-tools a, .store-nav a { text-decoration: none; color: var(--text); font-weight: 650; white-space: nowrap; }
 .store-tools a:hover, .store-nav a:hover, .store-nav a[aria-current] { color: var(--accent); text-decoration: underline; }
 .store-nav-wrap { border-block-start: 1px solid var(--line); }
@@ -65,12 +68,19 @@ td, th { padding: .75rem; border-block-end: 1px solid var(--line); text-align: s
 .store-nav .nav-offers { color: var(--gold); }
 .store-footer { background: var(--deep); color: var(--on-accent); padding-block: 2.75rem 1.75rem; }
 .store-footer :is(a, small) { color: inherit; }
-.footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 2rem; }
+.footer-grid { display: grid; grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); gap: clamp(.9rem, 3vw, 2rem); }
 .footer-grid nav { display: grid; align-content: start; gap: .55rem; }
+.footer-grid nav a { overflow-wrap: anywhere; }
 .footer-grid small { grid-column: 1 / -1; border-block-start: 1px solid var(--field-line); padding-block-start: .85rem; }
 @media (max-width: 50rem) {
-  .store-toolbar { grid-template-columns: 1fr auto; gap: .7rem; padding-block: .7rem; }
-  .global-search { grid-row: 2; grid-column: 1 / -1; }
+  .store-toolbar { grid-template-columns: auto minmax(0, 1fr); gap: .35rem .7rem; padding-block: .5rem; }
+  .store-toolbar > .wordmark { min-block-size: 2.75rem; }
+  .store-toolbar > .wordmark img { inline-size: clamp(6rem, 22vw, 9rem); block-size: auto; }
+  .global-search .search-trigger { gap: .65rem; padding-inline: .75rem; }
+  .search-trigger-full { display: none; }
+  .search-trigger-compact { display: inline; }
+  .store-tools { grid-column: 1 / -1; flex-wrap: nowrap; justify-content: space-between; gap: .5rem; }
+  .store-tools > :is(a, button) { min-inline-size: 2.75rem; justify-content: center; }
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 1rem; }
   .footer-grid > div { grid-column: 1 / -1; }
 }

@@ -134,6 +134,13 @@ export async function listBrands() {
   return neonDemoEnabled() ? brands : brands.filter(brand => !neonDemoBrand(brand.slug))
 }
 
+export async function listPublicBrands(catalog: Promise<PublicProduct[]> = publicCatalog()) {
+  const [brands, products] = await Promise.all([listBrands(), catalog])
+  const visible = new Set(products.filter(product => product.active && !product.previewOnly &&
+    product.variants.some(variant => variant.active)).map(product => product.brand))
+  return brands.filter(brand => visible.has(brand.slug))
+}
+
 export async function saveBrand(value: typeof catalogBrands.$inferInsert) {
   return database().insert(catalogBrands).values(value).onConflictDoUpdate({
     target: catalogBrands.slug,

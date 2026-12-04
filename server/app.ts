@@ -7,10 +7,12 @@ import { neonDemoEnabled } from '../config/demo'
 import { attributes, categories, departments, goals } from '../config/catalog'
 import { launchAssortment } from '../config/assortment'
 import { filterCatalog, compareCatalog, type Filters } from '../lib/catalog/discovery'
-import type { Actor } from '../lib/catalog/types'
+import { searchQueryLimit } from '../lib/catalog/search-query'
+import { isProductForm } from '../lib/catalog/listing'
+import type { Actor, ProductForm } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
-import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, publicCatalog, reviewEvidence, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
+import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
 import { assignmentsInput, brandInput, importInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { downloadSourcing, importSourcing, saveSourcing, sourcingCatalog, verifySourcing } from './modules/catalog/sourcing-service'
@@ -28,9 +30,10 @@ function validate<Target extends keyof ValidationTargets, Schema extends z.ZodTy
   })
 }
 const filters = z.object({
-  q: z.string().max(120).optional(),
+  q: z.string().max(searchQueryLimit).optional(),
   department: z.string().optional(), category: z.string().optional(), brand: z.string().optional(),
   goal: z.string().optional(), type: z.string().optional(), flavor: z.string().optional(),
+  form: z.custom<ProductForm>(isProductForm).optional(),
   skinType: z.string().optional().transform(value => value?.split(',').filter(Boolean)),
   available: z.literal('true').optional().transform(Boolean), sale: z.literal('true').optional().transform(Boolean),
   price: z.enum(['under-500', '500-1000', '1000-2000', 'over-2000']).optional(),
@@ -55,7 +58,10 @@ app.onError((error, c) => {
 })
 
 app.get('/health', c => c.json({ ok: true }))
-app.get('/catalog', async c => c.json({ departments, categories, goals, brands: await listBrands(), taxonomy: (await taxonomy()).filter(record => record.active) }))
+app.get('/catalog', async c => {
+  const [brands, tree] = await Promise.all([listPublicBrands(), taxonomy()])
+  return c.json({ departments, categories, goals, brands, taxonomy: tree.filter(record => record.active) })
+})
 app.get('/products', validate('query', filters), async c => {
   const filters = c.req.valid('query') satisfies Filters
   const [products, brands] = await Promise.all([storefrontCatalog(), filters.q ? listBrands() : []])

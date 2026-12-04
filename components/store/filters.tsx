@@ -2,28 +2,18 @@
 
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
-import { attributes, categories, flavorLabels } from '@/config/catalog'
+import { attributes, categories, flavorLabels, productForms } from '@/config/catalog'
 import { bands, sorts, ui } from '@/lib/catalog/copy'
 import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
+import { listingQuery } from '@/lib/catalog/listing'
 import { localized } from '@/lib/catalog/rules'
 import type { Copy, Locale, PublicProduct } from '@/lib/catalog/types'
 
-export type Facet = 'department' | 'category' | 'brand' | 'goal' | 'type' | 'flavor' | 'price' | 'sort'
+export type Facet = 'department' | 'category' | 'brand' | 'goal' | 'type' | 'form' | 'flavor' | 'price' | 'sort'
 export type Facets = Partial<Record<Facet, Record<string, Copy>>>
 const menus = {
-  en: { filter: 'Filters', close: 'Close filters', view: 'View results', sort: 'Sort by' },
-  ar: { filter: 'الفلاتر', close: 'أغلق الفلاتر', view: 'عرض النتائج', sort: 'ترتيب حسب' },
-}
-
-function query(filters: Filters, locked: Partial<Filters>) {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(filters)) {
-    if (Object.hasOwn(locked, key) || !value) continue
-    if (Array.isArray(value)) {
-      for (const item of value) params.append(key, item)
-    } else params.set(key, String(value))
-  }
-  return params.size ? '?' + params : ''
+  en: { filter: 'Filters', close: 'Close filters', view: 'View results', sort: 'Sort by', noForms: 'No product forms available' },
+  ar: { filter: 'الفلاتر', close: 'أغلق الفلاتر', view: 'عرض النتائج', sort: 'ترتيب حسب', noForms: 'لا توجد أشكال منتجات متوفرة' },
 }
 
 function changed(filters: Filters, field: Facet, value: string) {
@@ -53,11 +43,14 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   const brandNames = facets.brand ?? {}
   const categoryOptions = Object.fromEntries(Object.entries(facets.category ?? {}).filter(([id]) => !dept || categories[id]?.department === dept))
   const types = Object.fromEntries(subset.map(product => [product.type, categories[product.category].types[product.type]]))
+  const forms = Object.fromEntries(Object.entries(productForms).filter(([code]) =>
+    draft.form === code || subset.some(product => !product.previewOnly && product.form === code)))
   const flavors = Object.fromEntries(Object.entries(flavorLabels).filter(([code]) => subset.some(product => product.variants.some(variant => variant.flavor === code))))
   const skinField = attributes.skinType
   const applicable = [
     ['department', ui.departments[locale], facets.department], ['category', ui.category[locale], categoryOptions],
     ['brand', ui.brand[locale], brandNames], ['goal', ui.goal[locale], facets.goal],
+    ['form', ui.form[locale], forms],
     ...(dept === 'sports-supplements' ? [['type', ui.type[locale], types], ['flavor', ui.flavor[locale], flavors]] : []),
     ['price', ui.price[locale], bands],
   ] as [Facet, string, Record<string, Copy> | undefined][]
@@ -65,24 +58,26 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
 
   function apply() {
     dialog.current?.close()
-    router.push(action + query(draft, locked), { scroll: false })
+    router.push(action + listingQuery(draft, locked), { scroll: false })
   }
   function clear() {
     dialog.current?.close()
     setDraft({ ...locked, q: selection.q })
-    router.push(action + query({ q: selection.q }, locked), { scroll: false })
+    router.push(action + listingQuery({ q: selection.q }, locked), { scroll: false })
   }
   const fields = <>
-    {applicable.filter(([key, , values]) => !Object.hasOwn(locked, key) && values && Object.keys(values).length > 0).map(([key, title, values]) =>
-      <label key={key}>{title}
-        <select value={draft[key] ?? ''} onChange={event => setDraft(current => changed(current, key, event.target.value))}>
-          <option value="">{ui.all[locale]}</option>
+    {applicable.filter(([key, , values]) => !Object.hasOwn(locked, key) && (key === 'form' || values && Object.keys(values).length > 0)).map(([key, title, values]) => {
+      const disabled = !Object.keys(values ?? {}).length
+      return <label key={key}>{title}
+        <select name={key} value={draft[key] ?? ''} disabled={disabled} onChange={event => setDraft(current => changed(current, key, event.target.value))}>
+          <option value="">{disabled ? t.noForms : ui.all[locale]}</option>
           {Object.entries(values ?? {}).map(([code, label]) => {
             const next = changed(draft, key, code)
             return <option key={code} value={code}>{localized(label, locale)} ({filterCatalog(products, next, brandNames).length})</option>
           })}
         </select>
-      </label>)}
+      </label>
+    })}
     {dept === 'skincare' && skinField.kind === 'multiple' && <fieldset className="filter-skin">
       <legend>{skinField.label[locale]}</legend>
       {Object.entries(skinField.choices).map(([code, label]) => <label className="inline" key={code}>
@@ -105,7 +100,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
       <span className="muted" role="status">{ui.results[locale]} · {results}</span>
       <label className="sort-control">{t.sort}
         <select value={selection.sort ?? 'featured'} onChange={event =>
-          router.push(action + query(changed(selection, 'sort', event.target.value), locked), { scroll: false })}>
+          router.push(action + listingQuery(changed(selection, 'sort', event.target.value), locked), { scroll: false })}>
           {Object.entries(sorts).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
         </select>
       </label>

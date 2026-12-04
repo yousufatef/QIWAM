@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { useRef, useState } from 'react'
 import { localized } from '@/lib/catalog/rules'
 import type { Image as ProductImage, Locale } from '@/lib/catalog/types'
-import { MediaFallback } from './product-card'
+import { MediaFallback } from './product-card-media'
 
 const copy = {
   en: { gallery: 'Product gallery', open: 'Enlarge product image', next: 'Next image', previous: 'Previous image', close: 'Close gallery' },

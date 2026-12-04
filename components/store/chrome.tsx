@@ -5,14 +5,17 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { SITE } from '@/config/site'
 import { departments } from '@/config/catalog'
+import { informationCopy, policySlugs, storeInformation, supportSlugs } from '@/config/store-information'
 import { pathFor, ui } from '@/lib/catalog/copy'
 import { BagLink } from './bag'
 import { CompareLink } from './compare-controls'
+import { SearchOverlay } from './search-overlay'
+import { WishlistDrawer } from './wishlist'
 import type { Locale } from '@/lib/catalog/types'
 
 const copy = {
-  en: { search: 'Search products and brands', nav: 'Shop departments', skip: 'Skip to content', note: 'Across Egypt', footer: 'Sports nutrition, beauty and everyday care in one place.' },
-  ar: { search: 'ابحث عن المنتجات والعلامات التجارية', nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.' },
+  en: { nav: 'Shop departments', skip: 'Skip to content', note: 'Across Egypt', footer: 'Sports nutrition, beauty and everyday care in one place.' },
+  ar: { nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.' },
 }
 
 const wordmarkImages = {
@@ -44,13 +47,10 @@ export function StoreHeader({ locale }: { locale: Locale }) {
       </div></div>
       <div className="site-width store-toolbar">
         <Wordmark locale={locale} variant="header" />
-        <form className="global-search" action={pathFor(locale, '/products')} role="search">
-          <label className="visually-hidden" htmlFor="store-search">{ui.search[locale]}</label>
-          <input id="store-search" type="search" name="q" placeholder={t.search} maxLength={120} />
-          <button type="submit" aria-label={ui.search[locale]}><span aria-hidden="true" className="search-icon" /></button>
-        </form>
+        <SearchOverlay locale={locale} />
         <nav className="store-tools" aria-label={ui.catalog[locale]}>
           <CompareLink locale={locale} />
+          <WishlistDrawer locale={locale} />
           <BagLink locale={locale} />
         </nav>
       </div>
@@ -76,7 +76,13 @@ export function StoreFooter({ locale }: { locale: Locale }) {
       <Link href={pathFor(locale, '/offers')}>{ui.offers[locale]}</Link>
       <Link href={pathFor(locale, '/compare')}>{ui.compare[locale]}</Link>
       <Link href={pathFor(locale, '/bag')}>{ui.bag[locale]}</Link>
-      <Link href={pathFor(locale, '/track')}>{locale === 'ar' ? 'تتبّع الطلب' : 'Track order'}</Link>
+    </nav>
+    <nav aria-label={informationCopy.help[locale]}>
+      {supportSlugs.map(slug => <Link key={slug} href={pathFor(locale, '/' + slug)}>{storeInformation[slug].title[locale]}</Link>)}
+      <Link href={pathFor(locale, '/track')}>{informationCopy.tracking[locale]}</Link>
+    </nav>
+    <nav aria-label={informationCopy.policies[locale]}>
+      {policySlugs.map(slug => <Link key={slug} href={pathFor(locale, '/' + slug)}>{storeInformation[slug].title[locale]}</Link>)}
     </nav>
     <small>{SITE.names[locale]} © {new Date().getUTCFullYear()}</small>
   </div></footer>

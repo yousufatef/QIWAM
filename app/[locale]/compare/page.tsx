@@ -6,6 +6,8 @@ import { compareCatalog } from '@/lib/catalog/discovery'
 import { inStock, localized, servingSize, servings } from '@/lib/catalog/rules'
 import { listBrands, storefrontCatalog } from '@/server/modules/catalog/service'
 import { QuickAdd } from '@/components/store/bag'
+import { RestoreComparison } from '@/components/store/compare-controls'
+import { CompareThumbnail } from '@/components/store/compare-thumbnail'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { robots: { index: false, follow: true } }
@@ -20,6 +22,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   const result = a && b && a.id !== b.id ? compareCatalog(a, b, locale, first(query.aSku), first(query.bSku)) : undefined
   const path = pathFor(locale, '/compare')
   const differences = first(query.diff) === '1'
+  const anchorSku = a?.variants.find(variant => variant.sku === first(query.aSku))?.sku
   const leftChoice = locale === 'ar' ? 'المنتج الأول' : 'First product'
   const rightChoice = locale === 'ar' ? 'المنتج الثاني' : 'Second product'
   const winner = locale === 'ar' ? 'الخيار الأفضل' : 'Higher-ranked option'
@@ -49,7 +52,8 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
   }
   return <div className="stack">
     <h1>{ui.compare[locale]}</h1>
-    <form className="panel controls" action={path}>
+    <form className="panel controls" action={path} key={[a?.slug, b?.slug].join('/')}>
+      {anchorSku && <input type="hidden" name="aSku" value={anchorSku} />}
       {([['a', a, leftChoice], ['b', b, rightChoice]] as const).map(([side, product, label]) => <label key={side}>{label}
         <select name={side} defaultValue={product?.slug ?? ''}>
           <option value="">{ui.choose[locale]}</option>
@@ -58,8 +62,9 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
       <button>{ui.compare[locale]}</button>
     </form>
     {!a || !b || !result ? <p>{ui.selectTwo[locale]}</p> : <>
+      {!a.previewOnly && !b.previewOnly && <RestoreComparison a={a.slug} b={b.slug} />}
       {result.limited && <p role="status">{ui.limited[locale]}</p>}
-      <form className="panel controls" action={path}>
+      <form className="panel controls" action={path} key={[a.slug, b.slug, result.left.sku, result.right.sku, differences].join('/')}>
         <input type="hidden" name="a" value={a.slug} /><input type="hidden" name="b" value={b.slug} />
         {differences && <input type="hidden" name="diff" value="1" />}
         <label>{localized(a.title, locale)}<select name="aSku" defaultValue={result.left.sku}>{a.variants.map(v => <option value={v.sku} key={v.id}>{variantLabel(v, locale)}</option>)}</select></label>
@@ -69,8 +74,13 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
       <div className="row"><Link href={path + '?' + new URLSearchParams({ a: a.slug, b: b.slug, aSku: result.left.sku, bSku: result.right.sku, diff: differences ? '0' : '1' })}>{ui[differences ? 'allRows' : 'differences'][locale]}</Link>
         <Link href={path + '?' + new URLSearchParams({ a: b.slug, b: a.slug, aSku: result.right.sku, bSku: result.left.sku, ...(differences ? { diff: '1' } : {}) })}>{swap}</Link></div>
       <div className="panel scroll compare-scroll" role="region" aria-label={ui.compare[locale]} tabIndex={0}><table className="compare-table"><thead><tr><th scope="col">{ui.compare[locale]}</th>
-        <th scope="col"><Link href={pathFor(locale, '/products/' + a.slug) + '?v=' + encodeURIComponent(result.left.sku)}>{localized(a.title, locale)}</Link></th>
-        <th scope="col"><Link href={pathFor(locale, '/products/' + b.slug) + '?v=' + encodeURIComponent(result.right.sku)}>{localized(b.title, locale)}</Link></th>
+        {([{ product: a, variant: result.left }, { product: b, variant: result.right }]).map(({ product, variant }) =>
+          <th scope="col" key={product.id}>
+            <Link className="compare-identity" href={pathFor(locale, '/products/' + product.slug) + '?v=' + encodeURIComponent(variant.sku)}>
+              <CompareThumbnail src={(variant.images[0] ?? product.images[0])?.url} />
+              <span>{localized(product.title, locale)}</span>
+            </Link>
+          </th>)}
       </tr></thead><tbody>{rows.filter(row => !differences || row.left !== row.right).map((row, index) => <tr key={row.name + index}>
         <th scope="row">{row.name}</th><td className={row.winner === 'a' ? 'winner' : undefined}>{row.left}{row.winner === 'a' && <span className="visually-hidden"> {winner}</span>}</td>
         <td className={row.winner === 'b' ? 'winner' : undefined}>{row.right}{row.winner === 'b' && <span className="visually-hidden"> {winner}</span>}</td>
