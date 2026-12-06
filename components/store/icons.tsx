@@ -1,0 +1,66 @@
+import Link from 'next/link'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+
+export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
+  'search' | 'filter' | 'account' | 'minus' | 'chevron-left' | 'chevron-right'
+
+export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
+  return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    {name === 'shopping-bag' && <>
+      <path d="M5 8h14l-1 13H6L5 8Z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+    </>}
+    {name === 'compare' && <>
+      <path d="M4 7h16M4 17h16" />
+      <path d="m8 3-4 4 4 4M16 13l4 4-4 4" />
+    </>}
+    {name === 'heart' && <path d="M20.8 8.6c0 5.1-8.8 11-8.8 11s-8.8-5.9-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"
+      fill={filled ? 'currentColor' : 'none'} />}
+    {name === 'remove' && <path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3" />}
+    {name === 'close' && <path d="m18 6-12 12M6 6l12 12" />}
+    {name === 'add' && <path d="M12 5v14M5 12h14" />}
+    {name === 'edit' && <>
+      <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z" />
+    </>}
+    {name === 'search' && <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>}
+    {name === 'filter' && <path d="M4 6h16M7 12h10m-7 6h4" />}
+    {name === 'account' && <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></>}
+    {name === 'minus' && <path d="M5 12h14" />}
+    {name === 'chevron-left' && <path d="m15 18-6-6 6-6" />}
+    {name === 'chevron-right' && <path d="m9 18 6-6-6-6" />}
+  </svg>
+}
+
+type IconActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'title'> & {
+  icon: IconName
+  label: string
+  tooltip?: string | false
+  size?: 'md' | 'lg'
+  variant?: 'primary' | 'secondary' | 'quiet' | 'destructive'
+  href?: string
+  pressed?: boolean
+  loading?: boolean
+  badge?: ReactNode
+  badgeClassName?: string
+  ref?: Ref<HTMLButtonElement>
+}
+
+/** Compact, named action control. A supplied href renders the same treatment as a link. */
+export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secondary', href, pressed,
+  loading, badge, badgeClassName, className = '', type = 'button', ref, ...buttonProps }: IconActionProps) {
+  const classes = ['icon-action', `icon-action--${size}`, `icon-action--${variant}`, className].filter(Boolean).join(' ')
+  const title = tooltip === false ? undefined : tooltip ?? label
+  const content = <>
+    <StoreIcon name={icon} filled={icon === 'heart' && pressed === true} />
+    {badge !== undefined && <span aria-hidden="true" className={['icon-action-badge', badgeClassName].filter(Boolean).join(' ')}>{badge}</span>}
+  </>
+
+  if (href) return <Link href={href} className={classes} aria-label={label} title={title}
+    aria-haspopup={buttonProps['aria-haspopup']} aria-controls={buttonProps['aria-controls']}>{content}</Link>
+
+  return <button {...buttonProps} ref={ref} type={type} className={classes} aria-label={label} title={title}
+    aria-pressed={pressed} aria-busy={loading || undefined}>
+    {content}
+  </button>
+}

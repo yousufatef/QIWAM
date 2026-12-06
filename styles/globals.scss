@@ -31,6 +31,37 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 button:disabled { cursor: default; opacity: .55; }
 .secondary { color: var(--accent); background: var(--surface); }
 .secondary:hover:not(:disabled) { color: var(--on-accent); }
+.store-icon { display: block; inline-size: 1.25rem; block-size: 1.25rem; flex: none; }
+.header-icon-action { position: relative; display: inline-grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem;
+  min-inline-size: 2.75rem; padding: 0; border: 1px solid transparent; border-radius: .65rem; background: transparent;
+  color: var(--text); text-decoration: none; cursor: pointer; }
+.header-icon-action:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+.store-tools :is(a, button).header-icon-action { display: inline-grid; padding: 0; border: 1px solid transparent; text-decoration: none; }
+.store-tools .header-icon-action:hover:not(:disabled) { text-decoration: none; }
+.header-icon-count { position: absolute; inset-block-start: -.12rem; inset-inline-end: -.16rem; display: inline-grid; place-items: center;
+  min-inline-size: 1.15rem; block-size: 1.15rem; padding-inline: .18rem; border: 1px solid var(--surface); border-radius: 1rem;
+  background: var(--accent-soft); color: var(--accent); font-size: .68rem; font-weight: 750; line-height: 1; }
+.icon-action { position: relative; display: inline-grid; flex: 0 0 auto; place-items: center; inline-size: 2.75rem; block-size: 2.75rem;
+  min-inline-size: 2.75rem; padding: 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface);
+  color: var(--accent); cursor: pointer; text-decoration: none; }
+.icon-action:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.icon-action--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.icon-action--primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+.icon-action--quiet { background: transparent; border-color: transparent; color: var(--text); }
+.icon-action--quiet:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.icon-action--destructive { color: var(--error); }
+.icon-action--destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 9%, var(--surface)); border-color: var(--error); color: var(--error); }
+.icon-action--lg { inline-size: 3rem; block-size: 3rem; min-inline-size: 3rem; }
+.icon-action--lg .store-icon { inline-size: 1.5rem; block-size: 1.5rem; }
+.icon-action .store-icon { inline-size: 1.25rem; block-size: 1.25rem; }
+.quantity .icon-action { border: 1px solid var(--line); padding: 0; }
+.icon-action[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.icon-action--primary[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.icon-action:disabled { cursor: default; opacity: .55; }
+.icon-action-badge { position: absolute; inset-block-start: -.12rem; inset-inline-end: -.16rem; display: inline-grid; place-items: center;
+  min-inline-size: 1.15rem; block-size: 1.15rem; padding-inline: .18rem; border: 1px solid var(--surface); border-radius: 1rem;
+  background: var(--accent-soft); color: var(--accent); font-size: .68rem; font-weight: 750; line-height: 1; }
+.icon-action--quiet .icon-action-badge { border-color: var(--surface); }
 .error { color: var(--error); }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
@@ -56,8 +87,6 @@ td, th { padding: .75rem; border-block-end: 1px solid var(--line); text-align: s
   background: var(--canvas); border: 1px solid var(--field-line); border-radius: 10rem; color: var(--text); text-align: start; }
 .global-search .search-trigger:hover { background: var(--accent-soft); }
 .search-trigger-compact { display: none; }
-.search-icon { position: relative; flex: none; inline-size: .78rem; block-size: .78rem; border: 2px solid currentColor; border-radius: 50%; }
-.search-icon::after { content: ''; position: absolute; inline-size: .35rem; block-size: 2px; inset-inline-end: -.27rem; inset-block-end: -.15rem; background: currentColor; rotate: 42deg; }
 .store-tools { justify-content: flex-end; }
 .store-tools > a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
 .store-tools a, .store-nav a { text-decoration: none; color: var(--text); font-weight: 650; white-space: nowrap; }

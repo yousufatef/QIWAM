@@ -11,6 +11,7 @@ import { createSearchHistory } from '@/lib/catalog/search-history'
 import { cleanSearchQuery, searchKey, searchQueryLimit } from '@/lib/catalog/search-query'
 import { requestSearch, type SearchResponse } from '@/lib/catalog/search-request'
 import type { Locale } from '@/lib/catalog/types'
+import { IconAction, StoreIcon } from './icons'
 
 const history = createSearchHistory(() => localStorage, SITE.storageKey + ':recent-searches')
 const copy = {
@@ -95,7 +96,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
   return <>
     <div className="global-search">
       <button ref={trigger} type="button" className="search-trigger" aria-label={t.title} aria-haspopup="dialog" aria-controls="store-search-dialog" onClick={open}>
-        <span aria-hidden="true" className="search-icon" />
+        <StoreIcon name="search" />
         <span className="search-trigger-full">{t.title}</span>
         <span className="search-trigger-compact">{ui.search[locale]}</span>
       </button>
@@ -113,7 +114,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
       <div className="search-panel">
         <div className="search-panel-heading">
           <h2 id="store-search-title">{t.title}</h2>
-          <button type="button" className="secondary search-close" aria-label={t.close} onClick={close}>×</button>
+          <IconAction icon="close" label={t.close} className="search-close" onClick={close} />
         </div>
         <form className="search-form" role="search" onSubmit={event => {
           event.preventDefault()
@@ -128,7 +129,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
             onChange={event => edit(event.target.value)}
             onCompositionStart={() => { setAttempt(previous => previous + 1); setComposing(true) }}
             onCompositionEnd={event => { edit(event.currentTarget.value); setComposing(false) }} />
-          <button type="submit" disabled={!query} aria-label={t.all}><span className="search-icon" aria-hidden="true" /></button>
+          <IconAction icon="search" label={t.all} className="search-submit" type="submit" disabled={!query} />
         </form>
         <div className="search-content">
           {!query && !composing && (recent.length ? <section aria-labelledby="recent-searches">
@@ -140,10 +141,10 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
                 setRecent(history.remember(value))
                 input.current?.focus()
               }}><bdi>{value}</bdi></button>
-              <button type="button" className="secondary search-close" aria-label={t.remove + ' · ' + value} onClick={() => {
+              <IconAction icon="remove" className="search-close" label={t.remove + ' · ' + value} tooltip={t.remove} onClick={() => {
                 input.current?.focus()
                 setRecent(history.remove(value))
-              }}>×</button>
+              }} />
             </li>)}</ul>
           </section> : <p className="muted">{t.empty}</p>)}
           {query && <p className="muted search-status" role="status">

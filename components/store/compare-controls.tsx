@@ -7,16 +7,17 @@ import { comparisonHref, matchCompareChoices, type CompareChoice } from '@/lib/c
 import { pathFor, ui } from '@/lib/catalog/copy'
 import { searchQueryLimit } from '@/lib/catalog/search-query'
 import type { Locale } from '@/lib/catalog/types'
+import { IconAction } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
 
 const key = SITE.storageKey + ':compare'
 const changed = key + ':change'
 const empty = '[]'
 const copy = {
-  en: { replace: 'Replace product', cancel: 'Cancel', choose: 'Compare with…', title: 'Choose a product to compare',
+  en: { replace: 'Replace product', cancel: 'Cancel', close: 'Close comparison chooser', choose: 'Compare with…', title: 'Choose a product to compare',
     sameCategory: 'Products in the same category', empty: 'No other products in this category are available for comparison.',
     noResults: 'No products match your search.', allCategories: 'Choose from all categories' },
-  ar: { replace: 'استبدل المنتج', cancel: 'إلغاء', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
+  ar: { replace: 'استبدل المنتج', cancel: 'إلغاء', close: 'أغلق نافذة المقارنة', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
     sameCategory: 'منتجات من الفئة نفسها', empty: 'لا توجد منتجات أخرى من هذه الفئة متاحة للمقارنة.',
     noResults: 'لا توجد منتجات مطابقة لبحثك.', allCategories: 'اختر من جميع الفئات' },
 }
@@ -45,7 +46,9 @@ function save(list: string[]) {
   } catch { /* Browser storage is unavailable. */ }
 }
 export function CompareLink({ locale }: { locale: Locale }) {
-  return <Link href={comparisonHref(locale, useSelection())}>{ui.compare[locale]}</Link>
+  const label = ui.compare[locale]
+  return <IconAction icon="compare" label={label} href={comparisonHref(locale, useSelection())}
+    variant="quiet" className="header-icon-action" />
 }
 
 export function RestoreComparison({ a, b }: { a: string; b: string }) {
@@ -55,10 +58,14 @@ export function RestoreComparison({ a, b }: { a: string; b: string }) {
   return null
 }
 
-export function CompareToggle({ slug, locale }: { slug: string; locale: Locale }) {
+export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: {
+  slug: string; locale: Locale; iconOnly?: boolean; productTitle?: string;
+}) {
   const selected = useSelection().includes(slug)
   const dialog = useRef<HTMLDialogElement>(null)
   const t = copy[locale]
+  const label = ui[selected ? 'removeCompare' : 'addCompare'][locale]
+  const actionLabel = productTitle ? label + ' · ' + productTitle : label
   function toggle() {
     const list = parse(snapshot())
     if (list.includes(slug)) save(list.filter(item => item !== slug))
@@ -71,7 +78,8 @@ export function CompareToggle({ slug, locale }: { slug: string; locale: Locale }
     dialog.current?.close()
   }
   return <>
-    <button type="button" className="secondary compare-toggle" aria-pressed={selected} onClick={toggle}>{ui[selected ? 'removeCompare' : 'addCompare'][locale]}</button>
+    {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} className="compare-toggle" onClick={toggle} /> :
+      <button type="button" className="secondary compare-toggle" aria-pressed={selected} onClick={toggle}>{label}</button>}
     <dialog ref={dialog} className="confirm-dialog" aria-label={t.replace}>
       <p>{ui.replace[locale]}</p>
       <div className="row">
@@ -104,7 +112,7 @@ export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anc
       onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className="stack compare-picker-body">
         <div className="section-heading"><h2>{t.title}</h2>
-          <button className="secondary" type="button" onClick={close}>{t.cancel}</button></div>
+          <IconAction icon="close" label={t.close} onClick={close} /></div>
         {available.length ? <>
           <label>{ui.search[locale]}
             <input ref={input} type="search" dir="auto" maxLength={searchQueryLimit} value={query} onChange={event => setQuery(event.target.value)} />

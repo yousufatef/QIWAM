@@ -48,8 +48,8 @@ export function ProductCard({ product, variant, locale, brand, optionCount = cou
       {product.previewOnly ? <small>{previewAvailability[locale]}</small> :
         <small>{ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>}
       <div className="product-actions">
-        {inStock(variant) && <QuickAdd locale={locale} variantId={variant.id} price={variant.price} />}
-        <CompareToggle slug={product.slug} locale={locale} />
+        {inStock(variant) && <QuickAdd locale={locale} variantId={variant.id} price={variant.price} iconOnly productTitle={title} />}
+        <CompareToggle slug={product.slug} locale={locale} iconOnly productTitle={title} />
         <WishlistToggle slug={product.slug} title={title} locale={locale} />
       </div>
     </div>

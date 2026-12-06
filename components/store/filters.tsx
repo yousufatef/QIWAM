@@ -8,6 +8,7 @@ import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { listingQuery } from '@/lib/catalog/listing'
 import { localized } from '@/lib/catalog/rules'
 import type { Copy, Locale, PublicProduct } from '@/lib/catalog/types'
+import { IconAction, StoreIcon } from './icons'
 
 export type Facet = 'department' | 'category' | 'brand' | 'goal' | 'type' | 'form' | 'flavor' | 'price' | 'sort'
 export type Facets = Partial<Record<Facet, Record<string, Copy>>>
@@ -96,7 +97,9 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   </>
   return <>
     <div className="catalog-toolbar">
-      <button type="button" className="filter-open secondary" onClick={() => dialog.current?.showModal()}>{t.filter}</button>
+      <button type="button" className="filter-open secondary" onClick={() => dialog.current?.showModal()}>
+        <StoreIcon name="filter" />{t.filter}
+      </button>
       <span className="muted" role="status">{ui.results[locale]} · {results}</span>
       <label className="sort-control">{t.sort}
         <select value={selection.sort ?? 'featured'} onChange={event =>
@@ -111,7 +114,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
     }}>
       <div className="filter-dialog-content">
         <div className="section-heading"><h2 id="filter-dialog-title">{t.filter}</h2>
-          <button type="button" className="secondary icon-button" aria-label={t.close} onClick={() => dialog.current?.close()}>×</button>
+          <IconAction icon="close" label={t.close} onClick={() => dialog.current?.close()} />
         </div>
         <div className="filter-fields">{fields}</div>
       </div>

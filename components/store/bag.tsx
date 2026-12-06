@@ -7,6 +7,7 @@ import { SITE } from '@/config/site'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { createMutationQueue } from '@/lib/catalog/bag-queue'
 import type { Copy, Locale } from '@/lib/catalog/types'
+import { IconAction } from './icons'
 import { DeliveryEstimate } from './delivery-estimate'
 
 type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number; option?: Copy }
@@ -109,9 +110,13 @@ export function revalidateBag() {
 export function BagLink({ locale }: { locale: Locale }) {
   const count = useBagLines().reduce((sum, line) => sum + line.qty, 0)
   const open = useContext(DrawerContext)
-  const label = <>{ui.bag[locale]} <span>{count}</span></>
-  return open ? <button type="button" className="bag-nav" aria-haspopup="dialog" aria-controls={drawerId} onClick={open}>{label}</button> :
-    <Link className="bag-nav" href={pathFor(locale, '/bag')}>{label}</Link>
+  const label = ui.bag[locale]
+  const countLabel = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(count)
+  const actionLabel = `${label} (${countLabel})`
+  return open ? <IconAction icon="shopping-bag" label={actionLabel} tooltip={label} variant="quiet" className="header-icon-action bag-nav"
+    aria-haspopup="dialog" aria-controls={drawerId} badge={countLabel} badgeClassName="header-icon-count" onClick={open} /> :
+    <IconAction icon="shopping-bag" label={actionLabel} tooltip={label} href={pathFor(locale, '/bag')} variant="quiet"
+      className="header-icon-action bag-nav" badge={countLabel} badgeClassName="header-icon-count" />
 }
 
 export function BagDrawerProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
@@ -132,7 +137,7 @@ export function BagDrawerProvider({ locale, children }: { locale: Locale; childr
       onClose={() => setOpened(false)} onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className="bag-drawer-panel">
         <header className="bag-drawer-header"><h2 id="bag-drawer-title">{ui.bag[locale]}</h2>
-          <button type="button" className="secondary" onClick={close}>{copy[locale].close}</button></header>
+          <IconAction icon="close" label={copy[locale].close} onClick={close} /></header>
         {opened && <Bag locale={locale} closeDrawer={close} />}
       </div>
     </dialog>
@@ -174,13 +179,20 @@ export function BagAddFeedback({ feedback, locale }: { feedback?: { message: str
   </div>
 }
 
-export function QuickAdd({ locale, variantId, price }: { locale: Locale; variantId: string; price: number }) {
+export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle }: {
+  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string;
+}) {
   const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
-  return <div className="add-control"><button type="button" onClick={add} disabled={busy}>
-    {busy ? (locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…') : ui.addToBag[locale]}
-  </button><BagAddFeedback feedback={feedback} locale={locale} /></div>
+  const label = ui.addToBag[locale] + (productTitle ? ' · ' + productTitle : '')
+  return <div className={'add-control' + (iconOnly ? ' add-control--icon' : '')}>
+    {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
+      loading={busy} disabled={busy} onClick={add} /> :
+      <button type="button" aria-busy={busy || undefined} onClick={add} disabled={busy}>
+        {busy ? (locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…') : ui.addToBag[locale]}
+      </button>}
+    <BagAddFeedback feedback={feedback} locale={locale} />
+  </div>
 }
-
 export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () => void }) {
   const lines = useBagLines()
   const t = copy[locale]
@@ -219,11 +231,11 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
             <small>{line.option?.[locale] || line.option?.en || <bdi>{line.sku}</bdi>} · <bdi>{money(line.price, locale)}</bdi></small></div>
           <strong><bdi>{money(line.price * line.qty, locale)}</bdi></strong>
           <div className="quantity bag-quantity" role="group" aria-label={t.quantity + ' ' + (line.title[locale] || line.title.en)}>
-            <button type="button" className="secondary" aria-label={t.decrease} disabled={busy || line.qty <= 1}
-              onClick={() => update({ type: 'set', id: line.id, quantity: line.qty - 1 })}>−</button>
+            <IconAction icon="minus" label={t.decrease} disabled={busy || line.qty <= 1}
+              onClick={() => update({ type: 'set', id: line.id, quantity: line.qty - 1 })} />
             <output>{line.qty}</output>
-            <button type="button" className="secondary" aria-label={t.increase} disabled={busy || line.qty >= 20}
-              onClick={() => update({ type: 'set', id: line.id, quantity: line.qty + 1 })}>+</button>
+            <IconAction icon="add" label={t.increase} disabled={busy || line.qty >= 20}
+              onClick={() => update({ type: 'set', id: line.id, quantity: line.qty + 1 })} />
           </div>
           <button type="button" className="secondary bag-remove" disabled={busy}
             onClick={() => update({ type: 'remove', id: line.id })}>{ui.removeFromBag[locale]}</button>

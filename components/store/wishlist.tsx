@@ -9,6 +9,7 @@ import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { inStock, localized } from '@/lib/catalog/rules'
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { readWishlist, toggleWishlist } from '@/lib/catalog/wishlist'
+import { IconAction } from './icons'
 
 const key = SITE.storageKey + ':wishlist'
 const changed = key + ':change'
@@ -61,12 +62,9 @@ function toggle(slug: string) {
 
 export function WishlistToggle({ slug, title, locale }: { slug: string; title: string; locale: Locale }) {
   const saved = useWishlist().includes(slug)
-  return <button type="button" className="secondary wishlist-toggle" aria-pressed={saved}
-    aria-label={copy[locale].add + ' · ' + title} onClick={() => toggle(slug)}>
-    <span aria-hidden="true">{saved ? '♥' : '♡'}</span>
-  </button>
+  const label = (saved ? copy[locale].remove : copy[locale].add) + ' · ' + title
+  return <IconAction icon="heart" label={label} pressed={saved} className="wishlist-toggle" onClick={() => toggle(slug)} />
 }
-
 export function WishlistDrawer({ locale }: { locale: Locale }) {
   const slugs = useWishlist()
   const t = copy[locale]
@@ -78,6 +76,7 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
   const [results, setResults] = useState<Map<string, ListedProduct> | null>()
   const [notice, setNotice] = useState('')
   const hasItems = slugs.length > 0
+  const count = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(slugs.length)
 
   useEffect(() => { dialog.current?.close() }, [pathname])
   useEffect(() => {
@@ -110,14 +109,14 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
 
   const close = () => dialog.current?.close()
   return <>
-    <button type="button" className="bag-nav wishlist-nav" aria-haspopup="dialog" aria-controls="wishlist-drawer" onClick={open}>
-      {t.title} <span>{slugs.length}</span>
-    </button>
+    <IconAction icon="heart" label={`${t.title} (${count})`} tooltip={t.title} variant="quiet" className="header-icon-action wishlist-nav"
+      aria-haspopup="dialog" aria-controls="wishlist-drawer" badge={count} badgeClassName="header-icon-count" onClick={open} />
     <dialog ref={dialog} id="wishlist-drawer" className="bag-drawer" aria-labelledby="wishlist-heading"
       onClose={() => setOpened(false)} onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className="bag-drawer-panel">
         <header className="bag-drawer-header"><h2 id="wishlist-heading">{t.title}</h2>
-          <button ref={closeButton} type="button" className="secondary" onClick={close}>{t.close}</button></header>
+          <IconAction ref={closeButton} icon="close" label={t.close} className="drawer-icon-action" onClick={close} />
+        </header>
         <div role="status" className="muted wishlist-status">{notice}</div>
         {!hasItems ? <div className="empty-state"><p>{t.empty}</p>
           <Link className="button" href={pathFor(locale, '/products')} onNavigate={close}>{ui.catalog[locale]}</Link></div> :
@@ -136,8 +135,8 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
                       <small><bdi>{money(variant.price, locale)}</bdi> · {product.previewOnly ? t.preview : ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
                     </div> : <div><p>{t.unavailable}</p><small><bdi>{slug}</bdi></small></div>}
                   </div>
-                  <button type="button" className="secondary" aria-label={t.remove + ' · ' + (title || slug)}
-                    onClick={() => remove(slug, title)}>{t.remove}</button>
+                  <IconAction icon="remove" label={t.remove + ' · ' + (title || slug)} tooltip={t.remove}
+                    className="wishlist-remove" variant="destructive" onClick={() => remove(slug, title)} />
                 </li>
               })}</ul>}
       </div>

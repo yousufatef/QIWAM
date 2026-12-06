@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { localized } from '@/lib/catalog/rules'
 import type { Image as ProductImage, Locale } from '@/lib/catalog/types'
 import { MediaFallback } from './product-card-media'
+import { IconAction } from './icons'
 
 const copy = {
   en: { gallery: 'Product gallery', open: 'Enlarge product image', next: 'Next image', previous: 'Previous image', close: 'Close gallery' },
@@ -31,12 +32,12 @@ export function ProductGallery({ images, locale, department }: { images: Product
       if (event.target === event.currentTarget) dialog.current?.close()
     }}>
       <div className="stack"><div className="row gallery-controls">
-        <button type="button" className="secondary" onClick={() => dialog.current?.close()}>{t.close}</button>
+        <IconAction icon="close" label={t.close} onClick={() => dialog.current?.close()} />
         {images.length > 1 && <>
-          <button type="button" className="secondary" aria-label={t.previous}
-            onClick={() => setSelected((selected + images.length - 1) % images.length)}>‹</button>
-          <button type="button" className="secondary" aria-label={t.next}
-            onClick={() => setSelected((selected + 1) % images.length)}>›</button>
+          <IconAction icon={locale === 'ar' ? 'chevron-right' : 'chevron-left'} label={t.previous}
+            onClick={() => setSelected((selected + images.length - 1) % images.length)} />
+          <IconAction icon={locale === 'ar' ? 'chevron-left' : 'chevron-right'} label={t.next}
+            onClick={() => setSelected((selected + 1) % images.length)} />
         </>}
       </div>{picture(1000, 850)}</div>
     </dialog>

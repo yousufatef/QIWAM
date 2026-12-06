@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { type Locale } from '@/lib/catalog/types'
 import { BagAddFeedback, useBagAdd } from './bag'
+import { IconAction } from './icons'
 
 const copy = {
   en: { quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity', buy: 'Buy now', adding: 'Adding…' },
@@ -52,9 +53,9 @@ export function Purchase({ locale, id, max, price, option, initialQuantity }: {
     if (await add()) router.push(pathFor(locale, '/checkout'))
   }
   const stepper = <div className="quantity" role="group" aria-label={t.quantity}>
-    <button type="button" className="secondary" disabled={busy || quantity <= 1} aria-label={t.decrease} onClick={() => setQuantity(quantity - 1)}>−</button>
+    <IconAction icon="minus" label={t.decrease} disabled={busy || quantity <= 1} onClick={() => setQuantity(quantity - 1)} />
     <output>{quantity}</output>
-    <button type="button" className="secondary" disabled={busy || quantity >= max} aria-label={t.increase} onClick={() => setQuantity(quantity + 1)}>+</button>
+    <IconAction icon="add" label={t.increase} disabled={busy || quantity >= max} onClick={() => setQuantity(quantity + 1)} />
   </div>
   const addButton = <button type="button" disabled={busy} onClick={add}>{busy ? t.adding : ui.addToBag[locale]}</button>
   return <div className="purchase-controls">
