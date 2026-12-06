@@ -29,11 +29,11 @@ export function pricePerServing(product: Product, variant: Variant) {
   return count && count > 0 ? Math.round(variant.price * 100 / count) / 100 : undefined
 }
 
-export function sortedVariants(variants: Variant[]) {
+export function sortedVariants<T extends Variant>(variants: readonly T[]) {
   return [...variants].sort((a, b) => a.sortOrder - b.sortOrder || a.sku.localeCompare(b.sku))
 }
 
-export function defaultVariant(variants: Variant[], sku?: string) {
+export function defaultVariant<T extends Variant>(variants: readonly T[], sku?: string) {
   const ordered = sortedVariants(variants)
   return ordered.find(variant => variant.sku === sku) ?? ordered.find(inStock) ?? ordered[0]
 }

@@ -1,4 +1,5 @@
 import { SITE } from '@/config/site'
+import { AdminRequestError, parseFieldIssues } from './validation'
 
 export const admin = {
   login: 'Admin sign-in', email: 'Email', password: 'Password', signIn: 'Sign in', signOut: 'Sign out',
@@ -19,7 +20,7 @@ export const admin = {
   featured: 'Featured', imported: 'Imported', vegan: 'Vegan', country: 'Country',
   title: 'Title', description: 'Description', subtitle: 'Subtitle', badge: 'Badge', ingredients: 'Ingredients',
   directions: 'Directions', warnings: 'Warnings', texture: 'Texture', skinFeel: 'Skin feel', intendedUse: 'Intended use',
-  vitaminC: 'Vitamin C sourcing verification', form: 'Verified form', concentration: 'Concentration (%)',
+  vitaminC: 'Vitamin C evidence', form: 'Form on SKU label', concentration: 'Concentration (%)',
   stability: 'Stability evidence', claims: 'Claims evidence', failed: 'The request failed.', updatedEvidence: 'Review saved.',
   pending: 'Pending review', approved: 'Approved', rejected: 'Rejected', stale: 'Approval no longer matches this SKU.',
   auditHint: 'Save the exact SKU as inactive before submitting evidence. After approval, activate the SKU and publish the product.',
@@ -38,8 +39,11 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   })
   const result = await response.json()
   if (!response.ok) {
-    const detail = Array.isArray(result.error?.details) ? result.error.details.join(', ') : result.error?.details
-    throw new Error([result.error?.code ?? admin.failed, typeof detail === 'string' ? detail : undefined].filter(Boolean).join(' · '))
+    const details = Array.isArray(result.error?.details) ? result.error.details : []
+    const fieldIssues = parseFieldIssues(details)
+    const detail = details.length ? details.map(String).join(', ') :
+      (typeof result.error?.details === 'string' ? result.error.details : undefined)
+    throw new AdminRequestError([result.error?.code ?? admin.failed, detail].filter(Boolean).join(' · '), fieldIssues)
   }
   return result as T
 }

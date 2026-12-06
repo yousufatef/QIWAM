@@ -9,7 +9,7 @@ import { WishlistToggle } from '@/components/store/wishlist'
 import { previewAvailability, ProductCard, productHref } from '@/components/store/product-card'
 import { ProductGallery } from '@/components/store/product-gallery'
 import { Purchase } from '@/components/store/product-purchase'
-import { measure, money, pathFor, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
+import { measure, money, pathFor, stockAvailability, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
 import { catalogMetadata } from '@/lib/catalog/metadata'
 import { defaultVariant, inStock, labelFacts, localized, pricePerServing, sale, servingSize, servings, sortedVariants } from '@/lib/catalog/rules'
 import type { Variant } from '@/lib/catalog/types'
@@ -18,8 +18,8 @@ import { listBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalo
 export const dynamic = 'force-dynamic'
 const loadProduct = cache(async (slug: string) => (await storefrontCatalog(slug))[0])
 const copy = {
-  en: { sku: 'SKU', details: 'Product details', related: 'You may also like', bestBefore: 'Best before', save: 'Save', texture: 'Texture', skinFeel: 'Skin feel', use: 'Intended use' },
-  ar: { sku: 'رمز المنتج', details: 'تفاصيل المنتج', related: 'قد يعجبك أيضًا', bestBefore: 'يفضل استخدامه قبل', save: 'خصم', texture: 'القوام', skinFeel: 'الملمس على البشرة', use: 'الاستخدام' },
+  en: { sku: 'SKU', details: 'Product details', related: 'You may also like', bestBefore: 'Best before', save: 'Save', texture: 'Texture', skinFeel: 'Skin feel', use: 'Intended use', vitaminCForm: 'Vitamin C form' },
+  ar: { sku: 'رمز المنتج', details: 'تفاصيل المنتج', related: 'قد يعجبك أيضًا', bestBefore: 'يفضل استخدامه قبل', save: 'خصم', texture: 'القوام', skinFeel: 'الملمس على البشرة', use: 'الاستخدام', vitaminCForm: 'شكل فيتامين سي' },
 }
 const packKey = (item: Variant) => [item.pack.amount, item.pack.unit, item.scent?.en].join('/')
 const packLabel = (item: Variant, locale: 'en' | 'ar') => [measure(item.pack, locale), localized(item.scent, locale)].filter(Boolean).join(' · ')
@@ -88,7 +88,7 @@ export default async function ProductPage({ params, searchParams }: {
             <span className="detail-saving">{t.save} {Math.round(100 * (variant.compareAt - variant.price) / variant.compareAt)}%</span></>}
         </div>
         <div className="row"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>
-          {product.previewOnly ? previewAvailability[locale] : ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</span>
+          {product.previewOnly ? previewAvailability[locale] : stockAvailability(variant.stock, locale)}</span>
           <small>{t.sku} <bdi>{variant.sku}</bdi></small></div>
         {per !== undefined && <small>{ui.perServing[locale]} · {money(per, locale)}</small>}
         {flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
@@ -125,6 +125,12 @@ export default async function ProductPage({ params, searchParams }: {
           {product.form && <div><dt>{ui.type[locale]}</dt><dd>{productForms[product.form][locale]}</dd></div>}
           {variant.packCount !== undefined && <div><dt>{ui.packCount[locale]}</dt><dd>{variant.packCount}</dd></div>}
           {variant.bestBefore && <div><dt>{t.bestBefore}</dt><dd><bdi>{variant.bestBefore}</bdi></dd></div>}
+          {variant.verifiedVitaminC && <>
+            <div><dt>{t.vitaminCForm}</dt><dd><bdi>{variant.verifiedVitaminC.form[locale]}</bdi></dd></div>
+            <div><dt>{attributes.concentration.label[locale]}</dt>
+              <dd><bdi>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG',
+                { style: 'percent', maximumSignificantDigits: 16 }).format(variant.verifiedVitaminC.concentration / 100)}</bdi></dd></div>
+          </>}
           {(['texture', 'skinFeel', 'intendedUse'] as const).map((field, index) => localized(product[field], locale) &&
             <div key={field}><dt>{[t.texture, t.skinFeel, t.use][index]}</dt><dd>{localized(product[field], locale)}</dd></div>)}
           {typeof product.attributes.spf === 'number' && <div><dt>{attributes.spf.label[locale]}</dt><dd>{product.attributes.spf}{product.attributes.spfPlus === true ? '+' : ''}</dd></div>}

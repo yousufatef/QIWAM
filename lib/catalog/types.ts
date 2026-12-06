@@ -73,6 +73,7 @@ export interface Variant {
   sortOrder: number
   active: boolean
   vitaminCSource?: { form: Copy; concentration: number; stabilityReference: string; claimsReference: string }
+  vitaminCReview?: { fingerprint: string; approvedBy: string; approvedAt: string }
 }
 
 export interface Verification {
@@ -95,5 +96,7 @@ export interface Verification {
 export type PublicProduct = Omit<Product, 'variants' | 'plannedVariants'> & {
   department: string
   previewOnly?: boolean
-  variants: Omit<Variant, 'vitaminCSource' | 'launchSlot'>[]
+  variants: (Omit<Variant, 'vitaminCSource' | 'vitaminCReview' | 'launchSlot'> & {
+    verifiedVitaminC?: { form: Copy; concentration: number }
+  })[]
 }

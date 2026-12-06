@@ -4,11 +4,12 @@ import { plannedVariants } from '../../../config/assortment'
 import { demoBrandSlug, demoImagePath, demoSkuPrefix, loopbackDemoEnabled, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture } from '../../../config/demo'
 import { validateProduct, wellness } from '../../../lib/catalog/rules'
 import { matchesSourcedVariant, sourcingStatus } from '../../../lib/catalog/sourcing'
-import type { Actor, Product, PublicProduct, TaxonomyRecord, Verification } from '../../../lib/catalog/types'
+import type { Actor, Product, PublicProduct, TaxonomyRecord, Variant, Verification } from '../../../lib/catalog/types'
 import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
 import { CatalogError } from '../../shared/errors'
 import { isCurrentApproval, productFingerprint, reviewVersion } from './verification'
+import { currentVitaminCReview, vitaminCFingerprint } from './vitamin-c'
 
 type Db = ReturnType<typeof database>
 export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -117,13 +118,21 @@ export async function eligibleCatalog(tx: Transaction, { slug, variantIds }: { s
           (!wellness(product) || isCurrentApproval(product, variant, eligibility.get(variant.id))),
       )
       const visible = variants.map(variant => {
-        const copy = { ...variant }
-        delete copy.vitaminCSource
-        delete copy.launchSlot
-        return copy
+        const { vitaminCSource, vitaminCReview: _, launchSlot: __, ...publicVariant } = variant
+        void _
+        void __
+        const verifiedVitaminC = vitaminCSource && currentVitaminCReview(product, variant) ? {
+          form: { en: vitaminCSource.form.en.trim(), ar: vitaminCSource.form.ar.trim() },
+          concentration: vitaminCSource.concentration,
+        } : undefined
+        return { ...publicVariant, verifiedVitaminC }
       })
       const publicProduct = { ...product, variants: visible, department: categories[product.category].department }
       delete publicProduct.plannedVariants
+      if (product.type === 'vitamin-c') {
+        publicProduct.attributes = { ...product.attributes }
+        delete publicProduct.attributes.concentration
+      }
       return visible.length ? [publicProduct] : []
     })
 }
@@ -159,6 +168,9 @@ export async function adminProduct(slug: string) {
     const verifications = await verifyRecords(tx, result.product.variants.map(variant => variant.id))
     return {
       ...result,
+      product: { ...result.product, variants: result.product.variants.map(variant => ({
+        ...variant, vitaminCReview: currentVitaminCReview(result.product, variant),
+      })) },
       verification: result.product.variants.flatMap(variant => {
         const record = verifications.get(variant.id)
         return record ? [{ ...record, current: isCurrentApproval(result.product, variant, record), reviewVersion: reviewVersion(record) }] : []
@@ -169,6 +181,30 @@ export async function adminProduct(slug: string) {
 
 export async function lockCatalog(tx: Transaction) {
   await tx.execute(sql`select pg_advisory_xact_lock(20261203, 1)`)
+}
+
+export async function reviewVitaminC(slug: string, variantId: string, version: number, approved: boolean, actor: Actor) {
+  owner(actor)
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const [saved] = await records(tx, slug)
+    const variant = saved?.product.variants.find(item => item.id === variantId)
+    if (!saved || !variant || saved.product.type !== 'vitamin-c' || saved.product.category !== 'face-serums') {
+      throw new CatalogError(404, 'VITAMIN_C_SKU_NOT_FOUND')
+    }
+    if (saved.version !== version) throw new CatalogError(409, 'CATALOG_VERSION_CONFLICT')
+    let review: Variant['vitaminCReview']
+    if (approved) {
+      const fingerprint = vitaminCFingerprint(saved.product, variant)
+      if (!fingerprint) throw new CatalogError(422, 'VITAMIN_C_EVIDENCE_INCOMPLETE_OR_CONFLICTING')
+      review = { fingerprint, approvedBy: actor.id, approvedAt: new Date().toISOString() }
+    }
+    const { id, sku, ...payload } = variant
+    void sku
+    await tx.update(catalogVariants).set({ payload: { ...payload, vitaminCReview: review } }).where(eq(catalogVariants.id, id))
+    await tx.update(catalogProducts).set({ version: version + 1 }).where(eq(catalogProducts.id, saved.product.id))
+    return { version: version + 1, review }
+  })
 }
 
 export async function categoryAssignments() {
@@ -231,6 +267,12 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   }
   const options = plannedVariants(product)
   const storedPlans = existing?.payload.plannedVariants ?? []
+  const currentEvidence = { ...product, plannedVariants: storedPlans }
+  product = { ...product, variants: product.variants.map(variant => {
+    const storedReview = storedVariants.find(row => row.id === variant.id)?.payload.vitaminCReview
+    const saved = { ...variant, vitaminCReview: storedReview }
+    return { ...saved, vitaminCReview: currentVitaminCReview(currentEvidence, saved) }
+  }) }
   for (const variant of product.variants) {
     if (!options?.length || storedVariants.some(row => row.id === variant.id)) continue
     const plan = storedPlans.find(item => item.key === variant.launchSlot)

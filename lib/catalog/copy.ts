@@ -52,6 +52,11 @@ const units: Record<Measure['unit'], Copy> = {
 const number = new Intl.NumberFormat('en-EG', { maximumFractionDigits: 3 })
 export const measure = (value: Measure, locale: Locale) => number.format(value.amount) + ' ' + units[value.unit][locale]
 export const money = (value: number, locale: Locale) => new Intl.NumberFormat('en-EG', { maximumFractionDigits: 2 }).format(value) + (locale === 'ar' ? ' ج.م' : ' EGP')
+export function stockAvailability(stock: Variant['stock'], locale: Locale) {
+  if (stock === null || stock > 5) return ui.inStock[locale]
+  if (stock <= 0) return ui.soldOut[locale]
+  return locale === 'ar' ? 'المتبقي ' + new Intl.NumberFormat('ar-EG').format(stock) + ' فقط' : 'Only ' + stock + ' left'
+}
 export const pathFor = (locale: Locale, path = '/') => locale === 'ar' ? '/ar' + (path === '/' ? '' : path) : path
 export const storefrontLocale = (segment: string): Locale | undefined => segment === '_en' ? 'en' : segment === 'ar' ? 'ar' : undefined
 export const variantLabel = (variant: Variant, locale: Locale) => [

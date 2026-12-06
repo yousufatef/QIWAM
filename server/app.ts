@@ -12,7 +12,7 @@ import { isProductForm } from '../lib/catalog/listing'
 import type { Actor, ProductForm } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
-import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
+import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
 import { assignmentsInput, brandInput, importInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { downloadSourcing, importSourcing, saveSourcing, sourcingCatalog, verifySourcing } from './modules/catalog/sourcing-service'
@@ -159,6 +159,13 @@ app.get('/admin/products', async c => {
   return c.json({ items, total: items.length })
 })
 app.get('/admin/products/:slug', async c => c.json(await adminProduct(c.req.param('slug'))))
+const vitaminCReviewInput = z.object({ version: z.number().int().positive(), approved: z.boolean() })
+app.post('/admin/products/:slug/variants/:variant/vitamin-c-review', validate('json', vitaminCReviewInput), async c => {
+  const id = z.uuid().safeParse(c.req.param('variant'))
+  if (!id.success) throw new CatalogError(400, 'INVALID_VARIANT_ID')
+  const { version, approved } = c.req.valid('json')
+  return c.json(await reviewVitaminC(c.req.param('slug'), id.data, version, approved, c.get('actor')))
+})
 app.get('/admin/sourcing', async c => c.json(await sourcingCatalog()))
 app.get('/admin/sourcing/export', async c => {
   c.header('Content-Type', 'text/csv; charset=utf-8')
