@@ -7,6 +7,7 @@ import { categories, departments, flavorLabels } from '@/config/catalog'
 import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
 import { missingSourcing, sourcingStatus } from '@/lib/catalog/sourcing'
+import { IconAction } from '@/components/store/icons'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
 import type { Saved } from './catalog'
 
@@ -43,7 +44,8 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
         {area === 'inventory' ? <>
           <thead><tr><th scope="col">SKU</th><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Stock</th><th scope="col">State</th></tr></thead>
           <tbody>{variants.map(({ product, variant }) => <tr key={variant.id}>
-            <th scope="row"><Link href={editPath(product.slug) + '#' + variant.id} aria-label={'Edit SKU ' + variant.sku}>{variant.sku || 'Unassigned SKU'}</Link></th>
+            <th scope="row"><IconAction icon="edit" href={editPath(product.slug) + '#' + variant.id}
+              label={'Edit SKU ' + (variant.sku || 'unassigned')} text={variant.sku || 'Unassigned SKU'} tooltip={false} variant="quiet" /></th>
             <td>{product.title.en || product.slug}</td><td>{money(variant.price, 'en')}</td>
             <td>{variant.stock ?? 'Unlimited'}</td><td>{variant.active ? 'Active' : 'Inactive'}</td>
           </tr>)}</tbody>
@@ -59,8 +61,10 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
             </> : null}</td>
             <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? 'Published' : 'Draft'}</span>
               {product.demoFixture && <><br /><small>Development fixture</small></>}</td>
-            <td>{area === 'verification' ? <Link href={'/admin/verification/' + encodeURIComponent(product.slug)} aria-label={'Review ' + (product.title.en || product.slug)}>Review SKUs</Link> :
-              <Link href={editPath(product.slug)} aria-label={'Edit ' + (product.title.en || product.slug)}>Edit</Link>}</td>
+            <td>{area === 'verification' ? <IconAction icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
+              label={'Review ' + (product.title.en || product.slug)} text="Review SKUs" tooltip={false} variant="quiet" /> :
+              <IconAction icon="edit" href={editPath(product.slug)} label={'Edit ' + (product.title.en || product.slug)}
+                text="Edit" tooltip={false} variant="quiet" />}</td>
           </tr>)}</tbody>
         </>}
       </table>
@@ -74,9 +78,9 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
           <h3>{item.title.en}</h3>
           {item.variants.some(option => option.packTarget) && <ul>{item.variants.map((option, index) =>
             <li key={index}>{[option.flavor && flavorLabels[option.flavor].en, option.packTarget].filter(Boolean).join(' · ')}</li>)}</ul>}
-          <Link href={existing ? editPath(existing.product.slug) : '/admin/products/create/new?template=' + encodeURIComponent(item.type)}>
-            {existing ? 'Edit existing draft' : 'Start from template'}
-          </Link>
+          <IconAction icon={existing ? 'edit' : 'add'} href={existing ? editPath(existing.product.slug) : '/admin/products/create/new?template=' + encodeURIComponent(item.type)}
+            label={existing ? 'Edit existing draft' : 'Start from template'} text={existing ? 'Edit existing draft' : 'Start from template'}
+            tooltip={false} variant="quiet" />
         </article>
       })}</div>
     </details>}

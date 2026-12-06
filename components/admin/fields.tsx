@@ -3,6 +3,7 @@
 import { attributes, factDefinitions } from '@/config/catalog'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
 import { admin } from './shared'
+import { IconAction } from '@/components/store/icons'
 
 export const emptyCopy: Copy = { en: '', ar: '' }
 
@@ -67,11 +68,12 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
       <label>{admin.unit}<select data-field-path={fieldPrefix ? `${fieldPrefix}.${index}.unit` : undefined} value={fact.unit} onChange={event => update(index, { ...fact, unit: event.target.value as Unit })}>
         {factDefinitions[fact.code]?.units.map(unit => <option value={unit} key={unit}>{unit}</option>)}
       </select></label>
-      <button type="button" className="secondary" onClick={() => {
+      <IconAction icon="remove" label={`Remove fact ${index + 1}`} text={admin.remove} tooltip={false} variant="destructive" onClick={() => {
         if (window.confirm('Remove this label fact?')) change(value.filter((_, i) => i !== index))
-      }}>{admin.remove}</button>
+      }} />
     </div>)}
-    <button type="button" className="secondary" onClick={() => change([...value, { code: 'protein', amount: 0, unit: 'g' }])}>{admin.addFact}</button>
+    <IconAction icon="add" label={admin.addFact} text={admin.addFact} tooltip={false}
+      onClick={() => change([...value, { code: 'protein', amount: 0, unit: 'g' }])} />
   </fieldset>
 }
 
@@ -83,10 +85,11 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false }: { v
     {value.map((image, index) => <div className="panel stack" key={index}>
       <label>{admin.imageUrl}<input data-field-path={fieldPrefix ? `${fieldPrefix}.${single ? '' : `${index}.`}url` : undefined} type="url" value={image.url} onChange={event => update(index, { ...image, url: event.target.value })} /></label>
       <Bilingual fieldPath={fieldPrefix ? `${fieldPrefix}.${single ? '' : `${index}.`}alt` : undefined} label={admin.alt} value={image.alt} onChange={alt => update(index, { ...image, alt })} />
-      <button type="button" className="secondary" onClick={() => {
+      <IconAction icon="remove" label={`Remove image ${index + 1}`} text={admin.remove} tooltip={false} variant="destructive" onClick={() => {
         if (window.confirm('Remove this image and its descriptions?')) change(value.filter((_, i) => i !== index))
-      }}>{admin.remove}</button>
+      }} />
     </div>)}
-    <button type="button" className="secondary" onClick={() => change([...value, { url: '', alt: emptyCopy }])}>{admin.addImage}</button>
+    <IconAction icon="add" label={admin.addImage} text={admin.addImage} tooltip={false}
+      onClick={() => change([...value, { url: '', alt: emptyCopy }])} />
   </fieldset>
 }

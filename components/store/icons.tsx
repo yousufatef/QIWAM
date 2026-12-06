@@ -43,21 +43,27 @@ type IconActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label
   loading?: boolean
   badge?: ReactNode
   badgeClassName?: string
+  text?: string
   ref?: Ref<HTMLButtonElement>
 }
 
-/** Compact, named action control. A supplied href renders the same treatment as a link. */
+/** Named action control for compact icon-only actions or icon-and-text actions. A supplied href renders as a link. */
 export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secondary', href, pressed,
-  loading, badge, badgeClassName, className = '', type = 'button', ref, ...buttonProps }: IconActionProps) {
-  const classes = ['icon-action', `icon-action--${size}`, `icon-action--${variant}`, className].filter(Boolean).join(' ')
+  loading, badge, badgeClassName, text, className = '', type = 'button', ref, ...buttonProps }: IconActionProps) {
+  const classes = ['icon-action', `icon-action--${size}`, `icon-action--${variant}`, text ? 'icon-action--labeled' : '', className].filter(Boolean).join(' ')
   const title = tooltip === false ? undefined : tooltip ?? label
   const content = <>
     <StoreIcon name={icon} filled={icon === 'heart' && pressed === true} />
+    {text && <span className="icon-action-text">{text}</span>}
     {badge !== undefined && <span aria-hidden="true" className={['icon-action-badge', badgeClassName].filter(Boolean).join(' ')}>{badge}</span>}
   </>
 
-  if (href) return <Link href={href} className={classes} aria-label={label} title={title}
-    aria-haspopup={buttonProps['aria-haspopup']} aria-controls={buttonProps['aria-controls']}>{content}</Link>
+  if (href) {
+    const linkProps = { className: classes, 'aria-label': label, title,
+      'aria-haspopup': buttonProps['aria-haspopup'], 'aria-controls': buttonProps['aria-controls'] }
+    return href.startsWith('#') ? <a href={href} {...linkProps}>{content}</a> :
+      <Link href={href} {...linkProps}>{content}</Link>
+  }
 
   return <button {...buttonProps} ref={ref} type={type} className={classes} aria-label={label} title={title}
     aria-pressed={pressed} aria-busy={loading || undefined}>

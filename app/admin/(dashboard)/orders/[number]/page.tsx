@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { IconAction } from '@/components/store/icons'
 import { OrderActions } from '@/components/admin/order-actions'
 import { OrderSummary } from '@/components/store/order-summary'
 import { statusLabels } from '@/lib/commerce'
@@ -21,7 +21,8 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
   const summary = { ...order, lines: items.map(({ variantId, qty, sku, title, option, unitPrice, image }) =>
     ({ id: variantId, qty, sku, title, option, unitPrice, image })) }
   return <div className="stack">
-    <Link className="admin-back" href="/admin/orders">← Orders</Link>
+    <IconAction icon="chevron-left" href="/admin/orders" label="Back to orders" text="Orders" tooltip={false}
+      variant="quiet" className="admin-back icon-action--previous" />
     <div className="admin-page-heading"><div><h1>{number}</h1>
       <p>{date.format(order.createdAt)} · Cash on delivery</p></div>
       <span className="admin-chip">{statusLabels[order.status].en}</span></div>

@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { IconAction } from '@/components/store/icons'
 import { AdminCatalog } from '@/components/admin/catalog'
 import { adminAreas, type AdminArea } from '@/config/admin-areas'
 import { adminCatalog, adminProduct, categoryAssignments, listBrands, taxonomy } from '@/server/modules/catalog/service'
@@ -34,10 +34,12 @@ export default async function AdminAreaPage({ params, searchParams }: {
   const [title, description] = adminAreas[area]
   const heading = isEditor || isVerification ? entry?.product.title.en || (isNew ? 'New product' : title) : title
   return <div className="stack">
-    {slug && <Link className="admin-back" href={'/admin/' + area}>← {title}</Link>}
+    {slug && <IconAction icon="chevron-left" href={'/admin/' + area} label={'Back to ' + title} text={title}
+      tooltip={false} variant="quiet" className="admin-back icon-action--previous" />}
     <div className="admin-page-heading"><div><h1>{heading}</h1>
       {!slug && <p>{description}</p>}</div>
-      {area === 'products' && !slug && <Link className="button primary" href="/admin/products/create/new">New product</Link>}
+      {area === 'products' && !slug && <IconAction icon="add" label="New product" text="New product" tooltip={false}
+        variant="primary" href="/admin/products/create/new" />}
     </div>
     <AdminCatalog key={area + ':' + (slug ?? '')} initial={items} assignments={assignments} brands={brands} tree={tree} role={actor.role}
       area={isEditor ? 'editor' : isVerification ? 'evidence' : area} initialEntry={entry} isNew={isNew}

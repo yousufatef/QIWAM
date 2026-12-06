@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { launchAssortment, plannedVariants } from '@/config/assortment'
 import type { AdminArea } from '@/config/admin-areas'
 import { AdminRecords } from './records'
+import { IconAction } from '@/components/store/icons'
 import { attributes, categories, flavorLabels, goals, productForms } from '@/config/catalog'
 import { wellness } from '@/lib/catalog/rules'
 import { sourcingStatus } from '@/lib/catalog/sourcing'
@@ -88,7 +89,8 @@ function BrandForm({ initial, onSaved }: { initial?: Brand; onSaved: (brand: Bra
   return <form className="panel stack" onSubmit={save}>
     <label>Brand slug<input readOnly={Boolean(initial)} value={brand.slug} onChange={event => setBrand({ ...brand, slug: event.target.value })} required /></label>
     <Bilingual label={admin.brandName} value={brand.name} onChange={name => setBrand({ ...brand, name })} />
-    <button>{admin.addBrand}</button><p role="status">{notice}</p>
+    <IconAction icon={initial ? 'edit' : 'add'} label={admin.addBrand} text={admin.addBrand} tooltip={false} variant="primary" type="submit" />
+    <p role="status">{notice}</p>
   </form>
 }
 
@@ -214,7 +216,8 @@ function VariantEditor({ variant, product, plans, change, remove, reviewVitaminC
       </button>}
     </fieldset>}
     <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} change={images => patch({ images })} />
-    {remove && <button type="button" className="secondary" onClick={remove}>{admin.remove}</button>}
+    {remove && <IconAction icon="remove" label={`${admin.remove} ${admin.variant} ${variant.sku}`.trim()}
+      text={admin.remove} tooltip={false} variant="destructive" onClick={remove} />}
   </fieldset>
 }
 
@@ -398,9 +401,10 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           return <li key={plan.key}>
             <div className="row"><strong>{planLabel(plan, index)}</strong>
               {option ? <small>{saved ? option.sku || 'SKU required' : 'Unsaved details'}</small> :
-                status === 'Verified' ? <button className="secondary" type="button"
-                  onClick={() => update({ variants: [...product.variants, draftVariant(plan)] })}>Prepare inactive SKU</button> : <small>{status}</small>}
-              {option && <a href={'#' + option.id}>Edit option</a>}
+                status === 'Verified' ? <IconAction icon="add" label="Prepare inactive SKU" text="Prepare inactive SKU" tooltip={false}
+                  onClick={() => update({ variants: [...product.variants, draftVariant(plan)] })} /> : <small>{status}</small>}
+              {option && <IconAction icon="edit" href={'#' + option.id} label={'Edit option ' + (option.sku || planLabel(plan, index))}
+                text="Edit option" tooltip={false} variant="quiet" />}
             </div>
           </li>
         })}</ul>
@@ -487,8 +491,8 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       <div className="admin-save">
         <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? 'Unsaved changes' : '')}</p>
         <div className="row">
-          {plans.length === 0 && <button type="button" className="secondary"
-            onClick={() => update({ variants: [...product.variants, draftVariant()] })}>{admin.addVariant}</button>}
+          {plans.length === 0 && <IconAction icon="add" label={admin.addVariant} text={admin.addVariant} tooltip={false}
+            onClick={() => update({ variants: [...product.variants, draftVariant()] })} />}
           <button disabled={busy}>{busy ? 'Saving…' : admin.save}</button>
         </div>
       </div>

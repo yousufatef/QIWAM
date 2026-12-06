@@ -44,6 +44,8 @@ button:disabled { cursor: default; opacity: .55; }
 .icon-action { position: relative; display: inline-grid; flex: 0 0 auto; place-items: center; inline-size: 2.75rem; block-size: 2.75rem;
   min-inline-size: 2.75rem; padding: 0; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface);
   color: var(--accent); cursor: pointer; text-decoration: none; }
+.icon-action--labeled { display: inline-flex; inline-size: auto; padding-inline: .85rem; gap: .45rem; white-space: nowrap; }
+.icon-action-text { line-height: 1.2; }
 .icon-action:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); text-decoration: none; }
 .icon-action--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .icon-action--primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
@@ -54,6 +56,7 @@ button:disabled { cursor: default; opacity: .55; }
 .icon-action--lg { inline-size: 3rem; block-size: 3rem; min-inline-size: 3rem; }
 .icon-action--lg .store-icon { inline-size: 1.5rem; block-size: 1.5rem; }
 .icon-action .store-icon { inline-size: 1.25rem; block-size: 1.25rem; }
+[dir="rtl"] .icon-action--previous .store-icon, [dir="rtl"] .icon-action--next .store-icon { transform: scaleX(-1); }
 .quantity .icon-action { border: 1px solid var(--line); padding: 0; }
 .icon-action[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .icon-action--primary[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

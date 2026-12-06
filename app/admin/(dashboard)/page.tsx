@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { IconAction } from '@/components/store/icons'
 import { adminCatalog, listBrands, taxonomy } from '@/server/modules/catalog/service'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { wellness } from '@/lib/catalog/rules'
@@ -17,7 +18,7 @@ export default async function AdminPage() {
   ]
   return <div className="stack">
     <div className="admin-page-heading"><div><h1>Catalog overview</h1><p>Manage the products, content, and SKU records that support your storefront.</p></div>
-      <Link className="button primary" href="/admin/products/create/new">New product</Link>
+      <IconAction icon="add" label="New product" text="New product" tooltip={false} variant="primary" href="/admin/products/create/new" />
     </div>
     <div className="admin-metrics">{metrics.map(metric => <Link key={metric.href} href={metric.href} className="panel admin-metric">
       <span>{metric.label}</span><strong>{metric.count}</strong><small>{metric.detail}</small>

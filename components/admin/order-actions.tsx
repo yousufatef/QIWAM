@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useRef, useState, type FormEvent } from 'react'
 import { statusLabels, transitions, type Status } from '@/lib/commerce'
+import { IconAction } from '@/components/store/icons'
 import { request } from './shared'
 
 const labels: Record<string, string> = {
@@ -70,7 +71,8 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
     <p role="status">{busy ? 'Updating order…' : message || (!allowed.length ? statusLabels[status].en : '')}</p>
     <dialog ref={dialog} className="confirm-dialog" aria-labelledby="cancel-title">
       <form onSubmit={cancel} className="stack">
-        <h2 id="cancel-title">Cancel order</h2>
+        <div className="admin-dialog-heading"><h2 id="cancel-title">Cancel order</h2>
+          <IconAction icon="close" label="Close cancellation confirmation" onClick={() => dialog.current?.close()} /></div>
         <p>Cancellation is final and returns eligible units to inventory.</p>
         <label>Internal cancellation reason<textarea name="reason" required maxLength={500} /></label>
         {dispatched && <label className="inline"><input type="checkbox" name="returned" required />All dispatched items have physically returned.</label>}

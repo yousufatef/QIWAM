@@ -42,6 +42,8 @@
 .admin-templates li { overflow-wrap: anywhere; }
 .admin-shell .panel > form { margin-block-start: .8rem; }
 .admin-back { width: fit-content; }
+.admin-dialog-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+.admin-dialog-heading h2 { margin:0; }
 .admin-note { border-inline-start: 3px solid var(--accent); border-radius: .35rem; background: var(--accent-soft); padding: .8rem; }
 .admin-note p { margin: 0; }
 .admin-product-form { padding-block-end: 1rem; }

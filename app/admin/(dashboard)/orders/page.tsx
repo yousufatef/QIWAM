@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { IconAction } from '@/components/store/icons'
 import { money } from '@/lib/catalog/copy'
 import { egyptPhone, statuses, statusLabels } from '@/lib/commerce'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
@@ -24,7 +25,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         {statuses.map(item => <option key={item} value={item}>{statusLabels[item].en}</option>)}</select></label>
       <label>From (Cairo time)<input type="date" name="from" defaultValue={from} /></label>
       <label>Through (Cairo time)<input type="date" name="to" defaultValue={to} /></label>
-      <button type="submit">Filter orders</button><Link href="/admin/orders">Clear filters</Link>
+      <IconAction icon="filter" label="Filter orders" text="Filter orders" tooltip={false} variant="primary" type="submit" />
+      <Link href="/admin/orders">Clear filters</Link>
     </form>
     {!parsed.success && <p role="alert">Some filters were invalid. Showing all orders.</p>}
     <p role="status">{total} {total === 1 ? 'order' : 'orders'}</p>
@@ -39,8 +41,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       </table>
     </div> : <p className="panel">No orders match these filters.</p>}
     {total > orderPageSize && <nav aria-label="Order pages">
-      {page > 1 && <Link href={link(page - 1)}>Previous</Link>}
-      {page * orderPageSize < total && <Link href={link(page + 1)}>Next</Link>}
+      {page > 1 && <IconAction icon="chevron-left" href={link(page - 1)} label="Previous orders page" text="Previous"
+        tooltip={false} variant="quiet" className="icon-action--previous" />}
+      {page * orderPageSize < total && <IconAction icon="chevron-right" href={link(page + 1)} label="Next orders page" text="Next"
+        tooltip={false} variant="quiet" className="icon-action--next" />}
     </nav>}
   </div>
 }
