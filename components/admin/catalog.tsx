@@ -13,7 +13,9 @@ import { attributes, categories, flavorLabels, goals, productForms } from '@/con
 import { wellness } from '@/lib/catalog/rules'
 import type { Copy, Product, Role, TaxonomyRecord, Variant, Verification } from '@/lib/catalog/types'
 import { AttributeInput, Bilingual, emptyCopy, FactsEditor, ImagesEditor, NumberField } from './fields'
-import { admin, evidenceLabels, request } from './shared'
+import { admin as englishAdmin, evidenceLabels, request } from './shared'
+import { translateAdmin, translateAdminError, translateAdminPath } from './copy'
+import { useAdminLabels, useAdminLocale, useAdminText } from './navigation'
 import { AdminRequestError, clearFieldIssuesForPath, fieldPathMatchesIssue, type FieldIssue } from './validation'
 
 export type Saved = { product: Product; version: number }
@@ -35,11 +37,11 @@ function draftVariant(): EditVariant {
 
 function missingVariantFields(variant: EditVariant) {
   return [
-    !variant.sku.trim() && admin.sku,
+    !variant.sku.trim() && englishAdmin.sku,
     (!(variant.pack.amount && variant.pack.amount > 0) || !variant.pack.unit) && 'exact pack amount and unit',
-    variant.price === undefined && admin.price,
+    variant.price === undefined && englishAdmin.price,
     variant.stock === undefined && 'confirmed stock',
-  ].filter(Boolean)
+  ].filter((value): value is string => typeof value === 'string')
 }
 
 function draft(template?: (typeof productTemplates)[number]): Entry {
@@ -54,24 +56,29 @@ function draft(template?: (typeof productTemplates)[number]): Entry {
 }
 
 function Checklist({ category, values, role, notify }: { category: string; values: string[]; role: Role; notify: (message: string) => void }) {
+  const admin = useAdminLabels()
+  const locale = useAdminLocale()
   const [selected, setSelected] = useState(values)
   if (role !== 'owner' || !categories[category].optional.length) return null
   async function save() {
     try {
       await request('/categories/' + category + '/attributes', 'PUT', { optionalAttributes: selected })
       notify(admin.saved)
-    } catch (error) { notify(error instanceof Error ? error.message : admin.failed) }
+    } catch (error) { notify(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
   }
-  return <fieldset className="row"><legend>{categories[category].label.en}</legend>
+  return <fieldset className="row"><legend>{categories[category].label[locale]}</legend>
     {categories[category].optional.map(code => <label className="inline" key={code}>
       <input type="checkbox" checked={selected.includes(code)} onChange={event =>
-        setSelected(event.target.checked ? [...selected, code] : selected.filter(value => value !== code))} />{attributes[code].label.en}
+        setSelected(event.target.checked ? [...selected, code] : selected.filter(value => value !== code))} />{attributes[code].label[locale]}
     </label>)}
     <Button type="button" variant="secondary" onClick={save}>{admin.apply}</Button>
   </fieldset>
 }
 
 function BrandForm({ initial, onSaved }: { initial?: Brand; onSaved: (brand: Brand) => void }) {
+  const admin = useAdminLabels()
+  const tr = useAdminText()
+  const locale = useAdminLocale()
   const [brand, setBrand] = useState<Brand>(initial ?? { slug: '', name: emptyCopy })
   const [notice, setNotice] = useState('')
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -80,10 +87,10 @@ function BrandForm({ initial, onSaved }: { initial?: Brand; onSaved: (brand: Bra
       await request('/brands', 'PUT', brand)
       onSaved(brand)
       setNotice(admin.saved)
-    } catch (error) { setNotice(error instanceof Error ? error.message : admin.failed) }
+    } catch (error) { setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
   }
   return <form className="panel stack" onSubmit={save}>
-    <label>Brand slug<input readOnly={Boolean(initial)} value={brand.slug} onChange={event => setBrand({ ...brand, slug: event.target.value })} required /></label>
+    <label>{tr('Brand slug')}<input dir="ltr" readOnly={Boolean(initial)} value={brand.slug} onChange={event => setBrand({ ...brand, slug: event.target.value })} required /></label>
     <Bilingual label={admin.brandName} value={brand.name} onChange={name => setBrand({ ...brand, name })} />
     <IconAction icon={initial ? 'edit' : 'add'} label={admin.addBrand} text={admin.addBrand} tooltip={false} variant="primary" type="submit" />
     <p role="status">{notice}</p>
@@ -91,13 +98,15 @@ function BrandForm({ initial, onSaved }: { initial?: Brand; onSaved: (brand: Bra
 }
 
 function Brands({ initial }: { initial: Brand[] }) {
+  const tr = useAdminText()
+  const locale = useAdminLocale()
   const [brands, setBrands] = useState(initial)
   const [selected, setSelected] = useState('')
   const brand = brands.find(item => item.slug === selected)
   return <div className="stack">
-    <label>Choose a brand to edit<select value={selected} onChange={event => setSelected(event.target.value)}>
-      <option value="">Create a new brand</option>
-      {brands.map(item => <option key={item.slug} value={item.slug}>{item.name.en}</option>)}
+    <label>{tr('Choose a brand to edit')}<select value={selected} onChange={event => setSelected(event.target.value)}>
+      <option value="">{tr('Create a new brand')}</option>
+      {brands.map(item => <option key={item.slug} value={item.slug}>{item.name[locale]}</option>)}
     </select></label>
     <BrandForm key={selected} initial={brand} onSaved={saved => {
       setBrands(list => [...list.filter(item => item.slug !== saved.slug), saved])
@@ -106,6 +115,9 @@ function Brands({ initial }: { initial: Brand[] }) {
 }
 
 function VerificationEditor({ variant, record, role, reload }: { variant: Variant; record?: Review; role: Role; reload: () => Promise<void> }) {
+  const admin = useAdminLabels()
+  const tr = useAdminText()
+  const locale = useAdminLocale()
   const [evidence, setEvidence] = useState<Evidence>(() => record ? {
     classification: record.classification, authorization: record.authorization, labelReference: record.labelReference,
     warnings: record.warnings, allowedClaims: record.allowedClaims, channelEvidence: record.channelEvidence,
@@ -119,7 +131,7 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
       await request(endpoint + '/verification', 'PUT', { ...evidence, expiresOn: evidence.expiresOn || undefined })
       await reload()
       setMessage(admin.updatedEvidence)
-    } catch (error) { setMessage(error instanceof Error ? error.message : admin.failed) }
+    } catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
   }
   async function review(outcome: 'approved' | 'rejected') {
     if (!record) return
@@ -127,26 +139,26 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
       await request(endpoint + '/review', 'POST', { outcome, fingerprint: record.fingerprint, reviewVersion: record.reviewVersion })
       await reload()
       setMessage(admin.updatedEvidence)
-    } catch (error) { setMessage(error instanceof Error ? error.message : admin.failed) }
+    } catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
   }
   if (record?.fixture) return <section className="panel stack">
     <h3>{admin.verification} · {variant.sku}</h3>
-    <p>Development-only regulatory fixture. No commercial or regulatory approval was granted.</p>
-    <p>{record.classification} · {record.current ? 'Current for demo only' : 'Inactive or stale fixture'}</p>
+    <p>{tr('Development-only regulatory fixture. No commercial or regulatory approval was granted.')}</p>
+    <p>{record.classification} · {record.current ? tr('Current for demo only') : tr('Inactive or stale fixture')}</p>
   </section>
   return <section className="panel stack">
     <h3>{admin.verification} · {variant.sku}</h3>
     <p>{record ? admin[record.status] : admin.draft}{record?.status === 'approved' && !record.current ? ' · ' + admin.stale : ''}</p>
     <form className="controls" onSubmit={submit}>
-      {(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field => <label key={field}>{evidenceLabels[field]}
+      {(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field => <label key={field}>{tr(evidenceLabels[field])}
         <textarea value={evidence[field]} required={field !== 'extraEvidence'} onChange={event => setEvidence({ ...evidence, [field]: event.target.value })} />
       </label>)}
-      <label>Evidence expiry date<input type="date" value={evidence.expiresOn} onChange={event => setEvidence({ ...evidence, expiresOn: event.target.value })} /></label>
+      <label>{tr('Evidence expiry date')}<input type="date" value={evidence.expiresOn} onChange={event => setEvidence({ ...evidence, expiresOn: event.target.value })} /></label>
       <button>{admin.evidence}</button>
     </form>
     {role === 'owner' && record && <>
       <dl>{(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field =>
-        <div key={field}><dt>{evidenceLabels[field]}</dt><dd>{record[field]}</dd></div>)}</dl>
+        <div key={field}><dt>{tr(evidenceLabels[field])}</dt><dd>{record[field]}</dd></div>)}</dl>
       <div className="row">
         <button type="button" onClick={() => review('approved')} disabled={record.current}>{admin.approve}</button>
         <button type="button" className="secondary" onClick={() => review('rejected')}>{admin.reject}</button>
@@ -160,11 +172,14 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
   variant: EditVariant; product: EditProduct; change: (value: EditVariant) => void; remove?: () => void;
   reviewVitaminC?: (approved: boolean) => void; reviewBlocked: boolean; fieldPrefix: string;
 }) {
+  const admin = useAdminLabels()
+  const tr = useAdminText()
+  const locale = useAdminLocale()
   const patch = (state: Partial<EditVariant>) => change({ ...variant, ...state })
   const missing = missingVariantFields(variant)
   const vitaminEvidence = variant.vitaminCEvidence ?? { form: emptyCopy, concentration: 0, stabilityReference: '', claimsReference: '' }
   return <fieldset className="stack"><legend>{admin.variant} {variant.sku}</legend>
-    {missing.length > 0 && <p className="admin-note">Missing information · {missing.join(', ')}</p>}
+    {missing.length > 0 && <p className="admin-note">{tr('Missing information')} · {missing.map(tr).join('، ')}</p>}
     <div className="controls">
       <label>{admin.sku}<input data-field-path={`${fieldPrefix}.sku`} value={variant.sku} onChange={event => patch({ sku: event.target.value })} /></label>
       <NumberField fieldPath={`${fieldPrefix}.pack.amount`} label={admin.pack} value={variant.pack.amount} step="any" onChange={amount => patch({ pack: { ...variant.pack, amount } })} />
@@ -175,7 +190,7 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       <NumberField fieldPath={`${fieldPrefix}.packCount`} label={admin.packCount} value={variant.packCount} onChange={packCount => patch({ packCount })} />
       {categories[product.category].flavor && <label>{admin.flavor}<select value={variant.flavor ?? ''} onChange={event => patch({ flavor: event.target.value || undefined })}>
         <option value="">{admin.choose}</option>
-        {Object.entries(flavorLabels).map(([code, label]) => <option key={code} value={code}>{label.en}</option>)}
+        {Object.entries(flavorLabels).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
       </select></label>}
       <NumberField fieldPath={`${fieldPrefix}.price`} label={admin.price} value={variant.price} onChange={price => patch({ price })} />
       <NumberField fieldPath={`${fieldPrefix}.compareAt`} label={admin.compareAt} value={variant.compareAt} onChange={compareAt => patch({ compareAt })} />
@@ -198,11 +213,11 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       <NumberField fieldPath={`${fieldPrefix}.vitaminCEvidence.concentration`} label={admin.concentration} value={vitaminEvidence.concentration} step="any" onChange={concentration => patch({ vitaminCEvidence: { ...vitaminEvidence, concentration: concentration ?? 0 } })} />
       <label>{admin.stability}<input data-field-path={`${fieldPrefix}.vitaminCEvidence.stabilityReference`} value={vitaminEvidence.stabilityReference} onChange={event => patch({ vitaminCEvidence: { ...vitaminEvidence, stabilityReference: event.target.value } })} /></label>
       <label>{admin.claims}<input data-field-path={`${fieldPrefix}.vitaminCEvidence.claimsReference`} value={vitaminEvidence.claimsReference} onChange={event => patch({ vitaminCEvidence: { ...vitaminEvidence, claimsReference: event.target.value } })} /></label>
-      <p className="admin-note">{product.demoFixture ? 'Development example. Public Vitamin C claims are withheld.' :
-        reviewBlocked ? 'Save SKU changes before reviewing this evidence.' :
-          variant.vitaminCReview ? 'Approved for public display for this SKU.' : 'Awaiting owner review. Check the exact SKU label and both supporting references before approving.'}</p>
+      <p className="admin-note">{product.demoFixture ? tr('Development example. Public Vitamin C claims are withheld.') :
+        reviewBlocked ? tr('Save SKU changes before reviewing this evidence.') :
+          variant.vitaminCReview ? tr('Approved for public display for this SKU.') : tr('Awaiting owner review. Check the exact SKU label and both supporting references before approving.')}</p>
       {reviewVitaminC && <button type="button" className="secondary" disabled={reviewBlocked} onClick={() => reviewVitaminC(!variant.vitaminCReview)}>
-        {variant.vitaminCReview ? 'Withdraw Vitamin C approval' : 'Approve Vitamin C for this SKU'}
+        {variant.vitaminCReview ? tr('Withdraw Vitamin C approval') : tr('Approve Vitamin C for this SKU')}
       </button>}
     </fieldset>}
     <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} change={images => patch({ images })} />
@@ -212,15 +227,17 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
 }
 
 function TaxonomyEditor({ initial }: { initial: TaxonomyRecord }) {
+  const locale = useAdminLocale()
+  const admin = useAdminLabels()
   const [item, setItem] = useState(initial)
   const [message, setMessage] = useState('')
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     try { await request('/taxonomy', 'PUT', item); setMessage(admin.saved) }
-    catch (error) { setMessage(error instanceof Error ? error.message : admin.failed) }
+    catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
   }
   return <details className="panel">
-    <summary>{item.label.en}</summary>
+    <summary>{item.label[locale]}</summary>
     <form className="stack" onSubmit={save}>
       <Bilingual label={admin.title} value={item.label} onChange={label => setItem({ ...item, label })} />
       <Bilingual label={admin.description} value={item.intro} long onChange={intro => setItem({ ...item, intro })} />
@@ -236,6 +253,9 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   initial: Saved[]; assignments: Record<string, string[]>; brands: Brand[]; tree: TaxonomyRecord[]; role: Role;
   area: AdminArea | 'editor' | 'evidence'; initialEntry?: Entry; isNew: boolean; template?: string;
 }) {
+  const admin = useAdminLabels()
+  const tr = useAdminText()
+  const locale = useAdminLocale()
   const router = useRouter()
   const [options, setOptions] = useState(assignments)
   const [entry, setEntry] = useState<EditEntry | undefined>(() => initialEntry ?? (isNew ? draft(productTemplates.find(item => item.type === template)) : undefined))
@@ -258,7 +278,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       const destination = new URL(anchor.href, window.location.href)
       if (destination.origin !== window.location.origin ||
         (destination.pathname === window.location.pathname && destination.search === window.location.search)) return
-      if (!window.confirm('You have unsaved catalog changes. Leave this page and discard them?')) {
+      if (!window.confirm(translateAdmin(locale, 'You have unsaved catalog changes. Leave this page and discard them?'))) {
         event.preventDefault()
         event.stopPropagation()
       }
@@ -269,7 +289,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('click', guardNavigation, true)
     }
-  }, [dirty])
+  }, [dirty, locale])
 
   async function load(slug: string) {
     const saved = await request<Entry>('/products/' + encodeURIComponent(slug))
@@ -286,7 +306,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
     if (entry.product.variants.some(variant => missingVariantFields(variant).length)) {
       setFailed(true)
       setFieldIssues([])
-      setNotice('Complete the missing SKU, pack, price and stock fields, or remove the unfinished editor row before saving.')
+      setNotice(tr('Complete the missing SKU, pack, price and stock fields, or remove the unfinished editor row before saving.'))
       return
     }
     setBusy(true)
@@ -303,7 +323,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
     } catch (error) {
       setFailed(true)
       setFieldIssues(error instanceof AdminRequestError ? error.fieldIssues : [])
-      setNotice(error instanceof Error ? error.message : admin.failed)
+      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
     } finally { setBusy(false) }
   }
   async function reviewVitaminC(variantId: string, approved: boolean) {
@@ -320,10 +340,10 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       })
       setEntry(apply)
       setPersisted(apply)
-      setNotice(approved ? 'Vitamin C evidence approved.' : 'Vitamin C approval withdrawn.')
+      setNotice(approved ? tr('Vitamin C evidence approved.') : tr('Vitamin C approval withdrawn.'))
     } catch (error) {
       setFailed(true)
-      setNotice(error instanceof Error ? error.message : admin.failed)
+      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
     } finally { setBusy(false) }
   }
   const product = entry?.product
@@ -345,16 +365,16 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
         try {
           const config = await request<{ assignments: Record<string, string[]> }>('/catalog')
           setOptions(config.assignments)
-        } catch { setNotice('Assignments were saved. Refresh this page to load the latest settings.') }
+        } catch { setNotice(tr('Assignments were saved. Refresh this page to load the latest settings.')) }
       }
     }} />)}
   </div>
   if (!entry || !product || !definition) return null
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))
   if (area === 'evidence') return <div className="stack">
-    <p>{admin.auditHint} Evidence is private. An owner must approve the current SKU before it can be made available.</p>
-    <Link href={'/admin/products/' + encodeURIComponent(product.slug)}>Open product editor</Link>
-    {product.variants.length === 0 && <p className="panel">Add and save an inactive SKU before submitting evidence.</p>}
+    <p>{tr(admin.auditHint)} {tr('Evidence is private. An owner must approve the current SKU before it can be made available.')}</p>
+    <Link href={'/admin/products/' + encodeURIComponent(product.slug)}>{tr('Open product editor')}</Link>
+    {product.variants.length === 0 && <p className="panel">{tr('Add and save an inactive SKU before submitting evidence.')}</p>}
     {persisted?.product.variants.map(variant => {
       const record = entry.verification?.find(item => item.variantId === variant.id)
       return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} reload={() => load(product.slug)} />
@@ -362,8 +382,8 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   </div>
   return <div className="stack">
     {wellness(product) && <aside className="admin-note">
-      <p>{admin.auditHint}</p>
-      {entry.version > 0 && <Link href={'/admin/verification/' + encodeURIComponent(product.slug)}>Open SKU verification</Link>}
+      <p>{tr(admin.auditHint)}</p>
+      {entry.version > 0 && <Link href={'/admin/verification/' + encodeURIComponent(product.slug)}>{tr('Open SKU verification')}</Link>}
     </aside>}
     <form className="admin-product-form stack" onSubmit={save} onChange={event => {
       const target = event.target
@@ -373,15 +393,15 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       const remaining = clearFieldIssuesForPath(fieldIssues, path)
       if (remaining.length !== fieldIssues.length) {
         setFieldIssues(remaining)
-        setNotice('Field updated. Save again to check the remaining values.')
+        setNotice(tr('Field updated. Save again to check the remaining values.'))
       }
     }} aria-busy={busy}>
-      <section className="panel stack"><h2>Product readiness</h2>
-        {!product.variants.some(item => item.active) && <p className="admin-note">Publication requires at least one eligible active variant.</p>}
-        {missingAttributes.length > 0 && <p className="admin-note">Required attributes missing · {missingAttributes.map(code => attributes[code].label.en).join(', ')}</p>}
-        <p>Set each SKU, pack, price and stock directly below. Health & Wellness variants still require owner approval.</p>
+      <section className="panel stack"><h2>{tr('Product readiness')}</h2>
+        {!product.variants.some(item => item.active) && <p className="admin-note">{tr('Publication requires at least one eligible active variant.')}</p>}
+        {missingAttributes.length > 0 && <p className="admin-note">{tr('Required attributes missing')} · {missingAttributes.map(code => attributes[code].label[locale]).join('، ')}</p>}
+        <p>{tr('Set each SKU, pack, price and stock directly below. Health & Wellness variants still require owner approval.')}</p>
       </section>
-      <fieldset className="stack"><legend>Product identity</legend>
+      <fieldset className="stack"><legend>{tr('Product identity')}</legend>
         <div className="controls">
           <FormField label={admin.slug} required><FormControl><input data-field-path="product.slug" value={product.slug} readOnly={entry.version !== 0} onChange={event => update({ slug: event.target.value })} /></FormControl></FormField>
           <label>{admin.category}<select data-field-path="product.category" value={product.category} onChange={event => {
@@ -392,23 +412,23 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
               Object.entries(product.attributes).filter(([key]) => allowed.has(key)),
             ) })
           }}>
-            {Object.entries(categories).map(([code, category]) => <option key={code} value={code}>{category.label.en}</option>)}
+            {Object.entries(categories).map(([code, category]) => <option key={code} value={code}>{category.label[locale]}</option>)}
           </select></label>
           <label>{admin.type}<select data-field-path="product.type" value={product.type} onChange={event => update({ type: event.target.value })}>
-            {Object.entries(definition.types).map(([code, label]) => <option key={code} value={code}>{label.en}</option>)}
+            {Object.entries(definition.types).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
           </select></label>
           <label>{admin.form}<select data-field-path="product.form" value={product.form ?? ''} onChange={event => update({ form: (event.target.value || undefined) as Product['form'] })}>
             <option value="">{admin.choose}</option>
-            {Object.entries(productForms).map(([code, label]) => <option key={code} value={code}>{label.en}</option>)}
+            {Object.entries(productForms).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
           </select></label>
           <label>{admin.brand}<select data-field-path="product.brand" value={product.brand ?? ''} onChange={event => update({ brand: event.target.value || undefined })}>
-            <option value="">{admin.none}</option>{brands.map(brand => <option key={brand.slug} value={brand.slug}>{brand.name.en}</option>)}
+            <option value="">{admin.none}</option>{brands.map(brand => <option key={brand.slug} value={brand.slug}>{brand.name[locale]}</option>)}
           </select></label>
           <NumberField fieldPath="product.sortOrder" label={admin.order} value={product.sortOrder} onChange={sortOrder => update({ sortOrder: sortOrder ?? 0 })} />
           <label>{admin.country}<input data-field-path="product.country" value={product.country ?? ''} onChange={event => update({ country: event.target.value || undefined })} /></label>
         </div>
       </fieldset>
-      <fieldset className="stack"><legend>Bilingual product content</legend>
+      <fieldset className="stack"><legend>{tr('Bilingual product content')}</legend>
         {localizedFields.map(field => <Bilingual key={field} fieldPath={`product.${field}`} label={admin[field]} value={product[field]} long={field !== 'title' && field !== 'subtitle' && field !== 'badge'}
           onChange={value => update({ [field]: value })} />)}
         {product.category === 'body-moisturizers' && (['texture', 'skinFeel', 'intendedUse'] as const).map(field =>
@@ -427,30 +447,30 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           {Object.entries(goals).map(([code, label]) => <label className="inline" key={code}>
             <input type="checkbox" checked={product.goals.includes(code)} onChange={event => update({
               goals: event.target.checked ? [...product.goals, code] : product.goals.filter(goal => goal !== code),
-            })} />{label.en}
+            })} />{label[locale]}
           </label>)}
         </fieldset>
-        <fieldset className="row"><legend>Visibility and merchandising</legend>
+        <fieldset className="row"><legend>{tr('Visibility and merchandising')}</legend>
           {(['featured', 'imported', 'vegan', 'active'] as const).map(field => <label className="inline" key={field}>
             <input type="checkbox" checked={Boolean(product[field])} onChange={event => update({ [field]: event.target.checked })} />
             {admin[field === 'active' ? 'published' : field]}
           </label>)}
         </fieldset>
-        {definition.serving && <fieldset className="stack"><legend>Shared label information</legend>
+        {definition.serving && <fieldset className="stack"><legend>{tr('Shared label information')}</legend>
           <Bilingual fieldPath="product.servingSize" label={admin.servingSize} value={product.servingSize} onChange={servingSize => update({ servingSize: servingSize.en || servingSize.ar ? servingSize : undefined })} />
           <NumberField fieldPath="product.servings" label={admin.servings} value={product.servings} onChange={servings => update({ servings })} />
           <FactsEditor fieldPrefix="product.facts" value={product.facts} change={facts => update({ facts })} />
         </fieldset>}
-        <fieldset className="stack"><legend>Product media</legend><ImagesEditor fieldPrefix="product.images" value={product.images} change={images => update({ images })} /></fieldset>
-        {fieldIssues.length > 0 && <section className="admin-note" aria-label="Fields needing attention">
-          <h2>Check these fields</h2>
+        <fieldset className="stack"><legend>{tr('Product media')}</legend><ImagesEditor fieldPrefix="product.images" value={product.images} change={images => update({ images })} /></fieldset>
+        {fieldIssues.length > 0 && <section className="admin-note" aria-label={tr('Fields needing attention')}>
+          <h2>{tr('Check these fields')}</h2>
           <ul>{fieldIssues.map((issue, index) => <li key={`${issue.path}-${index}`}>
             <button type="button" className="secondary" onClick={() => {
               const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-field-path]'))
               const field = controls.find(control => fieldPathMatchesIssue(issue.path, control.dataset.fieldPath ?? ''))
               field?.focus()
               field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            }}>{issue.path}</button>: {issue.message}
+            }}>{translateAdminPath(locale, issue.path)}</button>: {tr(issue.message)}
           </li>)}</ul>
         </section>}
         {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product}
@@ -458,14 +478,14 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           reviewBlocked={busy || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
           reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined}
           remove={persisted?.product.variants.some(item => item.id === variant.id) ? undefined : () => {
-            if (window.confirm('Remove this unsaved variant from the product?')) update({ variants: product.variants.filter(item => item.id !== variant.id) })
+            if (window.confirm(tr('Remove this unsaved variant from the product?'))) update({ variants: product.variants.filter(item => item.id !== variant.id) })
           }} /></div>)}
       <div className="admin-save">
-        <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? 'Unsaved changes' : '')}</p>
+        <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? tr('Unsaved changes') : '')}</p>
         <div className="row">
           <IconAction icon="add" label={admin.addVariant} text={admin.addVariant} tooltip={false}
             onClick={() => update({ variants: [...product.variants, draftVariant()] })} />
-          <button disabled={busy}>{busy ? 'Saving…' : admin.save}</button>
+          <button disabled={busy}>{busy ? tr('Saving…') : admin.save}</button>
         </div>
       </div>
     </form>

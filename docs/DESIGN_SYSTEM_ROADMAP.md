@@ -58,6 +58,7 @@
 
 ## Phase 6 — Admin shell and reusable controls
 
+- **Progress:** Admin locale is persisted in a same-site cookie and sets initial root `lang`/`dir`. Code localization covers the current route set. The authenticated Owner route sweep, representative Staff permission checks, Dashboard desktop/mobile screenshots in both locales, catalog/form, verification, order/dialog, login and denial-page captures are recorded. Runtime crash recovery and long validation-error layout remain tracked separately; see the [route-by-route Admin localization audit](ADMIN_LOCALIZATION_AUDIT.md).
 - **Scope:** Apply approved tokens to Admin navigation, role/session controls, page headings, overview metrics, panels, chips, feedback, list controls and table scrolling. Resolve responsive nav/table issues only from current captures.
 - **Affected files:** `app/admin/(dashboard)/layout.tsx`, `components/admin/navigation.tsx`, `components/admin/records.tsx`, `styles/admin.scss`, shared global primitives.
 - **Dependencies:** Phases 1–2; decision on Admin localization and current Owner/Staff test accounts.
@@ -82,11 +83,11 @@
 
 ## Current stop point
 
-Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. The browser screenshot/keyboard/mobile matrix remains open; code tests do not count as visual acceptance.
+Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. Current Admin localization route acceptance is complete with browser evidence; follow-up runtime error and long validation-message checks remain under A12 and quality assurance. Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. Code tests do not count as visual acceptance.
 
 ### Separate follow-up acceptance checks
 
 - Capture equivalent populated Arabic Storefront pages at 390px for `af76dd6` and the accepted token implementation when a safe Development dataset is reachable. The baseline's configured remote PostgreSQL connection failed before SQL with OS `EACCES`. A local PostgreSQL 18 service currently accepts connections on `127.0.0.1:5432`, but no password was available for a read-only database listing, so its contents and approval as a QAWAM Development dataset could not be verified. Docker is installed, but no approved dataset/container was identified. No production configuration or database was changed, and no connection bypass was attempted.
 - Verify `.store-nav` finger scrolling on a physical or non-headless touch browser. Headless Chrome delivered touch events but did not perform native overflow scrolling; pointer-wheel scrolling changed RTL `scrollLeft`, and keyboard focus reached all seven nav links with visible focus outlines and scroll adjustments.
-- Capture authenticated Admin shell English/LTR and Arabic/RTL when a safe local authenticated session exists. Current Admin routes redirect to login without a session; the login is database-backed. Full Admin localization remains a later approved milestone, not part of Phase 1.
+- Capture authenticated Admin shell and representative routes in English/LTR and Arabic/RTL when a safe local authenticated session exists. Current Admin routes redirect to login without a session; the login is database-backed. Localization implementation and visual acceptance are tracked separately.
 - Complete the component/state contrast and visual audit described above; existing sample contrast calculations are not a full state matrix.

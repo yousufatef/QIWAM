@@ -1,7 +1,7 @@
 # Qawam comprehensive UI/UX audit
 
 **Audit date:** 6 December 2026  
-**Status:** Audit only. No product components were changed for this review. A12 and A13 remain open.
+**Status:** Historical audit baseline. Findings below remain useful observations and do not themselves imply a code defect is still present. Reconciled against current source and authenticated browser evidence on 7 December 2026: A13/DS3 localization is implemented and verified for the current Admin route set; A12 editor-safety interactions remain open pending their dedicated browser scenarios. See the [launch readiness report](LAUNCH_READINESS_REPORT.md) and [Admin localization audit](ADMIN_LOCALIZATION_AUDIT.md).
 
 **Catalog workflow update, 7 December 2026:** This 6 December audit predates retirement of supplier sourcing. Its references to sourcing and Variant Plans describe historical screens and captures only. Those workflows have since been removed and are not current work items; re-audit the owner-managed Admin catalog before carrying a finding forward.
 
@@ -109,4 +109,4 @@ These are proposed work packages, not authorization to implement them.
 5. **S1 — Storefront decision flow.** Make listing filters predictable across desktop/mobile; refine card information hierarchy and compare/wishlist states; keep bag revalidation and checkout readiness clear; improve mobile access to totals and purchase controls.
 6. **S2 — Cross-product accessibility and polish.** Review locale/viewport matrix, icon states, footer targets, dialog focus, zoom/reflow and dynamic announcements. Address only confirmed issues from that pass.
 
-After approval, implement one package at a time and update this report with before/after evidence. No design approval or A12/A13 completion is implied by this audit.
+The original audit findings were not retroactively erased. Current execution order and evidence are maintained in the [launch readiness report](LAUNCH_READINESS_REPORT.md). A13 is closed for the current Admin route set; A12 remains open until discard, validation focus, and failed-save recovery are browser-verified.

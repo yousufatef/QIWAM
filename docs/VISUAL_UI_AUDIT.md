@@ -1,7 +1,7 @@
 # Qawam visual UI audit
 
 **Date:** 6 December 2026  
-**Status:** Review only. No component or style changes were made. This report does not approve or implement a redesign.
+**Status:** Historical visual review; no redesign is approved by this report. Reconciled 7 December 2026: authenticated screenshots now cover the Admin Dashboard in Arabic/RTL and English/LTR desktop/mobile, representative catalog/forms, order detail/dialog, and Staff denial pages. Earlier captures and observations remain dated baselines. A12's validation/failed-save states and broader device/accessibility checks remain open. See the [Admin localization audit](ADMIN_LOCALIZATION_AUDIT.md) and [launch readiness report](LAUNCH_READINESS_REPORT.md).
 
 **Catalog workflow update, 7 December 2026:** This 6 December audit predates retirement of supplier sourcing. References below to Variant Plans, sourcing screens, or sourcing metrics describe saved historical captures only; those findings are retired and are not current work items. Re-audit the owner-managed Admin navigation and catalog editor against current source before carrying any finding forward.
 
@@ -106,4 +106,4 @@ This is a proposal for approval, not an implementation decision.
 
 ## Approval boundary
 
-No design changes are authorized by this audit. The existing Qawam palette, typography and restrained identity should remain the base. Review and approve the shared component/icon standard and batch order before implementation. Keep A12 and A13 open until their separate acceptance criteria are actually met and verified.
+No design changes are authorized by this historical audit. The existing Qawam palette, typography and restrained identity remain the base. A13's current-route bilingual acceptance is now verified; keep A12 open until its separate editor-safety interactions are exercised. Shared component verification remains tracked under DS2.

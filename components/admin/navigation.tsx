@@ -2,12 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { adminAreas } from '@/config/admin-areas'
 import type { Role } from '@/lib/catalog/types'
-import { admin, request } from './shared'
+import { adminCopy, translateAdmin, type AdminLocale } from './copy'
+import { admin as englishAdmin, request } from './shared'
 
-type AdminLocale = 'en' | 'ar'
 const AdminLocaleContext = createContext<{ locale: AdminLocale; toggle: () => void }>({ locale: 'en', toggle: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
 function subscribeLocale(callback: () => void) {
@@ -21,35 +21,39 @@ function subscribeLocale(callback: () => void) {
 function getLocale(): AdminLocale {
   try { return localStorage.getItem('qawam.admin.locale') === 'ar' ? 'ar' : 'en' } catch { return 'en' }
 }
-function getServerLocale(): AdminLocale { return 'en' }
-const shellCopy = {
-  en: { navigation: 'Admin navigation', overview: 'Overview', orders: 'Orders', departments: 'Departments',
-    categories: 'Categories', brands: 'Brands', products: 'Products', inventory: 'Inventory & pricing', attributes: 'Category attributes',
-    verification: 'Health & Wellness verification', delivery: 'Delivery zones', promos: 'Promotions', owner: 'Owner', staff: 'Staff',
-    store: 'View store', signOut: 'Sign out', signingOut: 'Signing out…', language: 'العربية', languageLabel: 'Switch Admin language to Arabic' },
-  ar: { navigation: 'قائمة الإدارة', overview: 'نظرة عامة', orders: 'الطلبات', departments: 'الأقسام',
-    categories: 'الفئات', brands: 'العلامات التجارية', products: 'المنتجات', inventory: 'المخزون والأسعار', attributes: 'سمات الفئات',
-    verification: 'التحقق من الصحة والعافية', delivery: 'مناطق التوصيل', promos: 'العروض الترويجية', owner: 'المالك', staff: 'الموظف',
-    store: 'عرض المتجر', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…', language: 'English', languageLabel: 'Switch Admin language to English' },
-} as const
 
-export function AdminPreferencesProvider({ children }: { children: ReactNode }) {
-  const locale = useSyncExternalStore(subscribeLocale, getLocale, getServerLocale)
+export function AdminPreferencesProvider({ initialLocale = 'en', children }: { initialLocale?: AdminLocale; children: ReactNode }) {
+  const locale = useSyncExternalStore(subscribeLocale, getLocale, () => initialLocale)
+  useEffect(() => {
+    document.documentElement.lang = locale
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
+    try { document.cookie = `qawam.admin.locale=${locale}; Path=/admin; Max-Age=31536000; SameSite=Lax` } catch {}
+  }, [locale])
   function toggle() {
     const next = locale === 'en' ? 'ar' : 'en'
-    try {
-      localStorage.setItem('qawam.admin.locale', next)
-      window.dispatchEvent(new Event(localeEvent))
-    } catch {}
+    try { localStorage.setItem('qawam.admin.locale', next) } catch {}
+    try { document.cookie = `qawam.admin.locale=${next}; Path=/admin; Max-Age=31536000; SameSite=Lax` } catch {}
+    window.dispatchEvent(new Event(localeEvent))
   }
   return <AdminLocaleContext.Provider value={{ locale, toggle }}>{children}</AdminLocaleContext.Provider>
+}
+
+export function useAdminLocale() { return useContext(AdminLocaleContext).locale }
+export function useAdminCopy() { return adminCopy[useAdminLocale()] }
+export function useAdminText() {
+  const locale = useAdminLocale()
+  return (value: string) => translateAdmin(locale, value)
+}
+export function useAdminLabels() {
+  const locale = useAdminLocale()
+  return Object.fromEntries(Object.entries(englishAdmin).map(([key, value]) => [key, translateAdmin(locale, value)])) as typeof englishAdmin
 }
 
 export function AdminNavigation({ role }: { role: Role }) {
   const pathname = usePathname()
   const { locale } = useContext(AdminLocaleContext)
-  const copy = shellCopy[locale]
-  return <nav aria-label={copy.navigation} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+  const copy = adminCopy[locale].shell
+  return <nav aria-label={copy.navigation}>
     <Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>{copy.overview}</Link>
     <Link href="/admin/orders" aria-current={pathname === '/admin/orders' || pathname.startsWith('/admin/orders/') ? 'page' : undefined}>{copy.orders}</Link>
     {Object.entries(adminAreas).filter(([key]) => key !== 'attributes' || role === 'owner').map(([key, [label]]) => {
@@ -67,17 +71,17 @@ export function AdminNavigation({ role }: { role: Role }) {
 export function AdminSession({ role }: { role: Role }) {
   const router = useRouter()
   const { locale, toggle } = useContext(AdminLocaleContext)
-  const copy = shellCopy[locale]
+  const copy = adminCopy[locale].shell
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  return <div className="admin-session" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+  return <div className="admin-session">
     <span className="admin-chip">{role === 'owner' ? copy.owner : copy.staff}</span>
     <button type="button" className="secondary admin-language" aria-label={copy.languageLabel} onClick={toggle}>{copy.language}</button>
     <Link href="/">{copy.store}</Link>
     <button type="button" className="secondary" disabled={busy} onClick={async () => {
       setBusy(true)
       try { await request('/logout', 'POST'); router.replace('/admin/login'); router.refresh() }
-      catch { setMessage(admin.failed); setBusy(false) }
+      catch { setMessage(copy.failed); setBusy(false) }
     }}>{busy ? copy.signingOut : copy.signOut}</button>
     {message && <span role="alert">{message}</span>}
   </div>

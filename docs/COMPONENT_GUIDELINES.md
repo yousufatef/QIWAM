@@ -93,7 +93,7 @@ The inventory covered `app/`, `components/`, and `styles/`. The table records re
 - Keep edit forms grouped into meaningful fieldsets. Dense rows may become one-column at narrow widths; ensure sticky save controls do not obscure the final field or focus target.
 - Use text labels for data-changing and compliance-review actions. Statuses for evidence, orders and publication need distinct labels and consistent chips.
 - Revisit navigation at phone and tablet sizes based on current Owner and Staff captures. Historical screenshots and retired sourcing routes do not define current nav requirements.
-- If Arabic remains a navigation-only preference, signal that limitation clearly in product decisions; do not flip isolated controls to RTL while the document and page remain English without a tested boundary.
+- The current Admin route set has authenticated Arabic/RTL and English/LTR localization acceptance recorded in the [route-by-route Admin audit](ADMIN_LOCALIZATION_AUDIT.md). Keep future Admin routes and new user-facing strings in the same locale and root-direction contract; do not infer future module coverage from current navigation localization.
 
 ## Adoption boundary
 

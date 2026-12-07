@@ -6,6 +6,9 @@ import { adminCatalog, adminProduct, categoryAssignments, listBrands, taxonomy }
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { wellness } from '@/lib/catalog/rules'
 import { CatalogError } from '@/server/shared/errors'
+import { cookies } from 'next/headers'
+import { adminCopy, type AdminLocale } from '@/components/admin/copy'
+import { localized } from '@/lib/catalog/rules'
 
 export default async function AdminAreaPage({ params, searchParams }: {
   params: Promise<{ area: string[] }>; searchParams: Promise<{ template?: string | string[] }>;
@@ -31,14 +34,17 @@ export default async function AdminAreaPage({ params, searchParams }: {
     }) : undefined,
   ])
   if (isVerification && (!entry || !wellness(entry.product))) notFound()
-  const [title, description] = adminAreas[area]
-  const heading = isEditor || isVerification ? entry?.product.title.en || (isNew ? 'New product' : title) : title
+  const locale: AdminLocale = (await cookies()).get('qawam.admin.locale')?.value === 'ar' ? 'ar' : 'en'
+  const copy = adminCopy[locale].routes
+  const title = copy[area]
+  const description = copy[`${area}Description` as keyof typeof copy]
+  const heading = isEditor || isVerification ? localized(entry?.product.title, locale) || (isNew ? copy.newProduct : title) : title
   return <div className="stack">
-    {slug && <IconAction icon="chevron-left" href={'/admin/' + area} label={'Back to ' + title} text={title}
+    {slug && <IconAction icon="chevron-left" href={'/admin/' + area} label={`${copy.back} ${title}`} text={title}
       tooltip={false} variant="quiet" className="admin-back icon-action--previous" />}
     <div className="admin-page-heading"><div><h1>{heading}</h1>
       {!slug && <p>{description}</p>}</div>
-      {area === 'products' && !slug && <IconAction icon="add" label="New product" text="New product" tooltip={false}
+      {area === 'products' && !slug && <IconAction icon="add" label={copy.newProduct} text={copy.newProduct} tooltip={false}
         variant="primary" href="/admin/products/create/new" />}
     </div>
     <AdminCatalog key={area + ':' + (slug ?? '')} initial={items} assignments={assignments} brands={brands} tree={tree} role={actor.role}

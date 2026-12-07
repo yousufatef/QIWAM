@@ -2,12 +2,16 @@ import { notFound } from 'next/navigation'
 import { PromotionForm } from '@/components/admin/commerce-settings'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { promotionSettings } from '@/server/modules/commerce/service'
+import { cookies } from 'next/headers'
+import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 
 export default async function PromosPage() {
   const actor = await requireAdmin()
   if (actor.role !== 'owner') notFound()
   const promos = await promotionSettings(actor)
-  return <div className="stack"><div className="admin-page-heading"><div><h1>Promotions</h1><p>Create codes or deactivate existing ones.</p></div></div>
+  const locale: AdminLocale = (await cookies()).get('qawam.admin.locale')?.value === 'ar' ? 'ar' : 'en'
+  const copy = adminCopy[locale].commerce
+  return <div className="stack"><div className="admin-page-heading"><div><h1>{copy.promotionsTitle}</h1><p>{copy.promotionsDescription}</p></div></div>
     <PromotionForm />
     {promos.map(promo => <PromotionForm key={promo.code} promo={{ ...promo, expiresAt: promo.expiresAt?.toISOString() ?? null }} />)}
   </div>

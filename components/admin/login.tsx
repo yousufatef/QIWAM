@@ -1,11 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 import { admin, request } from './shared'
+import { adminCopy, type AdminLocale, translateAdmin } from './copy'
 
-export function AdminLogin() {
+export function AdminLogin({ initialLocale = 'en' }: { initialLocale?: AdminLocale }) {
   const router = useRouter()
+  const [locale, setLocale] = useState<AdminLocale>(initialLocale)
+  const copy = adminCopy[locale].login
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function signIn(event: FormEvent<HTMLFormElement>) {
@@ -17,18 +21,27 @@ export function AdminLogin() {
       await request('/login', 'POST', { email: data.get('email'), password: data.get('password') })
       router.replace('/admin')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : admin.failed)
+      const code = error instanceof Error ? error.message : ''
+      setMessage(code === 'LOGIN_RATE_LIMIT' ? copy.rateLimit : code === 'INVALID_LOGIN' ? copy.invalid : translateAdmin(locale, admin.failed))
     } finally {
       setBusy(false)
     }
   }
-  return <div className="stack">
-    <h1>{admin.login}</h1>
+  return <div className="stack" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="row"><h1>{copy.title}</h1><button type="button" className="secondary admin-language" onClick={() => {
+      const next = locale === 'en' ? 'ar' : 'en'
+      setLocale(next)
+      document.cookie = `qawam.admin.locale=${next}; Path=/admin; Max-Age=31536000; SameSite=Lax`
+      try { localStorage.setItem('qawam.admin.locale', next) } catch {}
+      document.documentElement.lang = next
+      document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr'
+    }}>{locale === 'en' ? 'العربية' : 'English'}</button></div>
     <form onSubmit={signIn} className="panel stack">
-      <label>{admin.email}<input name="email" type="email" autoComplete="username" required /></label>
-      <label>{admin.password}<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button disabled={busy}>{admin.signIn}</button>
+      <label>{copy.email}<input name="email" type="email" autoComplete="username" required dir="ltr" /></label>
+      <label>{copy.password}<input name="password" type="password" autoComplete="current-password" required dir="ltr" /></label>
+      <button disabled={busy}>{busy ? copy.signing : copy.submit}</button>
       <p role="status" className="error">{message}</p>
     </form>
+    <Link href="/">{copy.back}</Link>
   </div>
 }
