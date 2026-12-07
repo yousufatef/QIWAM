@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Button } from '@/components/shared/button'
 import { productTemplates } from '@/config/product-templates'
 import type { AdminArea } from '@/config/admin-areas'
 import { AdminRecords } from './records'
@@ -65,7 +66,7 @@ function Checklist({ category, values, role, notify }: { category: string; value
       <input type="checkbox" checked={selected.includes(code)} onChange={event =>
         setSelected(event.target.checked ? [...selected, code] : selected.filter(value => value !== code))} />{attributes[code].label.en}
     </label>)}
-    <button type="button" className="secondary" onClick={save}>{admin.apply}</button>
+    <Button type="button" variant="secondary" onClick={save}>{admin.apply}</Button>
   </fieldset>
 }
 

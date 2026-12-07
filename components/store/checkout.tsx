@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/shared/button'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { money, pathFor } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
@@ -155,7 +156,9 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
             <FreeShippingProgress quote={reviewed} locale={locale} /></> :
             <ul className="order-summary-lines">{bag.map(line => <li key={line.id}><strong>{localized(line.title, locale)}</strong><bdi>×{line.qty}</bdi></li>)}</ul>}
           <label>{t.applyPromo}<input name="promo" dir="ltr" maxLength={32} value={promo} disabled={Boolean(busy)} onChange={event => { setPromo(event.target.value); setReview(undefined) }} /></label>
-          <button type="button" className="secondary" disabled={Boolean(busy)} onClick={refresh}>{busy === 'quote' ? t.reviewing : t.review}</button>
+          <Button type="button" variant="secondary" disabled={Boolean(busy)} loading={busy === 'quote'} onClick={refresh}>
+            {busy === 'quote' ? t.reviewing : t.review}
+          </Button>
           <p><strong>{t.cod}</strong><br />{t.codHint}</p>
           {quoteOnly && <p>{locale === 'ar' ? 'تقدر تراجع الإجمالي. إرسال الطلبات متوقف في وضع التطوير.' :
             'You can review the total. Order submission is disabled in this development preview.'}</p>}

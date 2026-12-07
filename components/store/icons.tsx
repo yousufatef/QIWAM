@@ -49,7 +49,7 @@ type IconActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label
 
 /** Named action control for compact icon-only actions or icon-and-text actions. A supplied href renders as a link. */
 export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secondary', href, pressed,
-  loading, badge, badgeClassName, text, className = '', type = 'button', ref, ...buttonProps }: IconActionProps) {
+  loading, badge, badgeClassName, text, className = '', type = 'button', ref, disabled, ...buttonProps }: IconActionProps) {
   const classes = ['icon-action', `icon-action--${size}`, `icon-action--${variant}`, text ? 'icon-action--labeled' : '', className].filter(Boolean).join(' ')
   const title = tooltip === false ? undefined : tooltip ?? label
   const content = <>
@@ -65,7 +65,7 @@ export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secon
       <Link href={href} {...linkProps}>{content}</Link>
   }
 
-  return <button {...buttonProps} ref={ref} type={type} className={classes} aria-label={label} title={title}
+  return <button {...buttonProps} ref={ref} type={type} disabled={disabled || loading} className={classes} aria-label={label} title={title}
     aria-pressed={pressed} aria-busy={loading || undefined}>
     {content}
   </button>

@@ -1,4 +1,6 @@
-.commerce-page { max-inline-size: 72rem; }
+@use './tokens' as tokens;
+
+.commerce-page { max-inline-size: var(--container-commerce); }
 .commerce-page > a { width: fit-content; }
 .commerce-page h1 { margin-block: 0 .4rem; }
 .commerce-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: 1.3rem; }
@@ -20,7 +22,7 @@
 .tracking-heading small { flex-basis: 100%; }
 .tracking-again { width: fit-content; }
 .order-timeline time { color: var(--muted); }
-@media (max-width: 48rem) {
+@media (max-width: tokens.$breakpoint-mobile) {
   .commerce-grid { grid-template-columns: minmax(0, 1fr); }
   .checkout-summary { position: static; }
 }

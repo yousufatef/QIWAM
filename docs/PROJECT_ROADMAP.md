@@ -2,6 +2,8 @@
 
 Reconciled **7 December 2026**. The [implementation checklist](IMPLEMENTATION_CHECKLIST.md) is the status register. The order below reflects technical dependencies and user impact. Catalog work follows the owner-managed business model. Supplier sourcing and procurement are retired from the roadmap.
 
+The [design-system audit](DESIGN_SYSTEM_AUDIT.md), [tokens](DESIGN_TOKENS.md), [component guidelines](COMPONENT_GUIDELINES.md), and [adoption roadmap](DESIGN_SYSTEM_ROADMAP.md) track the approved visual foundation work. Existing palette values are preserved; full Admin Arabic/RTL and English/LTR is approved. The first token milestone is implemented; Arabic at 390px currently shows clipping, which must be resolved before the phase is closed.
+
 ## Recommended next milestone
 
 **Storefront completion remains active.** S4 awaits approved bilingual policy and support copy and verified public destinations. S6’s listing refinements and S10’s thumbnails and same-category picker await review with owner-managed product data. Neon Development currently has no recorded product forms or secondary gallery images. Recheck S6 and S10 with complete catalog content together with card and detail reviews under S7–S8. The current visual findings are recorded separately and await design review. [Content approval register](POLICY_CONTENT_APPROVAL.md) · [Owner-managed publication requirements](CATALOG_PUBLICATION_READINESS.md) · [Storefront refinement audit](UI_UX_REFINEMENT_AUDIT.md)

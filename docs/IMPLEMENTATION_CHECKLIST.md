@@ -4,6 +4,8 @@ Reconciled **7 December 2026** against the [original specification](../i-need-to
 
 A checked item names a verified result within its stated environment. Open items may contain working code and stay unchecked until enough acceptance evidence exists. Local, fixture and earlier Preview evidence leaves hosted production verification open.
 
+Design-system decisions and implementation status are tracked in the [design-system audit](DESIGN_SYSTEM_AUDIT.md), [tokens](DESIGN_TOKENS.md), [component guidelines](COMPONENT_GUIDELINES.md), and [adoption roadmap](DESIGN_SYSTEM_ROADMAP.md). The existing palette and full Admin Arabic/RTL and English/LTR are approved; Phase 1 token foundations were accepted on 7 December 2026. The separately tracked mobile touch, populated Arabic comparison, authenticated Admin capture, and full contrast checks do not block that acceptance.
+
 ## Current Stage
 
 The catalog foundation, bilingual shopping journey, Admin catalog, and standalone guest COD are verified within the environments below. On 7 December the business moved to an owner-managed catalog: owners create and publish products and variants directly. Supplier sourcing and procurement workflows are retired; A1 and A7 are removed from active work, not marked complete. Old sourcing JSON is hidden from API responses and preserved in existing records; no migration or database cleanup is required. Health & Wellness SKU review remains an independent publication gate. Storefront completion is still the active milestone. The [roadmap](PROJECT_ROADMAP.md#recommended-next-milestone) lists the next task. Five departments and 18 categories remain taxonomy context; old template and variant counts are not launch requirements.
@@ -20,6 +22,9 @@ The Neon Development seed reran without duplicates. Cleanup was rehearsed in a t
 
 ## Setup and architecture
 
+- [x] **DS1** Accept the token foundation: semantic tokens and existing breakpoint variables preserve the palette and media thresholds. Typecheck, lint, automated tests, production build, and `git diff --check` pass. Browser comparison at Arabic/English 390px, Arabic 768px, and Arabic/English desktop found no document-level horizontal overflow; the intentionally scrollable department nav behaves the same in baseline `af76dd6`. Full state contrast, populated Arabic 390px baseline comparison, native touch scrolling, and authenticated Admin captures remain separate follow-ups; see the [design-system roadmap](DESIGN_SYSTEM_ROADMAP.md).
+- [ ] **DS2** Complete Phase 2 shared component foundations per the [component guidelines](COMPONENT_GUIDELINES.md). Inventory/contracts are recorded; native Button and IconAction busy behavior are implemented, tested, and adopted in Admin category assignments and Storefront checkout. Continue incremental primitives with keyboard/responsive/RTL verification before broader adoption.
+- [ ] **DS3** Implement full Admin English/LTR and Arabic/RTL localization and direction behavior as approved. The current navigation preference alone does not satisfy this scope; preserve routes and role permissions.
 - [x] Establish Next.js 16 App Router, React, strict TypeScript, and a reproducible dependency lockfile.
 - [x] Separate catalog configuration, domain rules, Hono routes, server services, and Drizzle schema.
 - [x] Mount the Hono API and test its health response and structured validation errors.
