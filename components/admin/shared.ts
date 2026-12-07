@@ -16,7 +16,10 @@ export const admin = {
   order: 'Display order', bestBefore: 'Best-before date', facts: 'Label facts', inherit: 'Use shared product label facts',
   addFact: 'Add fact', factsCode: 'Label fact', amount: 'Amount', choose: 'Select', none: 'None',
   yes: 'Yes', no: 'No', english: 'English', arabic: 'Arabic', images: 'Images',
-  imageUrl: 'Image URL', addImage: 'Add image', alt: 'Image description', goals: 'Shopping goals',
+  imageUrl: 'Image URL', addImage: 'Add image', uploadImage: 'Upload image', uploadingImage: 'Uploading image…',
+  imageUploaded: 'Image uploaded. Save the form to keep it.', imageFormats: 'JPG, PNG or WebP. Maximum size 4 MB.',
+  imageTooLarge: 'Image exceeds the 4 MB limit.', moveImageEarlier: 'Move image earlier', moveImageLater: 'Move image later',
+  alt: 'Image description', goals: 'Shopping goals',
   featured: 'Featured', imported: 'Imported', vegan: 'Vegan', country: 'Country',
   title: 'Title', description: 'Description', subtitle: 'Subtitle', badge: 'Badge', ingredients: 'Ingredients',
   directions: 'Directions', warnings: 'Warnings', texture: 'Texture', skinFeel: 'Skin feel', intendedUse: 'Intended use',
@@ -32,10 +35,11 @@ export const evidenceLabels = {
 }
 
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   const response = await fetch('/api/admin' + path, {
     method,
-    headers: { 'Content-Type': 'application/json', 'x-requested-with': SITE.csrfValue },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { ...(!multipart ? { 'Content-Type': 'application/json' } : {}), 'x-requested-with': SITE.csrfValue },
+    ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
   })
   const result = await response.json()
   if (!response.ok) {

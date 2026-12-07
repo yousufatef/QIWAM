@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { categories, defaultTaxonomy } from '../../../config/catalog'
 import { demoBrandSlug, demoImagePath, demoSkuPrefix, loopbackDemoEnabled, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture } from '../../../config/demo'
 import { validateProduct, wellness } from '../../../lib/catalog/rules'
@@ -6,11 +6,12 @@ import type { Actor, Product, PublicProduct, TaxonomyRecord, Variant, Verificati
 import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
 import { CatalogError } from '../../shared/errors'
+import { attachManagedMedia, collectPublicIds, markRemovedMediaForDeletion } from '../media/references'
+import { lockCatalog, type Transaction } from './lock'
 import { isCurrentApproval, productFingerprint, reviewVersion } from './verification'
 import { currentVitaminCReview, vitaminCFingerprint } from './vitamin-c'
 
 type Db = ReturnType<typeof database>
-export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 type Reader = Db | Transaction
 
 export type EditRecord = { product: Product; version: number }
@@ -75,9 +76,14 @@ export async function saveTaxonomy(record: TaxonomyRecord) {
   if (!defaultTaxonomy().some(item => taxonomyKey(item) === key)) throw new CatalogError(404, 'TAXONOMY_NOT_FOUND')
   await database().transaction(async tx => {
     await lockCatalog(tx)
+    const [current] = await tx.select().from(catalogTaxonomy).where(eq(catalogTaxonomy.key, key))
     await tx.insert(catalogTaxonomy).values({ key, kind: record.kind, payload: record }).onConflictDoUpdate({
       target: catalogTaxonomy.key, set: { payload: record },
     })
+    const oldIds = collectPublicIds(current?.payload.image ? [current.payload.image] : [])
+    const newImages = record.image ? [record.image] : []
+    await attachManagedMedia(tx, newImages)
+    await markRemovedMediaForDeletion(tx, oldIds.filter(id => !collectPublicIds(newImages).includes(id)))
   })
   return record
 }
@@ -183,10 +189,6 @@ export async function adminProduct(slug: string) {
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
 
-export async function lockCatalog(tx: Transaction) {
-  await tx.execute(sql`select pg_advisory_xact_lock(20261203, 1)`)
-}
-
 export async function reviewVitaminC(slug: string, variantId: string, version: number, approved: boolean, actor: Actor) {
   owner(actor)
   return database().transaction(async tx => {
@@ -255,6 +257,10 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   const problems = validateProduct(product, await assigned(tx, product.category))
   if (problems.length) throw new CatalogError(422, 'INVALID_CATALOG_PRODUCT', problems)
   const storedVariants = existing ? await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)) : []
+  const previousMedia = collectPublicIds([
+    ...(existing?.payload.images ?? []),
+    ...storedVariants.flatMap(row => row.payload.images),
+  ])
   for (const variant of product.variants) {
     const stored = storedVariants.find(row => row.id === variant.id)
     if (stored?.payload.demoFixture === neonFixture) {
@@ -304,6 +310,10 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
       set: { sku, payload: persistedVariant },
     })
   }
+  const nextImages = [...product.images, ...product.variants.flatMap(variant => variant.images)]
+  const nextMedia = collectPublicIds(nextImages)
+  await attachManagedMedia(tx, nextImages)
+  await markRemovedMediaForDeletion(tx, previousMedia.filter(id => !nextMedia.includes(id)))
   for (const record of invalidated) await writeVerification(tx, record, actor)
   return { product: { ...product, createdAt: payload.createdAt }, version: version + 1 }
 }

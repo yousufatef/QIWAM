@@ -75,3 +75,20 @@ export const commerceOrderEvents = pgTable('commerce_order_events', {
 export const commerceTrackingLimits = pgTable('commerce_tracking_limits', {
   key: text().primaryKey(), hits: integer().notNull(), expiresAt: time().notNull(),
 }, table => [index('commerce_tracking_expiry_idx').on(table.expiresAt)])
+
+export const commerceEmailOutbox = pgTable('commerce_email_outbox', {
+  id: uuid().defaultRandom().primaryKey(),
+  eventKey: text('event_key').notNull().unique(),
+  orderId: uuid('order_id').notNull().references(() => commerceOrders.id),
+  kind: text().$type<'order_customer' | 'order_owner' | 'status_customer'>().notNull(),
+  eventStatus: text('event_status').$type<(typeof statuses)[number]>(),
+  state: text().$type<'pending' | 'sending' | 'sent' | 'failed'>().notNull().default('pending'),
+  attempts: integer().notNull().default(0),
+  availableAt: time().notNull().defaultNow(),
+  firstAttemptAt: time(),
+  lockedUntil: time(),
+  providerId: text('provider_id'),
+  failureCode: text('failure_code'),
+  createdAt: time().notNull().defaultNow(),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+}, table => [index('commerce_email_outbox_ready_idx').on(table.state, table.availableAt)])

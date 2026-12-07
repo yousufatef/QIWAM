@@ -22,6 +22,20 @@
       "when": 1796326362410,
       "tag": "0002_cod_commerce",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796650767536,
+      "tag": "0003_fearless_peter_quill",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796651578447,
+      "tag": "0004_huge_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }

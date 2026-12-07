@@ -1,11 +1,15 @@
 'use client'
 
+import { useState } from 'react'
+import NextImage from 'next/image'
 import { attributes, factDefinitions } from '@/config/catalog'
+import { maxProductImageBytes, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
-import { admin } from './shared'
+import { Button } from '@/components/shared/button'
+import { admin, request } from './shared'
 import { IconAction } from '@/components/store/icons'
-import { useAdminLocale } from './navigation'
-import { translateAdmin } from './copy'
+import { useAdminLabels, useAdminLocale } from './navigation'
+import { translateAdmin, translateAdminError } from './copy'
 
 export const emptyCopy: Copy = { en: '', ar: '' }
 
@@ -83,15 +87,62 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
   </fieldset>
 }
 
-export function ImagesEditor({ value, change, fieldPrefix, single = false }: { value: Image[]; change: (value: Image[]) => void; fieldPrefix?: string; single?: boolean }) {
+export function ImagesEditor({ value, change, fieldPrefix, single = false, canUpload = false }: {
+  value: Image[]; change: (value: Image[]) => void; fieldPrefix?: string; single?: boolean; canUpload?: boolean;
+}) {
   const locale = useAdminLocale()
+  const labels = useAdminLabels()
+  const [uploading, setUploading] = useState(false)
+  const [uploadMessage, setUploadMessage] = useState('')
+  async function upload(file: File, input: HTMLInputElement) {
+    input.value = ''
+    if (file.size > maxProductImageBytes) {
+      setUploadMessage(translateAdmin(locale, admin.imageTooLarge))
+      return
+    }
+    if (!acceptedProductImageTypes.includes(file.type as typeof acceptedProductImageTypes[number])) {
+      setUploadMessage(translateAdmin(locale, admin.imageFormats))
+      return
+    }
+    const body = new FormData()
+    body.append('file', file)
+    setUploading(true)
+    setUploadMessage('')
+    try {
+      const result = await request<{ image: Image }>('/media/upload', 'POST', body)
+      change(single ? [result.image] : [...value, result.image])
+      setUploadMessage(labels.imageUploaded)
+    } catch (error) {
+      setUploadMessage(translateAdminError(locale, error instanceof Error ? error.message : admin.failed))
+    } finally {
+      setUploading(false)
+    }
+  }
   function update(index: number, image: Image) {
     change(value.map((old, i) => i === index ? image : old))
   }
+  function move(index: number, offset: -1 | 1) {
+    const target = index + offset
+    if (target < 0 || target >= value.length) return
+    const next = [...value]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    change(next)
+  }
   return <fieldset className="stack"><legend>{translateAdmin(locale, admin.images)}</legend>
+    {canUpload && <div className="stack">
+      <label>{labels.uploadImage}<input type="file" accept={acceptedProductImageTypes.join(',')} disabled={uploading}
+        onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void upload(file, event.currentTarget) }} /></label>
+      <small>{labels.imageFormats}</small>
+      <p role="status">{uploading ? labels.uploadingImage : uploadMessage}</p>
+    </div>}
     {value.map((image, index) => <div className="panel stack" key={index}>
+      <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} width={320} height={240} unoptimized />
       <label>{translateAdmin(locale, admin.imageUrl)}<input data-field-path={fieldPrefix ? `${fieldPrefix}.${single ? '' : `${index}.`}url` : undefined} type="url" value={image.url} onChange={event => update(index, { ...image, url: event.target.value })} /></label>
       <Bilingual fieldPath={fieldPrefix ? `${fieldPrefix}.${single ? '' : `${index}.`}alt` : undefined} label={admin.alt} value={image.alt} onChange={alt => update(index, { ...image, alt })} />
+      <div className="row">
+        <Button type="button" variant="secondary" disabled={index === 0} onClick={() => move(index, -1)}>{labels.moveImageEarlier}</Button>
+        <Button type="button" variant="secondary" disabled={index === value.length - 1} onClick={() => move(index, 1)}>{labels.moveImageLater}</Button>
+      </div>
       <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove image')} ${index + 1}`} text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={() => {
         if (window.confirm(translateAdmin(locale, 'Remove this image and its descriptions?'))) change(value.filter((_, i) => i !== index))
       }} />

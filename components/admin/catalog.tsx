@@ -168,9 +168,9 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
   </section>
 }
 
-function VariantEditor({ variant, product, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix }: {
+function VariantEditor({ variant, product, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix, canUpload }: {
   variant: EditVariant; product: EditProduct; change: (value: EditVariant) => void; remove?: () => void;
-  reviewVitaminC?: (approved: boolean) => void; reviewBlocked: boolean; fieldPrefix: string;
+  reviewVitaminC?: (approved: boolean) => void; reviewBlocked: boolean; fieldPrefix: string; canUpload: boolean;
 }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
@@ -220,13 +220,13 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
         {variant.vitaminCReview ? tr('Withdraw Vitamin C approval') : tr('Approve Vitamin C for this SKU')}
       </button>}
     </fieldset>}
-    <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} change={images => patch({ images })} />
+    <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} change={images => patch({ images })} />
     {remove && <IconAction icon="remove" label={`${admin.remove} ${admin.variant} ${variant.sku}`.trim()}
       text={admin.remove} tooltip={false} variant="destructive" onClick={remove} />}
   </fieldset>
 }
 
-function TaxonomyEditor({ initial }: { initial: TaxonomyRecord }) {
+function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUpload: boolean }) {
   const locale = useAdminLocale()
   const admin = useAdminLabels()
   const [item, setItem] = useState(initial)
@@ -241,7 +241,7 @@ function TaxonomyEditor({ initial }: { initial: TaxonomyRecord }) {
     <form className="stack" onSubmit={save}>
       <Bilingual label={admin.title} value={item.label} onChange={label => setItem({ ...item, label })} />
       <Bilingual label={admin.description} value={item.intro} long onChange={intro => setItem({ ...item, intro })} />
-      <ImagesEditor fieldPrefix="image" single value={item.image ? [item.image] : []} change={images => setItem({ ...item, image: images.at(-1) })} />
+      <ImagesEditor fieldPrefix="image" single canUpload={canUpload} value={item.image ? [item.image] : []} change={images => setItem({ ...item, image: images.at(-1) })} />
       <NumberField label={admin.order} value={item.sortOrder} onChange={sortOrder => setItem({ ...item, sortOrder: sortOrder ?? 0 })} />
       <label className="inline"><input type="checkbox" checked={item.active} onChange={event => setItem({ ...item, active: event.target.checked })} />{admin.active}</label>
       <button>{admin.saveTaxonomy}</button><p role="status">{message}</p>
@@ -356,7 +356,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   if (area === 'brands') return <Brands initial={brands} />
   if (area === 'departments' || area === 'categories') return <div className="stack">{tree
     .filter(item => item.kind === (area === 'departments' ? 'department' : 'category'))
-    .map(item => <TaxonomyEditor initial={item} key={item.code} />)}</div>
+    .map(item => <TaxonomyEditor initial={item} canUpload={role === 'owner'} key={item.code} />)}</div>
   if (area === 'attributes') return <div className="stack">
     <p role="status">{notice}</p>
     {Object.keys(categories).map(category => <Checklist key={category} category={category} values={options[category] ?? []} role={role} notify={async message => {
@@ -461,7 +461,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           <NumberField fieldPath="product.servings" label={admin.servings} value={product.servings} onChange={servings => update({ servings })} />
           <FactsEditor fieldPrefix="product.facts" value={product.facts} change={facts => update({ facts })} />
         </fieldset>}
-        <fieldset className="stack"><legend>{tr('Product media')}</legend><ImagesEditor fieldPrefix="product.images" value={product.images} change={images => update({ images })} /></fieldset>
+        <fieldset className="stack"><legend>{tr('Product media')}</legend><ImagesEditor fieldPrefix="product.images" value={product.images} canUpload={role === 'owner'} change={images => update({ images })} /></fieldset>
         {fieldIssues.length > 0 && <section className="admin-note" aria-label={tr('Fields needing attention')}>
           <h2>{tr('Check these fields')}</h2>
           <ul>{fieldIssues.map((issue, index) => <li key={`${issue.path}-${index}`}>
@@ -473,7 +473,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
             }}>{translateAdminPath(locale, issue.path)}</button>: {tr(issue.message)}
           </li>)}</ul>
         </section>}
-        {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product}
+        {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product} canUpload={role === 'owner'}
           change={value => update({ variants: product.variants.map(item => item.id === variant.id ? value : item) })}
           reviewBlocked={busy || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
           reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined}

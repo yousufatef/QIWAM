@@ -10,8 +10,10 @@ import { database } from '../../db'
 import { commerceOrderEvents, commerceOrderItems, commerceOrders, commercePromos, commerceTrackingLimits, deliveryZones } from '../../db/commerce-schema'
 import { catalogProducts, catalogVariants } from '../../db/schema'
 import { CatalogError } from '../../shared/errors'
-import { eligibleCatalog, lockCatalog, type Transaction } from '../catalog/service'
+import { eligibleCatalog } from '../catalog/service'
+import { lockCatalog, type Transaction } from '../catalog/lock'
 import { orderNumber, type PlaceInput, type QuoteInput, type fulfillmentInput, type orderQuery, type promoInput, type transitionInput, type zoneInput } from './schemas'
+import { enqueueOrderEmails, enqueueStatusEmail } from '../email/outbox'
 
 type ZoneRow = typeof deliveryZones.$inferSelect
 type VariantRow = typeof catalogVariants.$inferSelect
@@ -137,6 +139,7 @@ export async function placeOrder(key: string, input: PlaceInput) {
     await bumpCatalogVersions(tx, changed)
     await tx.insert(commerceOrderItems).values(snapshots)
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, status: 'pending' })
+    await enqueueOrderEmails(tx, order)
     if (promo) await tx.update(commercePromos).set({ usedCount: promo.usedCount + 1 }).where(eq(commercePromos.code, promo.code))
     return { number, lookupToken, total: order.total, lines: quote.lines.map(({ id, qty }) => ({ id, qty })) }
   })
@@ -223,6 +226,7 @@ export async function transitionOrder(number: string, change: z.infer<typeof tra
     await tx.update(commerceOrders).set({ status: change.to, updatedAt: now }).where(eq(commerceOrders.id, order.id))
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, actorId: actor.id, status: change.to,
       note: change.to === 'cancelled' ? change.reason : undefined, at: now })
+    await enqueueStatusEmail(tx, { ...order, status: change.to, updatedAt: now }, change.to)
     return { status: change.to }
   })
 }

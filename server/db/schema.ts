@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import type { Copy, Product, TaxonomyKind, TaxonomyRecord, Variant, Verification } from '../../lib/catalog/types'
 
 export const catalogBrands = pgTable('catalog_brands', {
@@ -58,6 +58,20 @@ export const adminUsers = pgTable('admin_users', {
   tokenVersion: integer('token_version').default(0).notNull(),
   active: boolean().default(true).notNull(),
 })
+
+export const catalogMediaAssets = pgTable('catalog_media_assets', {
+  publicId: text('public_id').primaryKey(),
+  url: text().notNull(),
+  format: text().notNull(),
+  bytes: integer().notNull(),
+  state: text().$type<'staged' | 'attached' | 'delete_pending'>().notNull().default('staged'),
+  attempts: integer().notNull().default(0),
+  availableAt: timestamp('available_at', { withTimezone: true }).defaultNow().notNull(),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  failureCode: text('failure_code'),
+  uploadedBy: uuid('uploaded_by').notNull().references(() => adminUsers.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, table => [index('catalog_media_cleanup_idx').on(table.state, table.availableAt)])
 
 export const loginAttempts = pgTable('login_attempts', {
   id: serial().primaryKey(),

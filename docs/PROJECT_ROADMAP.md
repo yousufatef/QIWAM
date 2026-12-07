@@ -44,12 +44,12 @@ The [design-system audit](DESIGN_SYSTEM_AUDIT.md), [tokens](DESIGN_TOKENS.md), [
 
 ### 4. External integrations
 
-**Checklist** I1, I2, I3, I4.
+**Checklist** I1, I2, I3, I4. I2/I3 have implementation in progress in code; see [integration setup](INTEGRATIONS_SETUP.md) for the migration, environment, and external verification gates.
 
-- Add signed Cloudinary upload/delete and media lifecycle. Start once Admin asset requirements are agreed. Reuse current gallery/media fields. Add Resend owner and optional customer confirmation, and CallMeBot owner alerts with recipient setup, transactional outbox, retries, resend and dashboard notification feedback.
+- Finish verification for the implemented Cloudinary upload/delete lifecycle and Resend transactional outbox. Reuse current gallery fields; complete owner status visibility and authorized sender setup before enabling live dispatch. CallMeBot remains separate future work.
 - Add bilingual click-to-chat and sharing where approved. Customer WhatsApp stays initiated by the customer. Keep orders commit-safe during any provider failure.
-- **Dependencies and blockers** · Approved Cloudinary access and asset policy, verified email sender and templates, owner-approved recipient setup and support number, and stable order events/outbox from milestones 2 and 3. Credentials and live sending are outside this documentation pass.
-- **Evidence to close** · Verify upload and removal authorization, notify-once behavior, retry on failure, delivery to approved test destinations, and absence of automated customer WhatsApp.
+- **Dependencies and blockers** · Cloudinary and Resend credentials are locally configured but remain private; the additive migration is not applied. Resend's sender domain is unverified, and a test recipient policy is required. No Production configuration or data was accessed.
+- **Evidence to close** · Verify upload and removal authorization, notify-once behavior, retry on failure, delivery to an approved test destination, isolated Admin/Storefront browser behavior, and Vercel cron execution. Customer WhatsApp remains manual/click-to-chat only.
 
 ### 5. Quality assurance and security
 

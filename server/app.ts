@@ -1,5 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono, type ValidationTargets } from 'hono'
+import { after } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { SITE } from '../config/site'
@@ -18,6 +20,11 @@ import { CatalogError } from './shared/errors'
 import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
 import { activeZones, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
+import { database } from './db'
+import { catalogMediaAssets } from './db/schema'
+import { deleteProductImage, maxImageBytes, uploadProductImage, validateImageUpload } from './modules/media/provider'
+import { cleanupMediaAssets } from './modules/media/references'
+import { dispatchEmailOutbox, emailOutboxStatus } from './modules/email/outbox'
 
 const app = new Hono<{ Variables: { actor: Actor } }>().basePath('/api')
 function validate<Target extends keyof ValidationTargets, Schema extends z.ZodType>(target: Target, schema: Schema) {
@@ -101,7 +108,11 @@ app.post('/orders', async (c, next) => {
   const prior = await replayOrder(key.data)
   if (prior) return c.json(prior)
   await next()
-}, validate('json', placeInput), async c => c.json(await placeOrder(c.req.header('Idempotency-Key') ?? '', c.req.valid('json'))))
+}, validate('json', placeInput), async c => {
+  const result = await placeOrder(c.req.header('Idempotency-Key') ?? '', c.req.valid('json'))
+  after(() => dispatchEmailOutbox())
+  return c.json(result)
+})
 app.post('/orders/track', validate('json', lookupInput), async c => {
   const ip = (process.env.VERCEL ? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() : undefined) || 'local'
   const { number, phone } = c.req.valid('json')
@@ -132,6 +143,10 @@ app.use('/admin/*', async (c, next) => {
 })
 
 app.get('/admin/me', c => c.json(c.get('actor')))
+app.get('/admin/email/outbox', async c => {
+  if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+  return c.json(await emailOutboxStatus())
+})
 app.post('/admin/logout', c => {
   deleteCookie(c, SITE.cookieName, { path: '/' })
   return c.json({ ok: true })
@@ -144,8 +159,11 @@ app.post('/admin/logout-all', async c => {
 const orderPath = z.object({ number: z.string().regex(orderNumber) })
 app.get('/admin/orders', validate('query', orderQuery), async c => c.json(await listOrders(c.req.valid('query'))))
 app.get('/admin/orders/:number', validate('param', orderPath), async c => c.json(await orderDetail(c.req.valid('param').number)))
-app.post('/admin/orders/:number/status', validate('param', orderPath), validate('json', transitionInput), async c =>
-  c.json(await transitionOrder(c.req.valid('param').number, c.req.valid('json'), c.get('actor'))))
+app.post('/admin/orders/:number/status', validate('param', orderPath), validate('json', transitionInput), async c => {
+  const result = await transitionOrder(c.req.valid('param').number, c.req.valid('json'), c.get('actor'))
+  after(() => dispatchEmailOutbox())
+  return c.json(result)
+})
 app.put('/admin/orders/:number/fulfillment', validate('param', orderPath), validate('json', fulfillmentInput), async c =>
   c.json(await fulfillOrder(c.req.valid('param').number, c.req.valid('json'))))
 app.get('/admin/delivery', async c => c.json(await deliverySettings(c.get('actor'))))
@@ -188,17 +206,60 @@ app.post('/admin/catalog/import', validate('json', catalogCsvInput), async c => 
 })
 app.put('/admin/products', validate('json', saveInput), async c => {
   const { product, version } = c.req.valid('json')
-  return c.json(await saveProduct(product, version, c.get('actor')))
+  const result = await saveProduct(product, version, c.get('actor'))
+  after(() => cleanupMediaAssets())
+  return c.json(result)
 })
 app.post('/admin/products/import', validate('json', importInput), async c => {
   const { items, dryRun } = c.req.valid('json')
   return c.json(await importCatalog(items, dryRun, c.get('actor')))
 })
 app.put('/admin/brands', validate('json', brandInput), async c => c.json(await saveBrand(c.req.valid('json'))))
-app.put('/admin/taxonomy', validate('json', taxonomyInput), async c => c.json(await saveTaxonomy(c.req.valid('json'))))
+app.put('/admin/taxonomy', validate('json', taxonomyInput), async c => {
+  const result = await saveTaxonomy(c.req.valid('json'))
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
 app.put('/admin/categories/:category/attributes', validate('json', assignmentsInput), async c =>
   c.json(await saveAssignments(c.get('actor'), c.req.param('category'), c.req.valid('json').optionalAttributes)),
 )
+app.post('/admin/media/upload', async c => {
+  if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+  const contentLength = Number(c.req.header('content-length'))
+  if (Number.isFinite(contentLength) && contentLength > maxImageBytes + 64 * 1024) throw new CatalogError(413, 'MEDIA_FILE_TOO_LARGE')
+  const data = await c.req.formData()
+  const file = data.get('file')
+  if (!(file instanceof File)) throw new CatalogError(400, 'MEDIA_FILE_REQUIRED')
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const format = validateImageUpload(bytes, file.type)
+  const image = await uploadProductImage(bytes, format)
+  try {
+    await database().insert(catalogMediaAssets).values({
+      publicId: image.publicId, url: image.url, format: image.format, bytes: image.bytes, uploadedBy: c.get('actor').id,
+    })
+  } catch {
+    try { await deleteProductImage(image.publicId) }
+    catch {
+      try {
+        await database().insert(catalogMediaAssets).values({
+          publicId: image.publicId, url: image.url, format: image.format, bytes: image.bytes,
+          uploadedBy: c.get('actor').id, state: 'delete_pending', failureCode: 'UPLOAD_COMPENSATION_FAILED',
+        }).onConflictDoNothing()
+      } catch { console.error('Cloudinary upload compensation failed', 'MEDIA_CLEANUP_REQUIRED') }
+    }
+    throw new CatalogError(502, 'MEDIA_REGISTRATION_FAILED')
+  }
+  return c.json({ image: { url: image.url, publicId: image.publicId, alt: { en: '', ar: '' } } }, 201)
+})
+app.get('/cron/integrations', async c => {
+  const expected = process.env.CRON_SECRET
+  const provided = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
+  if (!expected || !provided || expected.length !== provided.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(provided))) {
+    throw new CatalogError(401, 'CRON_AUTH_REQUIRED')
+  }
+  const [email, media] = await Promise.all([dispatchEmailOutbox(25), cleanupMediaAssets(25)])
+  return c.json({ email, media })
+})
 app.put('/admin/variants/:variant/verification', validate('json', verificationInput), async c => {
   const id = z.uuid().safeParse(c.req.param('variant'))
   if (!id.success) throw new CatalogError(400, 'INVALID_VARIANT_ID')

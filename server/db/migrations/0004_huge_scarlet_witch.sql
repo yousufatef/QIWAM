@@ -1,0 +1,1 @@
+ALTER TABLE "commerce_email_outbox" ADD COLUMN "firstAttemptAt" timestamp with time zone;

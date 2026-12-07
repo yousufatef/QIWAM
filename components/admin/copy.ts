@@ -166,8 +166,30 @@ const uiTextAr: Record<string, string> = {
   'Catalog CSV import and export': 'استيراد وتصدير الكتالوج بصيغة CSV', 'Export catalog CSV': 'تصدير الكتالوج بصيغة CSV', 'Import catalog CSV': 'استيراد الكتالوج بصيغة CSV', 'Catalog CSV must be under 8 MB.': 'يجب أن يكون حجم ملف الكتالوج CSV أقل من 8 ميغابايت.', 'Preview valid for': 'المعاينة صالحة لـ', 'CSV import complete': 'تم استيراد', 'Catalog CSV import failed.': 'تعذر استيراد ملف الكتالوج CSV.', 'Checking…': 'جارٍ التحقق…', 'Preview import': 'معاينة الاستيراد', 'Apply import': 'تطبيق الاستيراد',
 }
 
+const adminExtraAr: Record<string, string> = {
+  'Upload image': 'رفع صورة',
+  'Uploading image…': 'جارٍ رفع الصورة…',
+  'Image uploaded. Save the form to keep it.': 'تم رفع الصورة. احفظ النموذج للاحتفاظ بها.',
+  'JPG, PNG or WebP. Maximum size 4 MB.': 'الأنواع المسموحة JPG وPNG وWebP، بحد أقصى 4 ميغابايت.',
+  'Image exceeds the 4 MB limit.': 'حجم الصورة يتجاوز الحد الأقصى البالغ 4 ميغابايت.',
+  'Move image earlier': 'نقل الصورة إلى موضع أسبق',
+  'Move image later': 'نقل الصورة إلى موضع تالٍ',
+}
+
+const mediaErrors: Record<string, { en: string; ar: string }> = {
+  MEDIA_PROVIDER_UNAVAILABLE: { en: 'Image uploads are not configured.', ar: 'رفع الصور غير مُعدّ حالياً.' },
+  MEDIA_FILE_TOO_LARGE: { en: 'Choose an image smaller than 4 MB.', ar: 'اختر صورة يقل حجمها عن 4 ميغابايت.' },
+  MEDIA_INVALID_IMAGE: { en: 'Choose a valid JPG, PNG, or WebP image.', ar: 'اختر صورة صالحة بصيغة JPG أو PNG أو WebP.' },
+  MEDIA_UPLOAD_FAILED: { en: 'The image could not be uploaded. Try again.', ar: 'تعذر رفع الصورة. حاول مرة أخرى.' },
+  MEDIA_REGISTRATION_FAILED: { en: 'The uploaded image could not be registered. Try again.', ar: 'تعذر تسجيل الصورة المرفوعة. حاول مرة أخرى.' },
+  MEDIA_ASSET_INVALID: { en: 'This image reference is not valid.', ar: 'مرجع الصورة غير صالح.' },
+  MEDIA_ASSET_UNAVAILABLE: { en: 'This image is no longer available. Upload it again.', ar: 'لم تعد هذه الصورة متاحة. أعد رفعها.' },
+}
+
 export function translateAdmin(locale: AdminLocale, value: string): string {
   if (locale === 'en') return value
+  const extra = adminExtraAr[value]
+  if (extra) return extra
   const translated = uiTextAr[value]
   if (translated) return translated
   if (value === 'Back to storefront') return 'العودة إلى المتجر'
@@ -179,6 +201,9 @@ export function translateAdmin(locale: AdminLocale, value: string): string {
 }
 
 export function translateAdminError(locale: AdminLocale, value: string): string {
+  const code = value.match(/^[A-Z_]+/)?.[0] ?? value
+  const mediaError = mediaErrors[code]
+  if (mediaError) return mediaError[locale]
   if (locale === 'en') return value
   const translated = translateAdmin(locale, value)
   if (translated !== value) return translated
