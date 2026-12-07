@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
-import { launchAssortment, plannedVariants } from '../config/assortment.ts'
+import { productTemplates } from '../config/product-templates.ts'
 import { categories, defaultTaxonomy } from '../config/catalog.ts'
 
 class SeedError extends Error {}
@@ -35,7 +35,7 @@ async function main() {
         )
         inserted.assignments += result.rowCount ?? 0
       }
-      for (const [sortOrder, template] of launchAssortment.entries()) {
+      for (const [sortOrder, template] of productTemplates.entries()) {
         const existing = await client.query<{ category: string; type: string }>(
           "select category, payload->>'type' as type from catalog_products where slug = $1",
           [template.type],
@@ -60,7 +60,6 @@ async function main() {
             featured: false,
             imported: false,
             active: false,
-            plannedVariants: plannedVariants({ slug: template.type, category: template.category, type: template.type }),
             sortOrder,
             createdAt: new Date().toISOString(),
           }],
@@ -81,8 +80,7 @@ async function main() {
       inserted,
       approvedDepartments: taxonomy.filter(record => record.kind === 'department').length,
       approvedCategories: Object.keys(categories).length,
-      approvedTemplates: launchAssortment.length,
-      plannedVariants: launchAssortment.reduce((sum, template) => sum + template.variants.length, 0),
+      productTemplates: productTemplates.length,
     }))
   }
 }

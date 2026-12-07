@@ -1,12 +1,12 @@
 # Qawam implementation checklist
 
-Reconciled **4 December 2026** against the [original specification](../i-need-to-make-lucky-kurzweil-of-0774055a-3f03-42a5-9d24-6d4f2d1e7d39.md), later approvals, current source, read-only Development checks, and recorded browser and integration results. Open task IDs map to the [remaining-work roadmap](PROJECT_ROADMAP.md). The [UI/UX audit](UI_UX_AUDIT.md) preserves dated observations.
+Reconciled **7 December 2026** against the [original specification](../i-need-to-make-lucky-kurzweil-of-0774055a-3f03-42a5-9d24-6d4f2d1e7d39.md), later business-model decision, current source, read-only Development checks, and recorded browser and integration results. Open task IDs map to the [remaining-work roadmap](PROJECT_ROADMAP.md). The [UI/UX audit](UI_UX_AUDIT.md) preserves dated observations.
 
 A checked item names a verified result within its stated environment. Open items may contain working code and stay unchecked until enough acceptance evidence exists. Local, fixture and earlier Preview evidence leaves hosted production verification open.
 
 ## Current Stage
 
-The catalog foundation, bilingual shopping journey, Admin catalog and sourcing workflows, and standalone guest COD are verified within the environments below. Storefront completion is still the active milestone. The [roadmap](PROJECT_ROADMAP.md#recommended-next-milestone) lists the next task and the storefront dependencies that carry into Admin completion. Launch scope remains five departments, 18 categories, 27 approved product templates and 31 planned variants. The commercial model uses ready-made branded products and guest COD. Gym gear, sportswear, sports accessories and private label are excluded.
+The catalog foundation, bilingual shopping journey, Admin catalog, and standalone guest COD are verified within the environments below. On 7 December the business moved to an owner-managed catalog: owners create and publish products and variants directly. Supplier sourcing and procurement workflows are retired; A1 and A7 are removed from active work, not marked complete. Old sourcing JSON is hidden from API responses and preserved in existing records; no migration or database cleanup is required. Health & Wellness SKU review remains an independent publication gate. Storefront completion is still the active milestone. The [roadmap](PROJECT_ROADMAP.md#recommended-next-milestone) lists the next task. Five departments and 18 categories remain taxonomy context; old template and variant counts are not launch requirements.
 
 | Environment | Verified state |
 | --- | --- |
@@ -16,7 +16,7 @@ The catalog foundation, bilingual shopping journey, Admin catalog and sourcing w
 | **Vercel hosted storefront** | The earlier deployment audit returned 200 for catalog and delivery endpoints but zero public products. Production can now expose the same Neon test fixtures with the explicit `QAWAM_NEON_DEMO_VERCEL=1` opt-in and matching Neon pins. The Vercel environment variables and hosted rendering still need confirmation. |
 | **Production** | Launch data and full commerce remain unverified. The Vercel test-catalog mode shows a preview notice, disables order placement, and prevents indexing. A local production-mode process previously exposed zero fixtures before this opt-in was added. |
 
-The Neon Development seed reran without duplicates. Cleanup was rehearsed in a transaction and rolled back. Demo products, prices and wellness fixtures remain separate from commercial sourcing and approvals. [Development runbook](../README.md#neon-development-catalog-on-port-3000) Â· [Commercial baseline and publication gates](CATALOG_PUBLICATION_READINESS.md)
+The Neon Development seed reran without duplicates. Cleanup was rehearsed in a transaction and rolled back. Demo products, prices and wellness fixtures remain test data, separate from owner-approved commercial catalog data. [Development runbook](../README.md#neon-development-catalog-on-port-3000) Â· [Catalog publication gates](CATALOG_PUBLICATION_READINESS.md)
 
 ## Setup and architecture
 
@@ -39,9 +39,9 @@ The Neon Development seed reran without duplicates. Cleanup was rehearsed in a t
 - [x] Provision the first Preview owner through the bootstrap CLI and verify the stored password is bcrypt-hashed at work factor 12.
 - [ ] **P1** Have the owner set a permanent password through the hidden local prompt. Automated verification used a generated password held only in memory.
 - [x] Verify the original catalog seed creates five departments, 18 categories with assignments and 27 inactive drafts without duplicate records on rerun. This is the pre-demo baseline.
-- [x] Backfill all 31 approved sourcing plans onto the 27 matching Neon product drafts and verify the plan keys and relationships. See the [catalog readiness audit](CATALOG_READINESS_AUDIT.md).
-- [x] Verify admin plan sourcing, owner review, CSV export and dry-run import, validation and stale-write handling. Edge loaded all 31 plans and previewed the exported CSV against Neon without writes. Isolated PostgreSQL tests verified saves and review.
-- [ ] **A1** Obtain documented commercial offers and source the 31 planned sellable variants. All 31 plans are Pending in Neon Development. Fixture SKUs, stock and prices never enter the sourcing record.
+The following two checked records describe the retired workflow and are retained only as historical audit evidence. They are not current catalog requirements.
+- [Historical, retired] Backfill of the former 31 option plans onto 27 Neon drafts. See the dated [catalog readiness audit](CATALOG_READINESS_AUDIT.md).
+- [Historical, retired] Admin review and CSV operations for supplier plans. These screens, routes, and importer have been removed.
 - [ ] **A2** Add governed store settings and defaults for shipping, announcements, homepage and messages. All 27 governorate rows and static goal definitions already exist. Complete managed goals under A6 and real tariffs under C2.
 - [ ] **C1** Add durable schemas and migrations for bundles, settings, CMS/banners and the notification outbox as their features land. Orders, item snapshots, status history, promos, delivery and tracking limits already have migrations.
 - [ ] **Q3** Add and verify query indexes and constraints needed for catalog joins, login attempts, stock, orders, tracking, and alert retries as those workloads are implemented.
@@ -59,34 +59,33 @@ The Neon Development seed reran without duplicates. Cleanup was rehearsed in a t
 
 ## Catalog data, pricing, and inventory
 
-- [x] Verify five launch departments, 18 categories, 27 product templates, and 31 planned variants in code and tests.
+- [x] Verify taxonomy relationships, owner-entered variants, and direct publication validation in code and tests. Product templates are optional starters; there is no required assortment count.
 - [x] Verify the shared model enforces category/type membership and catches duplicate normalized pack/flavor combinations.
 - [x] Verify skin type accepts supported overlapping values and Arabic content falls back to English when needed.
 - [x] Verify combined price, stock, and flavor filters match one eligible variant.
 - [x] Verify current bag validation uses the selected catalog SKU's current price and stock, aggregates duplicate lines, and removes unavailable lines in tests.
 - [x] Verify Preview owner-created draft, bilingual product edits, two variant inserts, price and stock changes, and an owner category-attribute update. Restore the original assignment and remove all test records.
 - [x] Verify a temporary product publishes, reflects edits, and unpublishes in both English and Arabic. Validate the current variant price and stock through the bag endpoint.
-- [ ] **A4** Verify brand, taxonomy settings and hosted images in the intended Preview environment and complete a commercial bulk import with sourced data. The private bilingual sourcing CSV and editable catalog already work.
+- [ ] **A4** Verify brand, taxonomy settings and hosted images in the intended Preview environment and complete a bulk import with owner-approved data. The owner-managed catalog CSV and editable catalog are implemented.
 - [ ] **A5** Finalize bilingual labels, category-assigned fields, allowed values, functional product attributes, cross-category comparison rules, and merchandising goals against sourced products.
 - [ ] **A6** Finish catalog operations with managed goal/brand lifecycle, safe deactivation and archive behavior, reordering, filters and bulk activation. Product search, editable sort order and variant deactivation already exist.
-- [ ] **A7** Complete the actual SKU dossiers for the offers tracked under A1. Confirm authorized suppliers, brand, SKU and GTIN where available, exact pack, labels, claims, flavors or scents, nutrition, approved prices, stock, shelf life and replenishment. Recheck later commercial edits against the sourcing review.
 - [ ] **S1** Recheck integer EGP prices, compare-at values, unlimited/low stock, best-before, rounding and per-serving values on sourced products. The product detail low-stock message is implemented and verified below.
 - [x] Verify the S1 selected-SKU low-stock message for 1â€“5 units. On 6 December, unit tests covered 1, 5, 6, sold out and unlimited in both languages. Edge opened eight product detail views at English 1440px and Arabic 320px against an isolated in-memory catalog and checked the label and purchase controls. No catalog records were changed.
 - [ ] **S2** Verify the implemented Vitamin C display and existing body moisturizer fields against approved, sourced bilingual SKU content. Variant switching and publication rules passed isolated fixture and API verification below.
 - [x] Implement and verify the selected-SKU Vitamin C display. An owner approves or withdraws the exact saved form, concentration and evidence. Evidence or SKU identity changes invalidate approval. The public listing, detail and compare responses omit all internal references and review data. On 6 December, Edge verified two distinct reviewed SKUs and an unreviewed SKU at English 1440px and Arabic 320px, including variant changes, stock labels and add-to-bag. Disposable PostgreSQL verified permissions, stale reviews, conflicts, withdrawal and source redaction.
 - [x] **S3** Open a bilingual search dialog from the header with a 250 ms debounce, a 120-character query limit, up to 20 results and five recent searches. Results use the eligible public catalog and link to the selected SKU. Edge on Neon Development verified desktop keyboard navigation at 1440px and Arabic RTL, emulated touch and scrolling at 320px. Automated checks covered whitespace, input limits, request cancellation, late responses, retry, history and search exclusion for inactive products and variants, hidden categories and unapproved wellness. Public SKU lookup was outside this pass.
 - [ ] **Q5** Recheck freshness after catalog, inventory, taxonomy and approval changes in the release environment. Bilingual fixture publish and unpublish already passed. Retain live reads/no-store until any proposed cache can prove invalidation and fail-closed behavior.
-- [ ] **A8** Complete the commercial importer CLI, readable dry runs, stable slug/SKU upserts, image handling and production confirmation. The transactional product JSON endpoint and sourcing CSV are separate and already implemented.
+- [ ] **A8** Complete the owner-managed catalog importer workflow, readable dry runs, stable slug/SKU upserts, image handling and production confirmation. The transactional product JSON endpoint and catalog CSV are implemented.
 
 ## Health & Wellness SKU verification
 
 - [x] Verify in tests that fish oil weight cannot substitute for separate EPA and DHA, and that pack count is required independently of serving information.
 - [x] Verify in tests that an approval survives routine price and stock changes, becomes invalid on changed SKU evidence, and fails closed after expiry.
 - [ ] **A9** Configure and verify each exact Egyptian-market SKU's classification, registration or authorization, label, warnings, claims, and Qawam sales-channel eligibility before activation or publication. Verify each D3 SKU independently.
-- [ ] **A10** Verify complete data for each sourced product: multivitamin nutrient amounts, D3 strength and warnings, elemental magnesium with separate compound weight where declared, and separate EPA/DHA. Test the exact label basis and separate pack/serving fields.
+- [ ] **A10** Verify complete data for each Health & Wellness SKU: multivitamin nutrient amounts, D3 strength and warnings, elemental magnesium with separate compound weight where declared, and separate EPA/DHA. Test the exact label basis and separate pack/serving fields.
 - [x] Verify in Preview that an unverified wellness SKU cannot be activated, published, or imported active, that owner approval without a matching evidence record fails, and that the draft is absent from public reads.
 - [ ] **A11** Use a genuinely sourced SKU to verify positive wellness publication. Also verify staff submission, rejection, expiry, re-review, and history on PostgreSQL. The isolated fixture happy path already passed.
-- [ ] **Q6** Verify the approval audit-history access, expiry handling and evidence permissions. Isolated public responses omitted private sourcing fields. Recheck all evidence privacy surfaces in hosted Preview.
+- [ ] **Q6** Verify the approval audit-history access, expiry handling and evidence permissions. Isolated public responses omitted private review fields. Recheck all evidence privacy surfaces in hosted Preview.
 - [ ] **Q7** Verify withdrawal from search, listing, detail, compare, bag, checkout and sitemap for revoked, modified, expired or superseded wellness approvals. Unit and service gates exist. Development fixtures do not provide commercial or hosted evidence.
 
 ## Storefront, product details, and interaction design
@@ -154,7 +153,7 @@ The Neon Development seed reran without duplicates. Cleanup was rehearsed in a t
 - [ ] **A14** Add Cairo-time sales and order reporting, pending counts, low stock and bestsellers after agreeing which orders contribute to revenue. Catalog overview counts are already implemented.
 - [ ] **A15** Build the approved owner settings, homepage and banners screens. User management, bundles and WhatsApp have separate tasks. Existing catalog, orders, delivery and promotion screens remain.
 - [ ] **A16** Add CMS section visibility/reordering, content/CTA targeting, separate media where needed, and preview.
-- [ ] **A17** Add publication-readiness signals for sourced items. Check Arabic content, brand, image, verified positive stock/pricing, exact SPF50+ and other assortment-specific rules. The Admin Published badge reflects the stored flag. Prevent sourcing drift on later SKU edits and surface blockers before activation.
+- [ ] **A17** Add publication-readiness signals for owner-managed items. Check bilingual content, brand, image, positive stock/pricing and applicable category or exact-SKU compliance rules. The Admin Published badge reflects the stored flag; surface blockers before activation.
 - [ ] **I2** Configure signed Cloudinary direct uploads, optimization, image lifecycle, alt-text requirements, and secure validation. Current editor accepts image URLs.
 - [ ] **I3** Implement Resend store new-order and optional customer confirmation emails, verified sender/domain, templates, failure visibility and retries. Confirm order commit survives provider failure.
 - [ ] **I4** Implement CallMeBot owner recipients and alerts, secured credentials, template previews, test delivery, outbox/retry/resend, and new-order dashboard badge and sound. Customer WhatsApp remains click-to-chat.

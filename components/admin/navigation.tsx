@@ -2,33 +2,45 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { adminAreas } from '@/config/admin-areas'
 import type { Role } from '@/lib/catalog/types'
 import { admin, request } from './shared'
 
 type AdminLocale = 'en' | 'ar'
 const AdminLocaleContext = createContext<{ locale: AdminLocale; toggle: () => void }>({ locale: 'en', toggle: () => {} })
+const localeEvent = 'qawam-admin-locale-change'
+function subscribeLocale(callback: () => void) {
+  window.addEventListener('storage', callback)
+  window.addEventListener(localeEvent, callback)
+  return () => {
+    window.removeEventListener('storage', callback)
+    window.removeEventListener(localeEvent, callback)
+  }
+}
+function getLocale(): AdminLocale {
+  try { return localStorage.getItem('qawam.admin.locale') === 'ar' ? 'ar' : 'en' } catch { return 'en' }
+}
+function getServerLocale(): AdminLocale { return 'en' }
 const shellCopy = {
-  en: { navigation: 'Admin navigation', overview: 'Overview', orders: 'Orders', plans: 'Variant Plans', departments: 'Departments',
+  en: { navigation: 'Admin navigation', overview: 'Overview', orders: 'Orders', departments: 'Departments',
     categories: 'Categories', brands: 'Brands', products: 'Products', inventory: 'Inventory & pricing', attributes: 'Category attributes',
     verification: 'Health & Wellness verification', delivery: 'Delivery zones', promos: 'Promotions', owner: 'Owner', staff: 'Staff',
     store: 'View store', signOut: 'Sign out', signingOut: 'Signing out…', language: 'العربية', languageLabel: 'Switch Admin language to Arabic' },
-  ar: { navigation: 'قائمة الإدارة', overview: 'نظرة عامة', orders: 'الطلبات', plans: 'خطط الأنواع', departments: 'الأقسام',
+  ar: { navigation: 'قائمة الإدارة', overview: 'نظرة عامة', orders: 'الطلبات', departments: 'الأقسام',
     categories: 'الفئات', brands: 'العلامات التجارية', products: 'المنتجات', inventory: 'المخزون والأسعار', attributes: 'سمات الفئات',
     verification: 'التحقق من الصحة والعافية', delivery: 'مناطق التوصيل', promos: 'العروض الترويجية', owner: 'المالك', staff: 'الموظف',
     store: 'عرض المتجر', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…', language: 'English', languageLabel: 'Switch Admin language to English' },
 } as const
 
 export function AdminPreferencesProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<AdminLocale>('en')
-  useEffect(() => {
-    try { if (localStorage.getItem('qawam.admin.locale') === 'ar') setLocale('ar') } catch {}
-  }, [])
+  const locale = useSyncExternalStore(subscribeLocale, getLocale, getServerLocale)
   function toggle() {
     const next = locale === 'en' ? 'ar' : 'en'
-    setLocale(next)
-    try { localStorage.setItem('qawam.admin.locale', next) } catch {}
+    try {
+      localStorage.setItem('qawam.admin.locale', next)
+      window.dispatchEvent(new Event(localeEvent))
+    } catch {}
   }
   return <AdminLocaleContext.Provider value={{ locale, toggle }}>{children}</AdminLocaleContext.Provider>
 }
@@ -40,7 +52,6 @@ export function AdminNavigation({ role }: { role: Role }) {
   return <nav aria-label={copy.navigation} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
     <Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>{copy.overview}</Link>
     <Link href="/admin/orders" aria-current={pathname === '/admin/orders' || pathname.startsWith('/admin/orders/') ? 'page' : undefined}>{copy.orders}</Link>
-    <Link href="/admin/variant-plans" aria-current={pathname === '/admin/variant-plans' ? 'page' : undefined}>{copy.plans}</Link>
     {Object.entries(adminAreas).filter(([key]) => key !== 'attributes' || role === 'owner').map(([key, [label]]) => {
       const href = '/admin/' + key
       const translated = copy[key as keyof typeof copy]

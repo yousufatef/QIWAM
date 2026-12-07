@@ -26,7 +26,7 @@ export default async function AdminPage() {
     <section className="panel admin-overview">
       <h2>Catalog workflows</h2>
       <div className="admin-workflows">
-        <Link href="/admin/products"><strong>Product drafts</strong><span>Open the approved assortment templates and existing product records.</span></Link>
+        <Link href="/admin/products"><strong>Products and variants</strong><span>Create and manage products, SKUs, prices, stock, and publication status.</span></Link>
         <Link href="/admin/verification"><strong>Health & Wellness verification</strong><span>Product records in this department: {wellnessProductCount}. Open the evidence queue.</span></Link>
       </div>
     </section>

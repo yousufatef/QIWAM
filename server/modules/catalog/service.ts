@@ -1,9 +1,7 @@
 import { eq, inArray, sql } from 'drizzle-orm'
 import { categories, defaultTaxonomy } from '../../../config/catalog'
-import { plannedVariants } from '../../../config/assortment'
 import { demoBrandSlug, demoImagePath, demoSkuPrefix, loopbackDemoEnabled, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture } from '../../../config/demo'
 import { validateProduct, wellness } from '../../../lib/catalog/rules'
-import { matchesSourcedVariant, sourcingStatus } from '../../../lib/catalog/sourcing'
 import type { Actor, Product, PublicProduct, TaxonomyRecord, Variant, Verification } from '../../../lib/catalog/types'
 import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
@@ -34,13 +32,22 @@ async function records(reader: Reader, slug?: string, variantIds?: string[]): Pr
     : slug ? eq(catalogProducts.slug, slug) : undefined)
   if (!products.length) return []
   const variants = selected ?? await reader.select().from(catalogVariants).where(inArray(catalogVariants.productId, products.map(product => product.id)))
-  return products.map(row => ({
-    version: row.version,
-    product: {
-      ...row.payload, id: row.id, slug: row.slug, category: row.category, brand: row.brand ?? undefined,
-      variants: variants.filter(variant => variant.productId === row.id).map(({ id, sku, payload }) => ({ ...payload, id, sku })),
-    },
-  }))
+  return products.map(row => {
+    const { plannedVariants: _archivedPlans, ...payload } = row.payload as Product & { plannedVariants?: unknown }
+    void _archivedPlans
+    return {
+      version: row.version,
+      product: {
+        ...payload, id: row.id, slug: row.slug, category: row.category, brand: row.brand ?? undefined,
+        variants: variants.filter(variant => variant.productId === row.id).map(({ id, sku, payload }) => {
+          const legacy = payload as Variant & { launchSlot?: string; vitaminCSource?: Variant['vitaminCEvidence'] }
+          const { launchSlot: _archivedSlot, vitaminCSource, ...clean } = legacy
+          void _archivedSlot
+          return { ...clean, vitaminCEvidence: clean.vitaminCEvidence ?? vitaminCSource, id, sku }
+        }),
+      },
+    }
+  })
 }
 
 async function verifyRecords(reader: Reader, variantIds: string[]) {
@@ -89,8 +96,7 @@ export async function storefrontCatalog(slug?: string): Promise<PublicProduct[]>
     const previews = (await records(tx, slug)).flatMap(({ product }) => {
       if (product.active || product.brand !== demoBrandSlug || !wellness(product) ||
           !active.has('category:' + product.category)) return []
-      const { plannedVariants: _, variants, ...display } = product
-      void _
+      const { variants, ...display } = product
       const samplePacks = variants.filter(variant => !variant.active && variant.stock === 0 && variant.sku.startsWith(demoSkuPrefix))
         .map(({ id, sku, pack, price, images, sortOrder }) => ({ id, sku, pack, price, images, sortOrder, active: false, stock: 0 }))
       return samplePacks.length ? [{ ...display, department: 'health-wellness', previewOnly: true, variants: samplePacks }] : []
@@ -118,17 +124,15 @@ export async function eligibleCatalog(tx: Transaction, { slug, variantIds }: { s
           (!wellness(product) || isCurrentApproval(product, variant, eligibility.get(variant.id))),
       )
       const visible = variants.map(variant => {
-        const { vitaminCSource, vitaminCReview: _, launchSlot: __, ...publicVariant } = variant
+        const { vitaminCEvidence, vitaminCReview: _, ...publicVariant } = variant
         void _
-        void __
-        const verifiedVitaminC = vitaminCSource && currentVitaminCReview(product, variant) ? {
-          form: { en: vitaminCSource.form.en.trim(), ar: vitaminCSource.form.ar.trim() },
-          concentration: vitaminCSource.concentration,
+        const verifiedVitaminC = vitaminCEvidence && currentVitaminCReview(product, variant) ? {
+          form: { en: vitaminCEvidence.form.en.trim(), ar: vitaminCEvidence.form.ar.trim() },
+          concentration: vitaminCEvidence.concentration,
         } : undefined
         return { ...publicVariant, verifiedVitaminC }
       })
       const publicProduct = { ...product, variants: visible, department: categories[product.category].department }
-      delete publicProduct.plannedVariants
       if (product.type === 'vitamin-c') {
         publicProduct.attributes = { ...product.attributes }
         delete publicProduct.attributes.concentration
@@ -254,7 +258,7 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   for (const variant of product.variants) {
     const stored = storedVariants.find(row => row.id === variant.id)
     if (stored?.payload.demoFixture === neonFixture) {
-      if (!fixture || variant.sku !== stored.sku || variant.launchSlot !== stored.payload.launchSlot) {
+      if (!fixture || variant.sku !== stored.sku) {
         throw new CatalogError(422, 'DEMO_IDENTITY_IS_STABLE')
       }
       variant.demoFixture = neonFixture
@@ -265,27 +269,11 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   if (storedVariants.some(row => !product.variants.some(variant => variant.id === row.id))) {
     throw new CatalogError(422, 'DEACTIVATE_VARIANTS_INSTEAD')
   }
-  const options = plannedVariants(product)
-  const storedPlans = existing?.payload.plannedVariants ?? []
-  const currentEvidence = { ...product, plannedVariants: storedPlans }
   product = { ...product, variants: product.variants.map(variant => {
     const storedReview = storedVariants.find(row => row.id === variant.id)?.payload.vitaminCReview
     const saved = { ...variant, vitaminCReview: storedReview }
-    return { ...saved, vitaminCReview: currentVitaminCReview(currentEvidence, saved) }
+    return { ...saved, vitaminCReview: currentVitaminCReview(product, saved) }
   }) }
-  for (const variant of product.variants) {
-    if (!options?.length || storedVariants.some(row => row.id === variant.id)) continue
-    const plan = storedPlans.find(item => item.key === variant.launchSlot)
-    if (!plan?.sourcing || sourcingStatus(product, plan) !== 'Verified') {
-      throw new CatalogError(422, 'SKU_SOURCING_VERIFICATION_REQUIRED')
-    }
-    if (!matchesSourcedVariant(variant, plan.sourcing.data)) {
-      throw new CatalogError(422, 'SKU_DIFFERS_FROM_VERIFIED_SOURCING', variant.sku)
-    }
-    if (variant.active || product.active && !existing?.payload.active) {
-      throw new CatalogError(422, 'SAVE_SOURCED_SKU_INACTIVE_FIRST')
-    }
-  }
   const approvals = await verifyRecords(tx, product.variants.map(variant => variant.id))
   const invalidated: Verification[] = []
   for (const variant of product.variants) {
@@ -297,29 +285,27 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
       throw new CatalogError(422, 'SKU_REQUIRES_VERIFICATION', variant.sku)
     }
   }
-  const { id, slug, brand, category, variants, ...payload } = product
-  if (storedPlans.some(plan => plan.sourcing && !options?.some(option => option.key === plan.key))) {
-    throw new CatalogError(409, 'PRODUCT_HAS_SOURCING_RECORDS')
-  }
-  payload.plannedVariants = options?.map(option => {
-    const sourcing = storedPlans.find(plan => plan.key === option.key)?.sourcing
-    return sourcing ? { ...option, sourcing } : option
-  })
+  const { id, slug, brand, category, variants, ...productPayload } = product
+  const archivedPlans = (existing?.payload as Product & { plannedVariants?: unknown } | undefined)?.plannedVariants
+  const payload = { ...productPayload, ...(archivedPlans === undefined ? {} : { plannedVariants: archivedPlans }) }
   payload.createdAt = existing?.payload.createdAt ?? new Date().toISOString()
   await tx.insert(catalogProducts).values({ id, slug, brand, category, payload, version: version + 1 }).onConflictDoUpdate({
     target: catalogProducts.id,
     set: { brand: brand ?? null, category, payload, version: version + 1 },
   })
-  for (const { id: variantId, sku, ...variantPayload } of variants) {
+  for (const variant of variants) {
+    const { id: variantId, sku, ...variantPayload } = variant
     const [alias] = await tx.select().from(catalogVariants).where(eq(catalogVariants.id, variantId))
     if (alias && alias.productId !== id) throw new CatalogError(409, 'VARIANT_ALREADY_ASSIGNED')
-    await tx.insert(catalogVariants).values({ id: variantId, productId: id, sku, payload: variantPayload }).onConflictDoUpdate({
+    const archivedSlot = (alias?.payload as Variant & { launchSlot?: string } | undefined)?.launchSlot
+    const persistedVariant = { ...variantPayload, ...(archivedSlot ? { launchSlot: archivedSlot } : {}) }
+    await tx.insert(catalogVariants).values({ id: variantId, productId: id, sku, payload: persistedVariant }).onConflictDoUpdate({
       target: catalogVariants.id,
-      set: { sku, payload: variantPayload },
+      set: { sku, payload: persistedVariant },
     })
   }
   for (const record of invalidated) await writeVerification(tx, record, actor)
-  return { product: { ...product, createdAt: payload.createdAt, plannedVariants: payload.plannedVariants }, version: version + 1 }
+  return { product: { ...product, createdAt: payload.createdAt }, version: version + 1 }
 }
 
 export async function saveProduct(product: Product, version: number, actor: Actor) {

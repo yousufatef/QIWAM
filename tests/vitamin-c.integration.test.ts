@@ -39,7 +39,7 @@ describe.skipIf(!url)('Vitamin C publishing with PostgreSQL', () => {
     }
     const makeVariant = (sku: string, amount: number, stock: number, form: { en: string; ar: string }, concentration: number): Variant => ({
       id: randomUUID(), sku, pack: { amount, unit: 'mL' }, price: 450, stock, sortOrder: amount, images: [], active: true,
-      vitaminCSource: { form, concentration, stabilityReference: 'PRIVATE-STABILITY-' + sku, claimsReference: 'PRIVATE-CLAIMS-' + sku },
+      vitaminCEvidence: { form, concentration, stabilityReference: 'PRIVATE-STABILITY-' + sku, claimsReference: 'PRIVATE-CLAIMS-' + sku },
     })
     const first = makeVariant('S2-30', 30, 4, { en: 'Ascorbic acid', ar: 'حمض الأسكوربيك' }, 12.5)
     const second = makeVariant('S2-50', 50, 0, { en: 'Sodium ascorbyl phosphate', ar: 'فوسفات أسكوربيل الصوديوم' }, 8)
@@ -61,7 +61,7 @@ describe.skipIf(!url)('Vitamin C publishing with PostgreSQL', () => {
       const response = await api('/products/' + slug)
       expect(response.status).toBe(200)
       const body = await response.text()
-      expect(body).not.toMatch(/PRIVATE-|vitaminCSource|vitaminCReview|fingerprint|approvedBy|launchSlot/)
+      expect(body).not.toMatch(/PRIVATE-|vitaminCEvidence|vitaminCReview|fingerprint|approvedBy|plannedVariants/)
       return JSON.parse(body) as PublicProduct
     }
     const amounts = async () => Object.fromEntries((await publicDetail()).variants.map(v => [v.sku, v.verifiedVitaminC?.concentration]))
@@ -105,7 +105,7 @@ describe.skipIf(!url)('Vitamin C publishing with PostgreSQL', () => {
     }
     await save(v => ({ ...v, price: 475 }))
     expect((await firstFact())?.concentration).toBe(12.5)
-    await save(v => ({ ...v, vitaminCSource: { ...v.vitaminCSource!, claimsReference: 'PRIVATE-UPDATED' } }))
+    await save(v => ({ ...v, vitaminCEvidence: { ...v.vitaminCEvidence!, claimsReference: 'PRIVATE-UPDATED' } }))
     expect(await firstFact()).toBeUndefined()
     expect((await review(first, 5)).status).toBe(200)
     expect((await review(first, 6, false)).status).toBe(200)

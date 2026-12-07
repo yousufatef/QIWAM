@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { Pool } from 'pg'
-import { launchAssortment, plannedVariants } from '../config/assortment.ts'
+import { productTemplates } from '../config/product-templates.ts'
 import { categories, defaultTaxonomy } from '../config/catalog.ts'
 import { demoBrandSlug, demoSkuPrefix, loopbackDemoEnabled } from '../config/demo.ts'
 import type { AttributeValue, Image, Measure, Product } from '../lib/catalog/types.ts'
@@ -23,9 +23,7 @@ const demoAttributes: Record<string, Record<string, AttributeValue>> = {
   antiperspirant: { underarmFunction: 'sweat' },
 }
 
-function demoPack(type: string, category: string, department: string, packTarget?: string): Measure {
-  if (packTarget?.endsWith(' kg')) return { amount: Number.parseFloat(packTarget), unit: 'kg' }
-  if (packTarget?.endsWith(' g')) return { amount: Number.parseFloat(packTarget), unit: 'g' }
+function demoPack(type: string, category: string, department: string): Measure {
   if (department === 'sports-supplements') return { amount: 300, unit: 'g' }
   if (department === 'health-wellness') return { amount: 30, unit: 'count' }
   if (type === 'cleansing-bar') return { amount: 90, unit: 'g' }
@@ -55,17 +53,16 @@ async function seed() {
       }
       await client.query('insert into catalog_brands (slug, name, description) values ($1, $2, $3) on conflict (slug) do nothing',
         [demoBrandSlug, title, description])
-      for (const [sortOrder, template] of launchAssortment.entries()) {
+      for (const [sortOrder, template] of productTemplates.entries()) {
         const { type, category, department } = template
         const wellness = department === 'health-wellness'
-        const plans = plannedVariants({ slug: type, category, type }) ?? []
         const images: Image[] = [{ url: '/demo/' + department + '.webp', alt: {
           en: 'Illustrative demo packaging', ar: 'عبوة تجريبية توضيحية',
         } }]
         const product: Omit<Product, 'id' | 'slug' | 'category' | 'brand' | 'variants'> = {
           type, title: template.title, description, attributes: demoAttributes[type] ?? {}, images, facts: [],
           goals: [], featured: ['whey-concentrate-blend', 'gentle-hydrating', 'everyday-shampoo', 'body-lotion'].includes(type),
-          imported: false, active: !wellness, plannedVariants: plans, sortOrder, createdAt: new Date().toISOString(),
+          imported: false, active: !wellness, sortOrder, createdAt: new Date().toISOString(),
         }
         await client.query('insert into catalog_products (id, slug, category, brand, payload) values ($1, $2, $3, $4, $5) on conflict (slug) do nothing',
           [randomUUID(), type, category, demoBrandSlug, product])
@@ -74,15 +71,18 @@ async function seed() {
         if (row.brand !== demoBrandSlug || row.category !== category) throw new Error('Demo product conflicts with an existing record: ' + type)
         await client.query(`update catalog_products set payload=jsonb_set(payload, '{images}', $2)
           where id=$1 and payload->'images'='[]'::jsonb`, [row.id, JSON.stringify(images)])
-        for (const [index, plan] of plans.entries()) {
-          const price = department === 'sports-supplements' ? 650 + index * 150 : 150 + (sortOrder % 7) * 50
-          const sku = demoSkuPrefix + plan.key.toUpperCase()
-          const pack = demoPack(type, category, department, plan.packTarget)
+        {
+          const price = department === 'sports-supplements' ? 650 : 150 + (sortOrder % 7) * 50
+          const sku = demoSkuPrefix + type.toUpperCase()
+          const pack = demoPack(type, category, department)
+          const flavor = type === 'creatine-monohydrate' ? 'unflavored' :
+            ['caffeinated-powder', 'bcaa-powder'].includes(type) ? 'fruit-punch' :
+              ['whey-concentrate-blend', 'whey-isolate', 'mass-gainer-powder'].includes(type) ? 'chocolate' : undefined
           await client.query('insert into catalog_variants (id, product_id, sku, payload) values ($1, $2, $3, $4) on conflict (sku) do nothing',
             [randomUUID(), row.id, sku, {
-              pack, flavor: plan.flavor, launchSlot: plan.key, price, images: [], sortOrder: index,
-              stock: wellness || type === 'whey-concentrate-blend' && index === 3 ? 0 : 12, active: !wellness,
-              compareAt: type === 'whey-concentrate-blend' && index === 0 ? 800 : undefined,
+              pack, flavor, price, images: [], sortOrder: 0,
+              stock: wellness ? 0 : 12, active: !wellness,
+              compareAt: type === 'whey-concentrate-blend' ? 800 : undefined,
             }])
           const { rows: [variant] } = await client.query<{ product_id: string }>('select product_id from catalog_variants where sku=$1', [sku])
           if (variant.product_id !== row.id) throw new Error('Demo variant conflicts with an existing record: ' + sku)
@@ -91,7 +91,7 @@ async function seed() {
       await client.query(`update delivery_zones set fee=case when code='cairo' then 65 else 80 end, "daysMin"=2, "daysMax"=4, active=true
         where code in ('cairo', 'giza') and not active and fee is null`)
       await client.query('commit')
-      console.log('Demo catalog seeded: 27 product templates and 31 test variants. Four wellness previews are unavailable to order.')
+      console.log('Demo catalog seeded: 27 optional product templates and one direct test SKU per product. Wellness fixtures remain unavailable to order.')
     } catch (error) {
       await client.query('rollback')
       throw error

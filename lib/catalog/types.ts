@@ -10,14 +10,6 @@ export type Actor = { id: string; role: Role }
 export type ProductForm = 'powder' | 'capsule' | 'tablet' | 'softgel' | 'liquid' | 'bar' | 'gel' | 'lotion' | 'cream' | 'spray' | 'other'
 export type TaxonomyKind = 'department' | 'category'
 export type TaxonomyRecord = { code: string; kind: TaxonomyKind; label: Copy; intro?: Copy; image?: Image; sortOrder: number; active: boolean }
-export type SourcingData = {
-  supplier?: string; brand?: string; sku?: string; barcode?: string
-  packAmount?: number; packUnit?: 'g' | 'kg' | 'mL' | 'L' | 'count'
-  price?: number; stock?: number; images?: string; labelEvidence?: string; regulatoryEvidence?: string; notes?: string
-}
-export type SourcingRecord = { data: SourcingData; updatedAt: string; updatedBy: string; verifiedAt?: string; verifiedBy?: string }
-export type PlannedVariant = { key: string; flavor?: string; packTarget?: string; sourcing?: SourcingRecord }
-
 export interface Product {
   id: string
   slug: string
@@ -48,7 +40,6 @@ export interface Product {
   sortOrder: number
   active: boolean
   createdAt: string
-  plannedVariants?: PlannedVariant[]
   demoFixture?: 'neon-development-v1'
   variants: Variant[]
 }
@@ -56,7 +47,6 @@ export interface Product {
 export interface Variant {
   id: string
   sku: string
-  launchSlot?: string
   demoFixture?: 'neon-development-v1'
   pack: Measure
   packCount?: number
@@ -72,7 +62,7 @@ export interface Variant {
   images: Image[]
   sortOrder: number
   active: boolean
-  vitaminCSource?: { form: Copy; concentration: number; stabilityReference: string; claimsReference: string }
+  vitaminCEvidence?: { form: Copy; concentration: number; stabilityReference: string; claimsReference: string }
   vitaminCReview?: { fingerprint: string; approvedBy: string; approvedAt: string }
 }
 
@@ -93,10 +83,10 @@ export interface Verification {
   fixture?: 'neon-development-v1'
 }
 
-export type PublicProduct = Omit<Product, 'variants' | 'plannedVariants'> & {
+export type PublicProduct = Omit<Product, 'variants'> & {
   department: string
   previewOnly?: boolean
-  variants: (Omit<Variant, 'vitaminCSource' | 'vitaminCReview' | 'launchSlot'> & {
+  variants: (Omit<Variant, 'vitaminCEvidence' | 'vitaminCReview'> & {
     verifiedVitaminC?: { form: Copy; concentration: number }
   })[]
 }

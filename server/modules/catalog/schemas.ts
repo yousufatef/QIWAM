@@ -18,7 +18,6 @@ const attributes = z.record(token, z.union([z.string().max(1000), z.array(token)
 const variant = z.object({
   id: z.uuid(),
   sku: token,
-  launchSlot: token.optional(),
   pack: z.object({ amount: z.number().positive(), unit: z.enum(['g', 'kg', 'mL', 'L', 'count']) }),
   packCount: positive.optional(),
   flavor: token.optional(),
@@ -33,7 +32,7 @@ const variant = z.object({
   images: z.array(image).max(12),
   sortOrder: integer,
   active: z.boolean(),
-  vitaminCSource: z.object({
+  vitaminCEvidence: z.object({
     form: bilingual,
     concentration: z.number().nonnegative().max(100),
     stabilityReference: z.string().trim().max(2000),

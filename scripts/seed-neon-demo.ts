@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { Pool, type PoolClient } from 'pg'
-import { launchAssortment, plannedVariants } from '../config/assortment.ts'
+import { productTemplates } from '../config/product-templates.ts'
 import { copy, departments } from '../config/catalog.ts'
 import { demoPin, neonDemoEnabled, neonFixture } from '../config/demo.ts'
 import { validateProduct } from '../lib/catalog/rules.ts'
@@ -54,7 +54,7 @@ async function prepare(client: PoolClient): Promise<Manifest> {
   const { rows } = await client.query<Draft>('select id, slug, category, brand, version, payload from catalog_products order by slug for update')
   const { rows: [counts] } = await client.query<{ variants: number; brands: number; approvals: number }>(
     'select (select count(*)::int from catalog_variants) variants,(select count(*)::int from catalog_brands) brands,(select count(*)::int from catalog_verifications) approvals')
-  if (rows.length !== launchAssortment.length || counts.variants || counts.brands || counts.approvals) {
+  if (rows.length !== productTemplates.length || counts.variants || counts.brands || counts.approvals) {
     throw new FixtureError('The expected draft-only baseline changed. No catalog records were seeded.')
   }
   const { rows: taxonomy } = await client.query<{ key: string }>("select key from catalog_taxonomy where payload->>'active'='true'")
@@ -69,7 +69,7 @@ async function prepare(client: PoolClient): Promise<Manifest> {
     ])
     manifest.brands.push(slug)
   }
-  for (const template of launchAssortment) {
+  for (const template of productTemplates) {
     const original = rows.find(row => row.slug === template.type)
     if (!original || original.category !== template.category || original.payload.type !== template.type ||
         original.brand !== null || original.payload.active ||
@@ -77,14 +77,8 @@ async function prepare(client: PoolClient): Promise<Manifest> {
         !active.has('department:' + template.department) || !active.has('category:' + template.category)) {
       throw new FixtureError('Draft or taxonomy does not match the approved assortment: ' + template.type)
     }
-    const plans = original.payload.plannedVariants
-    const approved = plannedVariants({ slug: template.type, category: template.category, type: template.type })
-    if (!plans || !approved || plans.length !== approved.length || plans.some((plan, index) =>
-      plan.sourcing || plan.key !== approved[index].key || plan.flavor !== approved[index].flavor || plan.packTarget !== approved[index].packTarget)) {
-      throw new FixtureError('Sourcing plans are different from the unsourced baseline: ' + template.type)
-    }
     const product = fixtureProduct({ ...original.payload, id: original.id, slug: original.slug, category: original.category, variants: [] },
-      template.department, plans.map(plan => fixtureId(plan.key)))
+      template.department, [fixtureId(template.type + '-sample')])
     const problems = validateProduct(product, assignments.find(item => item.code === product.category)?.optionalAttributes ?? [])
     if (problems.length) throw new FixtureError(product.slug + ': ' + problems.join(', '))
     const { id, slug, category, brand, variants, ...payload } = product

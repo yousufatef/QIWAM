@@ -3,14 +3,13 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
-import { launchAssortment, plannedVariants } from '@/config/assortment'
+import { productTemplates } from '@/config/product-templates'
 import type { AdminArea } from '@/config/admin-areas'
 import { AdminRecords } from './records'
 import { IconAction } from '@/components/store/icons'
 import { attributes, categories, flavorLabels, goals, productForms } from '@/config/catalog'
 import { wellness } from '@/lib/catalog/rules'
-import { sourcingStatus } from '@/lib/catalog/sourcing'
-import type { Copy, PlannedVariant, Product, Role, TaxonomyRecord, Variant, Verification } from '@/lib/catalog/types'
+import type { Copy, Product, Role, TaxonomyRecord, Variant, Verification } from '@/lib/catalog/types'
 import { AttributeInput, Bilingual, emptyCopy, FactsEditor, ImagesEditor, NumberField } from './fields'
 import { admin, evidenceLabels, request } from './shared'
 import { AdminRequestError, clearFieldIssuesForPath, fieldPathMatchesIssue, type FieldIssue } from './validation'
@@ -27,10 +26,9 @@ type Brand = { slug: string; name: Copy }
 type Evidence = Record<keyof typeof evidenceLabels, string> & { expiresOn: string }
 const blankEvidence: Evidence = { classification: '', authorization: '', labelReference: '', warnings: '', allowedClaims: '', channelEvidence: '', extraEvidence: '', expiresOn: '' }
 
-function draftVariant(plan?: PlannedVariant): EditVariant {
-  const data = plan?.sourcing?.data
-  return { id: crypto.randomUUID(), sku: data?.sku ?? '', pack: { amount: data?.packAmount, unit: data?.packUnit },
-    price: data?.price, stock: data?.stock, flavor: plan?.flavor, launchSlot: plan?.key, images: [], sortOrder: 0, active: false }
+function draftVariant(): EditVariant {
+  return { id: crypto.randomUUID(), sku: '', pack: {}, price: undefined, stock: undefined,
+    images: [], sortOrder: 0, active: false }
 }
 
 function missingVariantFields(variant: EditVariant) {
@@ -42,11 +40,7 @@ function missingVariantFields(variant: EditVariant) {
   ].filter(Boolean)
 }
 
-function planLabel(plan: PlannedVariant, index: number) {
-  return [`Option ${index + 1}`, plan.flavor && flavorLabels[plan.flavor]?.en, plan.packTarget].filter(Boolean).join(' · ')
-}
-
-function draft(template?: (typeof launchAssortment)[number]): Entry {
+function draft(template?: (typeof productTemplates)[number]): Entry {
   const category = template?.category ?? 'protein-powders'
   return {
     version: 0,
@@ -160,22 +154,16 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
   </section>
 }
 
-function VariantEditor({ variant, product, plans, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix }: {
-  variant: EditVariant; product: EditProduct; plans: PlannedVariant[]; change: (value: EditVariant) => void; remove?: () => void;
+function VariantEditor({ variant, product, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix }: {
+  variant: EditVariant; product: EditProduct; change: (value: EditVariant) => void; remove?: () => void;
   reviewVitaminC?: (approved: boolean) => void; reviewBlocked: boolean; fieldPrefix: string;
 }) {
   const patch = (state: Partial<EditVariant>) => change({ ...variant, ...state })
   const missing = missingVariantFields(variant)
-  const taken = new Set(product.variants.filter(item => item.id !== variant.id).map(item => item.launchSlot))
-  const vitaminSource = variant.vitaminCSource ?? { form: emptyCopy, concentration: 0, stabilityReference: '', claimsReference: '' }
+  const vitaminEvidence = variant.vitaminCEvidence ?? { form: emptyCopy, concentration: 0, stabilityReference: '', claimsReference: '' }
   return <fieldset className="stack"><legend>{admin.variant} {variant.sku}</legend>
     {missing.length > 0 && <p className="admin-note">Missing information · {missing.join(', ')}</p>}
     <div className="controls">
-      {plans.length > 0 && <label>Approved option<select value={variant.launchSlot ?? ''} onChange={event => patch({ launchSlot: event.target.value || undefined })}>
-        <option value="">No linked option</option>
-        {plans.map((plan, index) => <option key={plan.key} value={plan.key}
-          disabled={taken.has(plan.key) || (!!plan.flavor && plan.flavor !== variant.flavor)}>{planLabel(plan, index)}</option>)}
-      </select></label>}
       <label>{admin.sku}<input data-field-path={`${fieldPrefix}.sku`} value={variant.sku} onChange={event => patch({ sku: event.target.value })} /></label>
       <NumberField fieldPath={`${fieldPrefix}.pack.amount`} label={admin.pack} value={variant.pack.amount} step="any" onChange={amount => patch({ pack: { ...variant.pack, amount } })} />
       <label>{admin.unit}<select data-field-path={`${fieldPrefix}.pack.unit`} value={variant.pack.unit ?? ''} onChange={event => patch({ pack: { ...variant.pack, unit: (event.target.value || undefined) as EditVariant['pack']['unit'] } })}>
@@ -204,10 +192,10 @@ function VariantEditor({ variant, product, plans, change, remove, reviewVitaminC
       {variant.facts && <FactsEditor fieldPrefix={`${fieldPrefix}.facts`} value={variant.facts} change={facts => patch({ facts })} />}
     </>}
     {product.type === 'vitamin-c' && <fieldset className="stack"><legend>{admin.vitaminC}</legend>
-      <Bilingual fieldPath={`${fieldPrefix}.vitaminCSource.form`} label={admin.form} value={vitaminSource.form} onChange={form => patch({ vitaminCSource: { ...vitaminSource, form } })} />
-      <NumberField fieldPath={`${fieldPrefix}.vitaminCSource.concentration`} label={admin.concentration} value={vitaminSource.concentration} step="any" onChange={concentration => patch({ vitaminCSource: { ...vitaminSource, concentration: concentration ?? 0 } })} />
-      <label>{admin.stability}<input data-field-path={`${fieldPrefix}.vitaminCSource.stabilityReference`} value={vitaminSource.stabilityReference} onChange={event => patch({ vitaminCSource: { ...vitaminSource, stabilityReference: event.target.value } })} /></label>
-      <label>{admin.claims}<input data-field-path={`${fieldPrefix}.vitaminCSource.claimsReference`} value={vitaminSource.claimsReference} onChange={event => patch({ vitaminCSource: { ...vitaminSource, claimsReference: event.target.value } })} /></label>
+      <Bilingual fieldPath={`${fieldPrefix}.vitaminCEvidence.form`} label={admin.form} value={vitaminEvidence.form} onChange={form => patch({ vitaminCEvidence: { ...vitaminEvidence, form } })} />
+      <NumberField fieldPath={`${fieldPrefix}.vitaminCEvidence.concentration`} label={admin.concentration} value={vitaminEvidence.concentration} step="any" onChange={concentration => patch({ vitaminCEvidence: { ...vitaminEvidence, concentration: concentration ?? 0 } })} />
+      <label>{admin.stability}<input data-field-path={`${fieldPrefix}.vitaminCEvidence.stabilityReference`} value={vitaminEvidence.stabilityReference} onChange={event => patch({ vitaminCEvidence: { ...vitaminEvidence, stabilityReference: event.target.value } })} /></label>
+      <label>{admin.claims}<input data-field-path={`${fieldPrefix}.vitaminCEvidence.claimsReference`} value={vitaminEvidence.claimsReference} onChange={event => patch({ vitaminCEvidence: { ...vitaminEvidence, claimsReference: event.target.value } })} /></label>
       <p className="admin-note">{product.demoFixture ? 'Development example. Public Vitamin C claims are withheld.' :
         reviewBlocked ? 'Save SKU changes before reviewing this evidence.' :
           variant.vitaminCReview ? 'Approved for public display for this SKU.' : 'Awaiting owner review. Check the exact SKU label and both supporting references before approving.'}</p>
@@ -248,7 +236,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
 }) {
   const router = useRouter()
   const [options, setOptions] = useState(assignments)
-  const [entry, setEntry] = useState<EditEntry | undefined>(() => initialEntry ?? (isNew ? draft(launchAssortment.find(item => item.type === template)) : undefined))
+  const [entry, setEntry] = useState<EditEntry | undefined>(() => initialEntry ?? (isNew ? draft(productTemplates.find(item => item.type === template)) : undefined))
   const [persisted, setPersisted] = useState(initialEntry)
   const [notice, setNotice] = useState('')
   const [failed, setFailed] = useState(false)
@@ -360,9 +348,6 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
     }} />)}
   </div>
   if (!entry || !product || !definition) return null
-  const plans = (plannedVariants(product) ?? []).map(plan => ({
-    ...plan, sourcing: product.plannedVariants?.find(item => item.key === plan.key)?.sourcing,
-  }))
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))
   if (area === 'evidence') return <div className="stack">
     <p>{admin.auditHint} Evidence is private. An owner must approve the current SKU before it can be made available.</p>
@@ -389,26 +374,11 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
         setNotice('Field updated. Save again to check the remaining values.')
       }
     }} aria-busy={busy}>
-      {plans.length > 0 && <fieldset className="stack"><legend>Approved variant options</legend>
-        <p>Verify sourcing before preparing an inactive commercial variant.</p>
-        <Link href={'/admin/variant-plans?product=' + encodeURIComponent(product.slug)}>Manage sourcing for this product</Link>
+      <section className="panel stack"><h2>Product readiness</h2>
         {!product.variants.some(item => item.active) && <p className="admin-note">Publication requires at least one eligible active variant.</p>}
         {missingAttributes.length > 0 && <p className="admin-note">Required attributes missing · {missingAttributes.map(code => attributes[code].label.en).join(', ')}</p>}
-        <ul>{plans.map((plan, index) => {
-          const option = product.variants.find(item => item.launchSlot === plan.key)
-          const saved = persisted?.product.variants.some(item => item.id === option?.id)
-          const status = sourcingStatus(product, plan)
-          return <li key={plan.key}>
-            <div className="row"><strong>{planLabel(plan, index)}</strong>
-              {option ? <small>{saved ? option.sku || 'SKU required' : 'Unsaved details'}</small> :
-                status === 'Verified' ? <IconAction icon="add" label="Prepare inactive SKU" text="Prepare inactive SKU" tooltip={false}
-                  onClick={() => update({ variants: [...product.variants, draftVariant(plan)] })} /> : <small>{status}</small>}
-              {option && <IconAction icon="edit" href={'#' + option.id} label={'Edit option ' + (option.sku || planLabel(plan, index))}
-                text="Edit option" tooltip={false} variant="quiet" />}
-            </div>
-          </li>
-        })}</ul>
-      </fieldset>}
+        <p>Set each SKU, pack, price and stock directly below. Health & Wellness variants still require owner approval.</p>
+      </section>
       <fieldset className="stack"><legend>Product identity</legend>
         <div className="controls">
           <label>{admin.slug}<input data-field-path="product.slug" value={product.slug} readOnly={entry.version !== 0} onChange={event => update({ slug: event.target.value })} required /></label>
@@ -481,7 +451,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
             }}>{issue.path}</button>: {issue.message}
           </li>)}</ul>
         </section>}
-        {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product} plans={plans}
+        {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product}
           change={value => update({ variants: product.variants.map(item => item.id === variant.id ? value : item) })}
           reviewBlocked={busy || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
           reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined}
@@ -491,8 +461,8 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       <div className="admin-save">
         <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? 'Unsaved changes' : '')}</p>
         <div className="row">
-          {plans.length === 0 && <IconAction icon="add" label={admin.addVariant} text={admin.addVariant} tooltip={false}
-            onClick={() => update({ variants: [...product.variants, draftVariant()] })} />}
+          <IconAction icon="add" label={admin.addVariant} text={admin.addVariant} tooltip={false}
+            onClick={() => update({ variants: [...product.variants, draftVariant()] })} />
           <button disabled={busy}>{busy ? 'Saving…' : admin.save}</button>
         </div>
       </div>

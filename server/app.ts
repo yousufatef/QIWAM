@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { SITE } from '../config/site'
 import { neonDemoEnabled } from '../config/demo'
 import { attributes, categories, departments, goals } from '../config/catalog'
-import { launchAssortment } from '../config/assortment'
+import { productTemplates } from '../config/product-templates'
 import { filterCatalog, compareCatalog, type Filters } from '../lib/catalog/discovery'
 import { searchQueryLimit } from '../lib/catalog/search-query'
 import { isProductForm } from '../lib/catalog/listing'
@@ -13,10 +13,9 @@ import type { Actor, ProductForm } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
 import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
-import { assignmentsInput, brandInput, importInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
+import { assignmentsInput, brandInput, importInput, productInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
-import { downloadSourcing, importSourcing, saveSourcing, sourcingCatalog, verifySourcing } from './modules/catalog/sourcing-service'
-import { sourcingEditInput, sourcingImportInput, sourcingVerifyInput } from './modules/catalog/sourcing-schemas'
+import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
 import { activeZones, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 
@@ -153,7 +152,7 @@ app.get('/admin/delivery', async c => c.json(await deliverySettings(c.get('actor
 app.put('/admin/delivery', validate('json', zoneInput), async c => c.json(await saveDelivery(c.req.valid('json'), c.get('actor'))))
 app.get('/admin/promos', async c => c.json(await promotionSettings(c.get('actor'))))
 app.put('/admin/promos', validate('json', promoInput), async c => c.json(await savePromotion(c.req.valid('json'), c.get('actor'))))
-app.get('/admin/catalog', async c => c.json({ attributes, categories, launchAssortment, assignments: await categoryAssignments(), brands: await listBrands(), taxonomy: await taxonomy() }))
+app.get('/admin/catalog', async c => c.json({ attributes, categories, productTemplates, assignments: await categoryAssignments(), brands: await listBrands(), taxonomy: await taxonomy() }))
 app.get('/admin/products', async c => {
   const items = await adminCatalog()
   return c.json({ items, total: items.length })
@@ -166,21 +165,26 @@ app.post('/admin/products/:slug/variants/:variant/vitamin-c-review', validate('j
   const { version, approved } = c.req.valid('json')
   return c.json(await reviewVitaminC(c.req.param('slug'), id.data, version, approved, c.get('actor')))
 })
-app.get('/admin/sourcing', async c => c.json(await sourcingCatalog()))
-app.get('/admin/sourcing/export', async c => {
+app.get('/admin/catalog/export', async c => {
   c.header('Content-Type', 'text/csv; charset=utf-8')
-  c.header('Content-Disposition', 'attachment; filename="qawam-sourcing.csv"')
-  return c.body(await downloadSourcing())
+  c.header('Content-Disposition', 'attachment; filename="qawam-catalog.csv"')
+  return c.body(exportCatalogCsv(await adminCatalog()))
 })
-app.put('/admin/sourcing/:slug/:key', validate('json', sourcingEditInput), async c => {
-  const { version, data } = c.req.valid('json')
-  return c.json(await saveSourcing(c.req.param('slug'), c.req.param('key'), version, data, c.get('actor')))
-})
-app.post('/admin/sourcing/:slug/:key/verify', validate('json', sourcingVerifyInput), async c =>
-  c.json(await verifySourcing(c.req.param('slug'), c.req.param('key'), c.req.valid('json').version, c.get('actor'))))
-app.post('/admin/sourcing/import', validate('json', sourcingImportInput), async c => {
-  const { csv, preview } = c.req.valid('json')
-  return c.json(await importSourcing(csv, preview, c.get('actor')))
+app.post('/admin/catalog/import', validate('json', catalogCsvInput), async c => {
+  const { csv, dryRun } = c.req.valid('json')
+  let items: ReturnType<typeof parseCatalogCsv>
+  try { items = parseCatalogCsv(csv) }
+  catch (error) { throw new CatalogError(422, 'INVALID_CATALOG_CSV', error instanceof Error ? error.message : undefined) }
+  const validated = []
+  const invalid: string[] = []
+  for (const item of items) {
+    const parsed = productInput.safeParse(item.product)
+    if (!parsed.success) invalid.push(...parsed.error.issues.map(issue =>
+      `${item.product.slug} · ${issue.path.join('.') || 'product'} · ${issue.message}`))
+    else validated.push({ version: item.version, product: parsed.data })
+  }
+  if (invalid.length) throw new CatalogError(422, 'INVALID_CATALOG_CSV', invalid)
+  return c.json(await importCatalog(validated, dryRun, c.get('actor')))
 })
 app.put('/admin/products', validate('json', saveInput), async c => {
   const { product, version } = c.req.valid('json')

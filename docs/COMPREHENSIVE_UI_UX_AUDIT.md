@@ -3,6 +3,8 @@
 **Audit date:** 6 December 2026  
 **Status:** Audit only. No product components were changed for this review. A12 and A13 remain open.
 
+**Catalog workflow update, 7 December 2026:** This 6 December audit predates retirement of supplier sourcing. Its references to sourcing and Variant Plans describe historical screens and captures only. Those workflows have since been removed and are not current work items; re-audit the owner-managed Admin catalog before carrying a finding forward.
+
 ## Scope and evidence
 
 This audit reviewed the current route/component source, responsive styles, the existing storefront review, and saved Edge captures under `.qawam-qa/s10-audit`, `.qawam-qa/refinement-phase1`, and `.qawam-qa/priority-audit`. The captures include English desktop and Arabic mobile storefront screens, plus Owner Admin screens at desktop and mobile sizes. They are previous captures, not a new live browser session. The recent Admin language preference is present in source but is not shown in the older Admin captures.

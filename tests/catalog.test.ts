@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { launchAssortment, plannedVariants } from '../config/assortment'
+import { productTemplates } from '../config/product-templates'
 import { categories, departments } from '../config/catalog'
 import { demoCatalogEnabled, demoPin, neonDemoEnabled, neonFixture } from '../config/demo'
 import { compareCatalog, filterCatalog } from '../lib/catalog/discovery'
@@ -95,34 +95,22 @@ describe('approved launch configuration', () => {
     }
   })
 
-  it('retains exactly 5 departments, 18 categories, 27 products and 31 variants', () => {
+  it('retains 5 departments, 18 categories, and optional starter templates without a variant plan dependency', () => {
     expect(Object.keys(departments)).toHaveLength(5)
     expect(Object.keys(categories)).toHaveLength(18)
-    expect(launchAssortment).toHaveLength(27)
-    expect(launchAssortment.reduce((total, item) => total + item.variants.length, 0)).toBe(31)
-    expect(launchAssortment.filter(item => item.department === 'sports-supplements').map(item => item.type)).not.toContain('eaa-powder')
+    expect(productTemplates).toHaveLength(27)
+    expect(productTemplates.filter(item => item.department === 'sports-supplements').map(item => item.type)).not.toContain('eaa-powder')
   })
 
-  it('derives 31 unique plan keys only for matching launch product identities', () => {
-    const slots = launchAssortment.flatMap(item => plannedVariants({ ...item, slug: item.type }) ?? [])
-    expect(new Set(slots.map(slot => slot.key)).size).toBe(31)
-    expect(plannedVariants({ slug: 'whey-isolate', type: 'whey-isolate', category: 'creatine' })).toBeUndefined()
-    expect(slots.filter(slot => slot.key.startsWith('whey-concentrate-blend-')).map(slot => slot.flavor))
-      .toEqual(['chocolate', 'chocolate', 'strawberry', 'strawberry'])
-  })
-
-  it('rejects duplicate plan assignments, wrong products and mismatched planned flavors', () => {
-    const example = product('protein-powders', 'whey-isolate', [])
-    example.slug = 'whey-isolate'
-    example.active = false
-    const variant = sku({ active: false, launchSlot: 'whey-isolate-1', flavor: 'chocolate' })
-    expect(validateProduct({ ...example, variants: [variant] }, [])).toEqual([])
-    expect(validateProduct({ ...example, variants: [variant, { ...variant, id: 'sku-2', sku: 'SKU2',
-      pack: { amount: 900, unit: 'g' } }] }, [])).toContain('DUPLICATE_PLANNED_VARIANT:whey-isolate-1')
-    expect(validateProduct({ ...example, variants: [{ ...variant, flavor: 'strawberry' }] }, []))
-      .toContain('INVALID_PLANNED_VARIANT:whey-isolate-1')
-    expect(validateProduct({ ...example, variants: [{ ...variant, launchSlot: 'body-wash-1' }] }, []))
-      .toContain('INVALID_PLANNED_VARIANT:body-wash-1')
+  it('lets the owner publish a valid directly managed product and variant without sourcing data', () => {
+    const item = product('protein-powders', 'whey-isolate', [sku({
+      flavor: 'chocolate', servingSize: bilingual('30 g', '30 جم'), servings: 30,
+    })])
+    item.slug = 'whey-isolate'
+    item.facts = [{ code: 'protein', amount: 25, unit: 'g' }]
+    expect(validateProduct(item, [])).toEqual([])
+    expect(validateProduct({ ...item, variants: [{ ...item.variants[0], compareAt: item.variants[0].price }] }, []))
+      .toContain('INVALID_COMPARE_AT:ABC')
   })
 })
 

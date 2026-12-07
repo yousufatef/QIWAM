@@ -3,6 +3,8 @@
 **Date:** 6 December 2026  
 **Status:** Review only. No component or style changes were made. This report does not approve or implement a redesign.
 
+**Catalog workflow update, 7 December 2026:** This 6 December audit predates retirement of supplier sourcing. References below to Variant Plans, sourcing screens, or sourcing metrics describe saved historical captures only; those findings are retired and are not current work items. Re-audit the owner-managed Admin navigation and catalog editor against current source before carrying any finding forward.
+
 ## Review basis and limits
 
 I reviewed the current component and SCSS source, the previous [storefront refinement audit](UI_UX_REFINEMENT_AUDIT.md), and saved rendered Edge captures under `.qawam-qa/s10-audit`, `.qawam-qa/refinement-phase1`, and `.qawam-qa/priority-audit`. Captures cover English desktop and Arabic mobile Storefront pages, plus English Owner Admin screens on desktop and mobile. They are prior captures, not a fresh browser session. The Admin language preference is newer than those captures and has not been visually reviewed in a browser. Staff screenshots are unavailable.

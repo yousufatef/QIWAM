@@ -1,5 +1,4 @@
 import { attributes, categories, factDefinitions, flavorLabels, goals } from '../../config/catalog.ts'
-import { plannedVariants } from '../../config/assortment.ts'
 import type { AttributeValue, Copy, Fact, Measure, Product, Variant } from './types'
 
 export const localized = (value: Copy | undefined, locale: 'en' | 'ar') => value?.[locale]?.trim() || value?.en?.trim() || ''
@@ -73,15 +72,6 @@ export function validateProduct(product: Product, optional: readonly string[], p
   if (new Set(product.variants.map(variant => variant.sku)).size !== product.variants.length ||
       new Set(product.variants.map(variant => variant.id)).size !== product.variants.length ||
       new Set(product.variants.map(combination)).size !== product.variants.length) problems.push('DUPLICATE_VARIANT')
-  const plans = plannedVariants(product)
-  const slots = new Set<string>()
-  for (const { launchSlot, flavor } of product.variants) {
-    if (!launchSlot) continue
-    const plan = plans?.find(option => option.key === launchSlot)
-    if (!plan || (plan.flavor && plan.flavor !== flavor)) problems.push('INVALID_PLANNED_VARIANT:' + launchSlot)
-    if (slots.has(launchSlot)) problems.push('DUPLICATE_PLANNED_VARIANT:' + launchSlot)
-    slots.add(launchSlot)
-  }
   const active = product.variants.filter(variant => variant.active)
   if (publish) {
     if (!product.title.en.trim()) problems.push('PRODUCT_TITLE_REQUIRED')
@@ -121,11 +111,11 @@ export function validateProduct(product: Product, optional: readonly string[], p
     if (product.type === 'multivitamin' && !factCodes.length) problems.push('NUTRIENTS_REQUIRED:' + sku)
     if (product.type === 'vitamin-d3' && (!factCodes.includes('vitamin-d3') || !product.warnings?.en.trim())) problems.push('VITAMIN_D3_LABEL_REQUIRED:' + sku)
     if (product.type === 'vitamin-c') {
-      const source = variant.vitaminCSource
-      if (!source || !source.form.en.trim() || !source.form.ar.trim() || source.concentration <= 0 ||
-          !source.stabilityReference.trim() || !source.claimsReference.trim()) problems.push('VITAMIN_C_SOURCE_REQUIRED:' + sku)
-      if (source && typeof product.attributes.concentration === 'number' &&
-          product.attributes.concentration !== source.concentration) problems.push('VITAMIN_C_CONCENTRATION_MISMATCH:' + sku)
+      const evidence = variant.vitaminCEvidence
+      if (!evidence || !evidence.form.en.trim() || !evidence.form.ar.trim() || evidence.concentration <= 0 ||
+          !evidence.stabilityReference.trim() || !evidence.claimsReference.trim()) problems.push('VITAMIN_C_EVIDENCE_REQUIRED:' + sku)
+      if (evidence && typeof product.attributes.concentration === 'number' &&
+          product.attributes.concentration !== evidence.concentration) problems.push('VITAMIN_C_CONCENTRATION_MISMATCH:' + sku)
     }
   }
   return problems

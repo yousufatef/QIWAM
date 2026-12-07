@@ -1,6 +1,6 @@
 import { copy, departments } from '../config/catalog.ts'
 import { neonDemoSkuPrefix, neonFixture } from '../config/demo.ts'
-import type { AttributeValue, Fact, Measure, PlannedVariant, Product, Variant } from '../lib/catalog/types.ts'
+import type { AttributeValue, Fact, Measure, Product, Variant } from '../lib/catalog/types.ts'
 
 const facts: Record<string, Fact[]> = {
   'whey-concentrate-blend': [{ code: 'protein', amount: 23, unit: 'g' }],
@@ -40,8 +40,8 @@ const disclaimer = copy('Synthetic label and shopping data for software testing 
   'بيانات ملصق وتسوق اصطناعية لاختبار البرنامج فقط. لا تمثل منتجًا أو موردًا أو تركيبة أو ترخيصًا حقيقيًا.')
 const illustration = copy('Illustrative development packaging', 'عبوة توضيحية للتطوير')
 
-function packFor(type: string, department: string, plan: PlannedVariant): Measure {
-  const target = plan.packTarget
+function packFor(type: string, department: string, option: { packTarget?: string }): Measure {
+  const target = option.packTarget
   if (target === '1.7–2.3 kg') return { amount: 1.8, unit: 'kg' }
   if (target === '2.5–3 kg') return { amount: 2.72, unit: 'kg' }
   if (target?.endsWith(' g')) return { amount: Number.parseFloat(target), unit: 'g' }
@@ -59,6 +59,9 @@ export function fixtureProduct(original: Product, department: string, ids: strin
   const sports = department === 'sports-supplements'
   const wellness = department === 'health-wellness'
   const rich = type === 'body-cream'
+  const option = { key: type, packTarget: undefined, flavor: type === 'creatine-monohydrate' ? 'unflavored' :
+    ['caffeinated-powder', 'bcaa-powder'].includes(type) ? 'fruit-punch' :
+      ['whey-concentrate-blend', 'whey-isolate', 'mass-gainer-powder'].includes(type) ? 'chocolate' : undefined }
   return {
     ...original,
     brand: 'qawam-demo-' + department,
@@ -81,22 +84,22 @@ export function fixtureProduct(original: Product, department: string, ids: strin
     goals: sports ? [type === 'caffeinated-powder' ? 'energy-performance' : type === 'bcaa-powder' ? 'recovery' : 'muscle-gain'] : [],
     facts: facts[type] ?? [],
     featured: ['whey-concentrate-blend', 'gentle-hydrating', 'everyday-shampoo', 'body-wash', 'fish-oil'].includes(type),
-    variants: (original.plannedVariants ?? []).map((plan, index): Variant => {
-      const pack = packFor(type, department, plan)
-      const price = prices[type] + ((type === 'whey-concentrate-blend' && index % 2 === 1) ? 950 : index * 230 * Number(type === 'creatine-monohydrate'))
+    variants: ids.slice(0, 1).map((id, index): Variant => {
+      const pack = packFor(type, department, option)
+      const price = prices[type]
       const sportGrams = type === 'creatine-monohydrate' ? 5 : ['caffeinated-powder', 'bcaa-powder'].includes(type) ? 10 :
         type === 'mass-gainer-powder' ? 120 : 30
       const servingSize = sports ? copy('Example serving (' + sportGrams + ' g)', 'حصة توضيحية (' + sportGrams + ' جم)') :
         wellness ? copy('One example unit', 'وحدة واحدة لأغراض العرض') : undefined
       return {
-        id: ids[index], sku: neonDemoSkuPrefix + plan.key.toUpperCase(), launchSlot: plan.key, demoFixture: neonFixture,
-        pack, flavor: plan.flavor, packCount: wellness ? pack.amount : undefined, servingSize,
+        id, sku: neonDemoSkuPrefix + type.toUpperCase(), demoFixture: neonFixture,
+        pack, flavor: option.flavor, packCount: wellness ? pack.amount : undefined, servingSize,
         servings: sports ? Math.floor(pack.amount * (pack.unit === 'kg' ? 1000 : 1) / sportGrams) : wellness ? pack.amount : undefined,
         scent: department === 'personal-care' ? copy('Demo fragrance-free option', 'خيار تجريبي بدون عطر') : undefined,
-        price, compareAt: ['whey-concentrate-blend', 'body-wash', 'matte-sunscreen'].includes(type) && index === 0 ? price + 60 : undefined,
-        stock: type === 'whey-concentrate-blend' && index === 3 ? 0 : 8 + (price + index) % 29,
+        price, compareAt: ['whey-concentrate-blend', 'body-wash', 'matte-sunscreen'].includes(type) ? price + 60 : undefined,
+        stock: 12,
         images: [], sortOrder: index, active: true,
-        vitaminCSource: type === 'vitamin-c' ? {
+        vitaminCEvidence: type === 'vitamin-c' ? {
           form: copy('Ascorbic acid (test value)', 'حمض الأسكوربيك (قيمة اختبار)'), concentration: 10,
           stabilityReference: 'TEST ONLY · stability field fixture', claimsReference: 'TEST ONLY · content field fixture',
         } : undefined,
