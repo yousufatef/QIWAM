@@ -7,6 +7,7 @@ import { adminAreas } from '@/config/admin-areas'
 import type { Role } from '@/lib/catalog/types'
 import { adminCopy, translateAdmin, type AdminLocale } from './copy'
 import { admin as englishAdmin, request } from './shared'
+import { Button } from '@/components/shared/button'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; toggle: () => void }>({ locale: 'en', toggle: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -78,11 +79,11 @@ export function AdminSession({ role }: { role: Role }) {
     <span className="admin-chip">{role === 'owner' ? copy.owner : copy.staff}</span>
     <button type="button" className="secondary admin-language" aria-label={copy.languageLabel} onClick={toggle}>{copy.language}</button>
     <Link href="/">{copy.store}</Link>
-    <button type="button" className="secondary" disabled={busy} onClick={async () => {
+    <Button type="button" variant="secondary" loading={busy} onClick={async () => {
       setBusy(true)
       try { await request('/logout', 'POST'); router.replace('/admin/login'); router.refresh() }
       catch { setMessage(copy.failed); setBusy(false) }
-    }}>{busy ? copy.signingOut : copy.signOut}</button>
+    }}>{busy ? copy.signingOut : copy.signOut}</Button>
     {message && <span role="alert">{message}</span>}
   </div>
 }

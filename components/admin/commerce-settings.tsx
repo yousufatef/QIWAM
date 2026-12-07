@@ -7,18 +7,18 @@ import type { Promo } from '@/lib/commerce'
 import { request } from './shared'
 import { useAdminCopy, useAdminLocale } from './navigation'
 import type { Copy } from '@/lib/catalog/types'
+import { Button } from '@/components/shared/button'
+import { Pagination } from './pagination'
 
 type Zone = { code: ZoneCode; active: boolean; fee: number | null; daysMin: number | null; daysMax: number | null }
 type Promotion = Omit<Promo, 'expiresAt'> & { expiresAt: string | null }
 
 const numeric = (data: FormData, key: string) => data.get(key) ? Number(data.get(key)) : null
-export function DeliveryForm({ zone, name }: { zone: Zone; name: Copy }) {
+export function DeliveryForm({ zone }: { zone: Zone }) {
   const copy = useAdminCopy().commerce
-  const locale = useAdminLocale()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [active, setActive] = useState(zone.active)
-  const [savedActive, setSavedActive] = useState(zone.active)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -27,21 +27,17 @@ export function DeliveryForm({ zone, name }: { zone: Zone; name: Copy }) {
       const result = await request<Zone>('/delivery', 'PUT', { code: zone.code, active, fee: numeric(data, 'fee'),
         daysMin: numeric(data, 'daysMin'), daysMax: numeric(data, 'daysMax') })
       setActive(result.active)
-      setSavedActive(result.active)
       setMessage(copy.deliverySaved)
     } catch { setMessage(copy.deliveryInvalid) }
     finally { setBusy(false) }
   }
-  return <details className="panel">
-    <summary>{name[locale]} · {savedActive ? copy.enabled : copy.disabled}</summary>
-    <form className="controls" onSubmit={submit}>
+  return <form className="controls admin-setting-form" onSubmit={submit}>
       <label>{copy.fee}<input type="number" min={0} max={2147483647} name="fee" defaultValue={zone.fee ?? ''} required={active} /></label>
       <label>{copy.minimumDays}<input type="number" min={1} max={365} name="daysMin" defaultValue={zone.daysMin ?? ''} required={active} /></label>
       <label>{copy.maximumDays}<input type="number" min={1} max={365} name="daysMax" defaultValue={zone.daysMax ?? ''} required={active} /></label>
       <label className="inline"><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} />{copy.enableDelivery}</label>
-      <button disabled={busy}>{copy.saveZone}</button><p role="status">{message}</p>
-    </form>
-  </details>
+      <Button type="submit" loading={busy}>{copy.saveZone}</Button><p role="status">{message}</p>
+  </form>
 }
 
 export function PromotionForm({ promo }: { promo?: Promotion }) {
@@ -76,7 +72,55 @@ export function PromotionForm({ promo }: { promo?: Promotion }) {
       <label>{copy.usageLimit}<input name="limit" type="number" min={1} defaultValue={promo?.usageLimit ?? ''} /></label>
       <label>{copy.expiry}<input name="expiry" type="datetime-local" defaultValue={promo?.expiresAt?.slice(0, 16)} dir="ltr" /></label>
       <label className="inline"><input name="active" type="checkbox" defaultChecked={promo?.active} />{copy.enablePromotion}</label>
-      <button disabled={busy}>{copy.savePromotion}</button><p role="status">{message}</p>
+      <Button type="submit" loading={busy}>{copy.savePromotion}</Button><p role="status">{message}</p>
     </form>
   </details>
+}
+
+export function DeliveryList({ zones, names }: { zones: Zone[]; names: Record<ZoneCode, Copy> }) {
+  const copy = useAdminCopy().orders
+  const settings = useAdminCopy().commerce
+  const locale = useAdminLocale()
+  const [page, setPage] = useState(1)
+  const pageSize = 8
+  const pageCount = Math.max(1, Math.ceil(zones.length / pageSize))
+  return <div className="stack">
+    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={settings.deliveryTitle}>
+      <table><caption>{settings.deliveryTitle}</caption><thead><tr><th scope="col">{settings.governorate}</th>
+        <th scope="col">{settings.fee}</th><th scope="col">{settings.minimumDays} / {settings.maximumDays}</th>
+        <th scope="col">{settings.status}</th><th scope="col">{settings.action}</th></tr></thead>
+        <tbody>{zones.map((zone, index) => <tr key={zone.code} hidden={Math.floor(index / pageSize) + 1 !== page}>
+          <th scope="row">{names[zone.code][locale]}</th><td>{zone.fee ?? '—'}</td>
+          <td>{zone.daysMin ?? '—'}–{zone.daysMax ?? '—'}</td>
+          <td><span className={'admin-chip ' + (zone.active ? 'admin-chip-active' : '')}>{zone.active ? settings.enabled : settings.disabled}</span></td>
+          <td><details><summary>{settings.editSettings}</summary><DeliveryForm zone={zone} /></details></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <Pagination page={page} pageCount={pageCount} previous={copy.previous} next={copy.next} label={copy.pages} onPageChange={setPage} />
+  </div>
+}
+
+export function PromotionList({ promos }: { promos: Promotion[] }) {
+  const copy = useAdminCopy().orders
+  const settings = useAdminCopy().commerce
+  const locale = useAdminLocale()
+  const [page, setPage] = useState(1)
+  const pageSize = 8
+  const pageCount = Math.max(1, Math.ceil(promos.length / pageSize))
+  return <div className="stack">
+    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={settings.promotionsTitle}>
+      <table><caption>{settings.promotionsTitle}</caption><thead><tr><th scope="col">{settings.code}</th>
+        <th scope="col">{settings.discountType}</th><th scope="col">{settings.used}</th><th scope="col">{settings.status}</th><th scope="col">{settings.action}</th></tr></thead>
+        <tbody>{promos.map((promo, index) => <tr key={promo.code} hidden={Math.floor(index / pageSize) + 1 !== page}>
+          <th scope="row"><bdi>{promo.code}</bdi></th><td>{promo.kind === 'percent' ? settings.percentage : settings.fixed}
+            {' · '}{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(promo.value)}</td>
+          <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(promo.usedCount)}</td>
+          <td><span className={'admin-chip ' + (promo.active ? 'admin-chip-active' : '')}>{promo.active ? settings.enabled : settings.disabled}</span></td>
+          <td><PromotionForm promo={promo} /></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <Pagination page={page} pageCount={pageCount} previous={copy.previous} next={copy.next} label={copy.pages} onPageChange={setPage} />
+  </div>
 }

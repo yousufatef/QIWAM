@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+import { Spinner } from '../shared/spinner'
 
 export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
   'search' | 'filter' | 'account' | 'minus' | 'chevron-left' | 'chevron-right'
@@ -53,6 +54,7 @@ export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secon
   const classes = ['icon-action', `icon-action--${size}`, `icon-action--${variant}`, text ? 'icon-action--labeled' : '', className].filter(Boolean).join(' ')
   const title = tooltip === false ? undefined : tooltip ?? label
   const content = <>
+    {loading && <Spinner className="q-spinner--button" />}
     <StoreIcon name={icon} filled={icon === 'heart' && pressed === true} />
     {text && <span className="icon-action-text">{text}</span>}
     {badge !== undefined && <span aria-hidden="true" className={['icon-action-badge', badgeClassName].filter(Boolean).join(' ')}>{badge}</span>}

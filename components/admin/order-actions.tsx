@@ -6,6 +6,8 @@ import { statusLabels, transitions, type Status } from '@/lib/commerce'
 import { IconAction } from '@/components/store/icons'
 import { request } from './shared'
 import { useAdminCopy, useAdminLocale } from './navigation'
+import { Button } from '@/components/shared/button'
+import { Spinner } from '@/components/shared/spinner'
 
 export function OrderActions({ number, status, courier, courierReference, fulfillmentNote }: {
   number: string; status: Status; courier: string | null; courierReference: string | null; fulfillmentNote: string | null;
@@ -51,22 +53,22 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
       <label>{copy.courier}<input name="courier" maxLength={100} defaultValue={courier ?? ''} /></label>
       <label>{copy.courierReference}<input name="courierReference" maxLength={100} defaultValue={courierReference ?? ''} /></label>
       <label>{copy.privateNotes}<textarea name="fulfillmentNote" maxLength={500} defaultValue={fulfillmentNote ?? ''} /></label>
-      <button className="secondary" disabled={busy}>{copy.save}</button>
+      <Button type="submit" variant="secondary" loading={busy}>{copy.save}</Button>
     </form> : <div>
       <p>{courier || copy.noCourier}{courierReference && <> · <bdi>{courierReference}</bdi></>}</p>
       {fulfillmentNote && <p>{copy.privateNotes}<br /><bdi>{fulfillmentNote}</bdi></p>}
     </div>}
     {!!allowed.length && <div className="row" aria-label={copy.available}>
-      {allowed.filter(item => item !== 'cancelled').map(item => <button key={item} type="button" disabled={busy}
+      {allowed.filter(item => item !== 'cancelled').map(item => <Button key={item} type="button" loading={busy}
         onClick={() => run(() => request(base + '/status', 'POST', { from: status, to: item }))}>
         {item === 'confirmed' ? copy.confirm : item === 'shipped' ? copy.shipped : item === 'delivered' ? copy.delivered : copy.outForDelivery}
-      </button>)}
-      {allowed.includes('cancelled') && <button className="secondary" disabled={busy} type="button" onClick={() => {
+      </Button>)}
+      {allowed.includes('cancelled') && <Button variant="secondary" loading={busy} type="button" onClick={() => {
         setMessage('')
         dialog.current?.showModal()
-      }}>{copy.cancel}</button>}
+      }}>{copy.cancel}</Button>}
     </div>}
-    <p role="status">{busy ? copy.updating : message || (!allowed.length ? statusLabels[status][locale] : '')}</p>
+    {busy ? <Spinner label={copy.updating} /> : <p role="status">{message || (!allowed.length ? statusLabels[status][locale] : '')}</p>}
     <dialog ref={dialog} className="confirm-dialog" aria-labelledby="cancel-title">
       <form onSubmit={cancel} className="stack">
         <div className="admin-dialog-heading"><h2 id="cancel-title">{copy.cancelTitle}</h2>
@@ -75,8 +77,8 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
         <label>{copy.cancelReason}<textarea name="reason" required maxLength={500} /></label>
         {dispatched && <label className="inline"><input type="checkbox" name="returned" required />{copy.returned}</label>}
         {message && <p className="error" role="alert">{message}</p>}
-        <div className="row"><button className="secondary" disabled={busy} type="button" onClick={() => dialog.current?.close()}>{copy.keep}</button>
-          <button disabled={busy}>{copy.confirmCancel}</button></div>
+        <div className="row"><Button variant="secondary" disabled={busy} type="button" onClick={() => dialog.current?.close()}>{copy.keep}</Button>
+          <Button type="submit" loading={busy}>{copy.confirmCancel}</Button></div>
       </form>
     </dialog>
   </section>

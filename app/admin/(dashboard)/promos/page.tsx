@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { PromotionForm } from '@/components/admin/commerce-settings'
+import { PromotionForm, PromotionList } from '@/components/admin/commerce-settings'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { promotionSettings } from '@/server/modules/commerce/service'
 import { cookies } from 'next/headers'
@@ -13,6 +13,6 @@ export default async function PromosPage() {
   const copy = adminCopy[locale].commerce
   return <div className="stack"><div className="admin-page-heading"><div><h1>{copy.promotionsTitle}</h1><p>{copy.promotionsDescription}</p></div></div>
     <PromotionForm />
-    {promos.map(promo => <PromotionForm key={promo.code} promo={{ ...promo, expiresAt: promo.expiresAt?.toISOString() ?? null }} />)}
+    <PromotionList promos={promos.map(promo => ({ ...promo, expiresAt: promo.expiresAt?.toISOString() ?? null }))} />
   </div>
 }

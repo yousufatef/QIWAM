@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import NextImage from 'next/image'
+import { Spinner } from '@/components/shared/spinner'
 import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
@@ -133,7 +134,7 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
       <label>{labels.uploadImage}<input type="file" accept={acceptedProductImageTypes.join(',')} disabled={uploading}
         onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void upload(file, event.currentTarget) }} /></label>
       <small>{labels.imageFormats}</small>
-      <p role="status">{uploading ? labels.uploadingImage : uploadMessage}</p>
+      {uploading ? <Spinner label={labels.uploadingImage} /> : <p role="status">{uploadMessage}</p>}
     </div>}
     {value.map((image, index) => <div className="panel stack" key={index}>
       <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} width={320} height={240} unoptimized />

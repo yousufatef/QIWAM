@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 import { admin, request } from './shared'
 import { adminCopy, type AdminLocale, translateAdmin } from './copy'
+import { Button } from '@/components/shared/button'
 
 export function AdminLogin({ initialLocale = 'en' }: { initialLocale?: AdminLocale }) {
   const router = useRouter()
@@ -39,7 +40,7 @@ export function AdminLogin({ initialLocale = 'en' }: { initialLocale?: AdminLoca
     <form onSubmit={signIn} className="panel stack">
       <label>{copy.email}<input name="email" type="email" autoComplete="username" required dir="ltr" /></label>
       <label>{copy.password}<input name="password" type="password" autoComplete="current-password" required dir="ltr" /></label>
-      <button disabled={busy}>{busy ? copy.signing : copy.submit}</button>
+      <Button type="submit" loading={busy}>{busy ? copy.signing : copy.submit}</Button>
       <p role="status" className="error">{message}</p>
     </form>
     <Link href="/">{copy.back}</Link>

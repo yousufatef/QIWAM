@@ -4,18 +4,24 @@ import { useState, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { request } from './shared'
 import { translateAdminError } from './copy'
-import { useAdminLocale, useAdminText } from './navigation'
+import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
+import { Button } from '@/components/shared/button'
+import { Spinner } from '@/components/shared/spinner'
+import { Pagination } from './pagination'
 
 type Result = { items: Array<{ slug: string; version: number }>; dryRun: boolean }
 
 export function CatalogCsv() {
   const locale = useAdminLocale()
+  const copy = useAdminCopy().records
   const tr = useAdminText()
   const router = useRouter()
   const [csv, setCsv] = useState('')
   const [result, setResult] = useState<Result>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [previewPage, setPreviewPage] = useState(1)
+  const previewPageSize = 25
 
   async function read(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -33,6 +39,7 @@ export function CatalogCsv() {
     try {
       const response = await request<Result>('/catalog/import', 'POST', { csv, dryRun })
       setResult(response)
+      setPreviewPage(1)
       if (dryRun) setMessage(`${tr('Preview valid for')} ${response.items.length} ${tr('products. Review before applying.')}`)
       else {
         setMessage(`${tr('CSV import complete')} ${response.items.length} ${tr('products.')}`)
@@ -49,10 +56,19 @@ export function CatalogCsv() {
     <a className="button secondary" href="/api/admin/catalog/export" download="qawam-catalog.csv">{tr('Export catalog CSV')}</a>
     <label>{tr('Import catalog CSV')}<input type="file" accept=".csv,text/csv" onChange={event => { void read(event) }} /></label>
     <div className="row">
-      <button type="button" disabled={!csv || busy} onClick={() => { void run(true) }}>{busy ? tr('Checking…') : tr('Preview import')}</button>
-      {result?.dryRun && <button type="button" disabled={busy} onClick={() => { void run(false) }}>{tr('Apply import')}</button>}
+      <Button type="button" disabled={!csv} loading={busy} onClick={() => { void run(true) }}>{busy ? tr('Checking…') : tr('Preview import')}</Button>
+      {result?.dryRun && <Button type="button" loading={busy} onClick={() => { void run(false) }}>{tr('Apply import')}</Button>}
     </div>
-    {result?.items.length ? <ul>{result.items.map(item => <li key={item.slug}>{item.slug} · version {item.version}</li>)}</ul> : null}
-    <p role="status">{message}</p>
+    {result?.items.length ? <>
+      <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Catalog CSV import and export')}>
+        <table><caption className="visually-hidden">{tr('Catalog CSV import preview')}</caption><thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.version}</th></tr></thead>
+          <tbody>{result.items.slice((previewPage - 1) * previewPageSize, previewPage * previewPageSize).map(item =>
+            <tr key={item.slug}><th scope="row"><bdi>{item.slug}</bdi></th><td>{item.version}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <Pagination page={previewPage} pageCount={Math.ceil(result.items.length / previewPageSize)} previous={copy.previous}
+        next={copy.next} label={copy.pages} onPageChange={setPreviewPage} />
+    </> : null}
+    {busy ? <Spinner label={tr('Checking…')} /> : <p role="status">{message}</p>}
   </details>
 }
