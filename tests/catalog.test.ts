@@ -28,7 +28,7 @@ function label(product: Product) {
 }
 
 describe('approved launch configuration', () => {
-  it('accepts a synthetic wellness approval only in explicitly pinned Neon development mode', () => {
+  it('accepts a synthetic wellness approval only in explicitly pinned Neon demo mode', () => {
     const host = 'example-pooler.neon.tech'
     const uri = 'postgresql://' + host + '/development?sslmode=require'
     const candidate: PublicProduct = { ...product('omega-3', 'fish-oil'), brand: 'qawam-demo-health-wellness', demoFixture: neonFixture }
@@ -54,6 +54,12 @@ describe('approved launch configuration', () => {
       vi.stubEnv('DATABASE_URL', uri)
       vi.stubEnv('NODE_ENV', 'production')
       expect(isCurrentApproval(candidate, variant, fixture)).toBe(false)
+      vi.stubEnv('VERCEL', '1')
+      vi.stubEnv('QAWAM_NEON_DEMO_VERCEL', '1')
+      expect(neonDemoEnabled()).toBe(true)
+      expect(isCurrentApproval(candidate, variant, fixture)).toBe(true)
+      vi.stubEnv('QAWAM_NEON_DEMO_VERCEL', undefined)
+      expect(neonDemoEnabled()).toBe(false)
     } finally { vi.unstubAllEnvs() }
   })
 
@@ -77,6 +83,13 @@ describe('approved launch configuration', () => {
       vi.stubEnv('VERCEL', undefined)
       vi.stubEnv('NODE_ENV', 'production')
       expect(demoCatalogEnabled()).toBe(false)
+      vi.stubEnv('VERCEL', '1')
+      vi.stubEnv('QAWAM_NEON_DEMO', '1')
+      vi.stubEnv('QAWAM_NEON_DEMO_TARGET', demoPin('example-pooler.neon.tech|5432|/development'))
+      vi.stubEnv('QAWAM_NEON_DEMO_BRANCH', 'a'.repeat(64))
+      vi.stubEnv('QAWAM_NEON_DEMO_VERCEL', '1')
+      vi.stubEnv('DATABASE_URL', 'postgresql://example-pooler.neon.tech/development?sslmode=require')
+      expect(demoCatalogEnabled()).toBe(true)
     } finally {
       vi.unstubAllEnvs()
     }

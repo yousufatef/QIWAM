@@ -14,7 +14,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
     <StoreHeader locale={locale} />
     {demoCatalogEnabled() && <aside className="demo-notice">{locale === 'ar'
       ? 'معاينة تجريبية. الأسعار والمخزون والشحن للتوضيح.' + (neonDemoEnabled() ? ' إرسال الطلبات متوقف.' : ' الطلبات للتجربة فقط.')
-      : 'Development preview. Prices, stock and shipping are examples.' + (neonDemoEnabled()
+      : 'Test catalog preview. Prices, stock and shipping are examples.' + (neonDemoEnabled()
         ? ' Order submission is disabled.' : ' Orders are for testing only.')}</aside>}
     <main id="main-content" tabIndex={-1}>{children}</main>
     <StoreFooter locale={locale} />

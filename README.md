@@ -41,7 +41,7 @@ Run `npm run db:seed-demo`, then `npm run dev -- --hostname 127.0.0.1 --port 318
 
 ## Neon development catalog on port 3000
 
-The Neon development fixtures are a separate mode from the loopback catalog. The local server can expose them only in development with `QAWAM_NEON_DEMO=1` and the approved endpoint and branch fingerprints in the ignored `.env.local`. The seed checks the branch reported by Neon before migrating or writing. Keep this flag unset on hosted environments.
+The Neon test fixtures are a separate mode from the loopback catalog. Local development exposes them with `QAWAM_NEON_DEMO=1` and the approved endpoint and branch fingerprints in the ignored `.env.local`. To show these same test records on a Vercel production deployment, set `QAWAM_NEON_DEMO=1`, `QAWAM_NEON_DEMO_VERCEL=1`, `QAWAM_NEON_DEMO_TARGET`, and `QAWAM_NEON_DEMO_BRANCH` in that Vercel environment. The endpoint fingerprint must match its `DATABASE_URL`; the seed checks the branch reported by Neon before migrating or writing. Test-mode Vercel storefronts show a preview notice, are excluded from indexing, and cannot place orders.
 
 - Run `npm run db:seed-neon-demo` to create or check the fixtures. The command applies the existing migrations, uses the original 27 draft records and 31 plans, and records the original draft values and all generated identities in a development registry.
 - Browse [English](http://localhost:3000/products), [Arabic](http://localhost:3000/ar/products), and [Admin](http://localhost:3000/admin/products). Development mode permits a server quote with illustrative Cairo or Giza shipping and blocks order placement. Sample shipping rates stay outside the database’s real delivery settings.

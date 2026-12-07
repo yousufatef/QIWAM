@@ -72,9 +72,9 @@ Reconciled **4 December 2026**. The [implementation checklist](IMPLEMENTATION_CH
 **Checklist** P1, P2, P3, P4, P5.
 
 - Confirm owner access, individual Development/Preview/Production targets and credential boundaries. Rehearse migration, backup, restore and rollback. Verify hosted Preview under HTTPS with private tracking, staged delivery, orders, notifications and observability.
-- Deploy only after commercial SKUs and approvals, delivery terms, provider verification, final QA and explicit launch sign-off. Switch indexing on only for the verified production origin.
+- Keep any requested Vercel test-catalog deployment behind the explicit fixture opt-in, with orders disabled and indexing off. Deploy the commercial catalog only after SKUs and approvals, delivery terms, provider verification, final QA and explicit launch sign-off. Switch indexing on only for the verified production origin.
 - **Dependencies and blockers** · Separate verified infrastructure and domain, real inventory and supplier evidence, real rates and operating procedures, email and owner-alert readiness, and completion of preceding release gates. The Development fixture cleanup and local production-mode guard already passed.
-- **Evidence to close** · Record deployment target, migrations, HTTPS/auth and locale smoke results, catalog and quote verification, order and notification checks, and backup/rollback evidence. Keep test fixtures out of production.
+- **Evidence to close** · Record deployment target, migrations, HTTPS/auth and locale smoke results, catalog and quote verification, order and notification checks, and backup/rollback evidence. Confirm fixture isolation and disabled orders for any test-catalog deployment.
 
 ## Feature status after reconciliation
 

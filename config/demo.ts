@@ -6,6 +6,10 @@ export const neonFixture = 'neon-development-v1'
 export const neonDemoSkuPrefix = 'DEMO-NEON-'
 
 const development = () => process.env.NODE_ENV === 'development' && !process.env.VERCEL
+const neonDemoEnvironmentAllowed = () => development() || (
+  process.env.NODE_ENV === 'production' && Boolean(process.env.VERCEL) &&
+  process.env.QAWAM_NEON_DEMO_VERCEL === '1'
+)
 export const demoPin = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export function loopbackDemoEnabled() {
@@ -16,7 +20,7 @@ export function loopbackDemoEnabled() {
 }
 
 export function neonDemoEnabled() {
-  if (!development() || process.env.QAWAM_NEON_DEMO !== '1') return false
+  if (!neonDemoEnvironmentAllowed() || process.env.QAWAM_NEON_DEMO !== '1') return false
   const url = URL.parse(process.env.DATABASE_URL ?? '')
   if (!url || url.protocol !== 'postgresql:' || !url.hostname.endsWith('.neon.tech') || url.hash ||
       [...url.searchParams.keys()].some(key => !['sslmode', 'channel_binding'].includes(key))) return false
