@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Button } from '../components/shared/button'
 import { IconAction } from '../components/store/icons'
+import { FormControl, FormField } from '../components/shared/form-field'
 
 describe('shared Button', () => {
   it('renders a native button with safe button type and primary variant by default', () => {
@@ -34,5 +35,42 @@ describe('shared IconAction', () => {
     const html = renderToStaticMarkup(<IconAction icon="edit" label="Edit product" href="/admin/products" />)
     expect(html).toMatch(/<a\b[^>]*href="\/admin\/products"/)
     expect(html).toContain('aria-label="Edit product"')
+  })
+})
+
+describe('shared form field', () => {
+  it('associates a visible label with the native control', () => {
+    const html = renderToStaticMarkup(<FormField id="customer-name" label="Customer name" required><FormControl><input name="customerName" /></FormControl></FormField>)
+    expect(html).toContain('for="customer-name"')
+    expect(html).toContain('id="customer-name"')
+    expect(html).toContain('name="customerName"')
+    expect(html).toContain('required=""')
+    expect(html).toContain('aria-hidden="true"> *</span>')
+  })
+
+  it('associates helper text and validation errors without clipping long messages', () => {
+    const html = renderToStaticMarkup(<FormField id="address" label="العنوان بالتفصيل" dir="rtl" description="Building, street, and apartment details" error="This address is too short. Please include the building, street, and apartment details."><FormControl><textarea /></FormControl></FormField>)
+    expect(html).toContain('dir="rtl"')
+    expect(html).toContain('aria-describedby="address-description address-message"')
+    expect(html).toContain('aria-invalid="true"')
+    expect(html).toContain('id="address-description"')
+    expect(html).toContain('id="address-message"')
+    expect(html).toContain('This address is too short.')
+  })
+
+  it('indicates optional fields and propagates disabled behavior', () => {
+    const html = renderToStaticMarkup(<FormField label="Email" disabled><FormControl><input type="email" /></FormControl></FormField>)
+    expect(html).toContain('(optional)')
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('aria-describedby=')
+  })
+
+  it('supports English LTR and Arabic RTL while preserving caller direction', () => {
+    const english = renderToStaticMarkup(<FormField label="Email" dir="ltr"><FormControl><input dir="auto" /></FormControl></FormField>)
+    const arabic = renderToStaticMarkup(<FormField label="البريد الإلكتروني" dir="rtl"><FormControl><input /></FormControl></FormField>)
+    expect(english).toContain('dir="ltr"')
+    expect(english).toContain('dir="auto"')
+    expect(arabic).toContain('dir="rtl"')
+    expect(arabic).toContain('البريد الإلكتروني')
   })
 })

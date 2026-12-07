@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/shared/button'
+import { FormControl, FormField } from '@/components/shared/form-field'
 import { productTemplates } from '@/config/product-templates'
 import type { AdminArea } from '@/config/admin-areas'
 import { AdminRecords } from './records'
@@ -382,7 +383,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       </section>
       <fieldset className="stack"><legend>Product identity</legend>
         <div className="controls">
-          <label>{admin.slug}<input data-field-path="product.slug" value={product.slug} readOnly={entry.version !== 0} onChange={event => update({ slug: event.target.value })} required /></label>
+          <FormField label={admin.slug} required><FormControl><input data-field-path="product.slug" value={product.slug} readOnly={entry.version !== 0} onChange={event => update({ slug: event.target.value })} /></FormControl></FormField>
           <label>{admin.category}<select data-field-path="product.category" value={product.category} onChange={event => {
             const category = event.target.value
             const next = categories[category]

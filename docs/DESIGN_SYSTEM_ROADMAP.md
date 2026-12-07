@@ -24,13 +24,13 @@
 
 ## Phase 2 — Shared primitives and component rules
 
-**Status: In progress.** The component inventory and API contracts are recorded in `COMPONENT_GUIDELINES.md`. A native Button foundation and the IconAction loading/disabled contract are implemented, tested, and adopted by Admin category assignments and Storefront checkout. Continue with other primitives only where repeated use and migration safety are demonstrated.
+**Status: In progress.** The inventory and contracts are recorded in `COMPONENT_GUIDELINES.md`. Button and FormField foundations have contract tests and limited Admin/Storefront adoption. Browser visual, keyboard, and device verification remains open; continue incrementally where repeated behavior and migration safety are demonstrated.
 
 - **Scope:** Align button hierarchy, field/error treatment, badges, panels, state containers, native dialogs, table wrappers and icon actions with the approved tokens. Add abstraction only where repeated behavior requires it.
 - **Affected files:** `styles/globals.scss`, `components/store/icons.tsx`, shared field/action components under `components/admin`, Storefront/Admin state components.
 - **Dependencies:** Phase 1. Keep native controls and existing `IconAction` unless a concrete gap remains.
 - **Acceptance criteria:** Common interactive states are visually defined; accessible names, visible labels, focus, selected, disabled, busy and error states remain clear; no new icon/UI dependency is introduced absent an evidenced need.
-- **Verification:** Component-focused English/Arabic screenshot matrix; keyboard-only check for each control pattern; screen-reader spot checks for forms, state messages and dialogs; reduced-motion check.
+- **Verification:** Contract tests and source-level typecheck/lint/build/full test results are tracked per slice. Browser screenshots in English/Arabic, keyboard-only traversal, screen-reader spot checks, and mobile/device checks remain required before visual acceptance.
 
 ## Phase 3 — Storefront shell and navigation
 
@@ -82,7 +82,7 @@
 
 ## Current stop point
 
-Phase 1 is accepted. Phase 2 is in progress: the repository inventory and component contracts are documented, and the first shared Button/IconAction slice is implemented and adopted in representative Admin and Storefront workflows. Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. Broader primitive adoption and the component screenshot/keyboard matrix remain open.
+Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. The browser screenshot/keyboard/mobile matrix remains open; code tests do not count as visual acceptance.
 
 ### Separate follow-up acceptance checks
 

@@ -1,6 +1,6 @@
 # QAWAM Component Guidelines — Phase 2 Standard
 
-**Status:** Phase 2 inventory and contracts recorded 7 December 2026. The first implementation batch is complete: shared native Button adoption and the existing `IconAction` busy contract. Standards preserve native HTML and application-specific composition.
+**Status:** Phase 2 inventory and contracts recorded 7 December 2026. Button/IconAction and Form Foundation code and contract tests are implemented; checkout and Admin product identity adoption are limited to representative flows. Browser visual and keyboard verification remains open.
 
 ## Repository inventory and classification
 
@@ -24,11 +24,16 @@ The inventory covered `app/`, `components/`, and `styles/`. The table records re
 
 - **Button:** Native `<button>` with the full native button attribute surface, `type="button"` by default, `primary` or `secondary` variant, optional `loading`, and optional class extension. Loading retains visible children, sets `aria-busy`, and disables repeat activation. Links remain anchors styled by `.button`; no polymorphic/as-child API.
 - **IconAction:** Preserve current props and button/link rendering. Keep localized `label` required, tooltip optional, `pressed` for toggles, logical badge placement, 44px default target and existing larger size. A loading button is disabled. Directional glyph mirroring remains CSS-only for directional icons.
-- **Form controls:** Keep native elements. Preserve visible labels, `fieldset`/`legend`, existing validation data paths and feature-owned state. Defer a generic Field wrapper until error/helper ownership is consistent across representative forms.
+- **Form controls:** Keep native input, select, and textarea elements. `FormField` provides label association, required/optional text, optional description/error associations, direction, and disabled state; `FormControl` applies those contracts to a native control while preserving its props. Empty message space is reserved to reduce layout movement. Keep `fieldset`/`legend`, existing validation paths, localization, and validation state feature-owned. Use composition only where it reduces repeated association work; do not wrap every control.
 - **Dialog and state patterns:** Keep native dialogs and contextual states. Follow the existing focus, Escape, recovery and live-region rules; do not add a generic dialog, spinner, toast or state component in this first batch.
 - **Direction and visual contract:** Use Phase 1 semantic tokens, logical properties, text-first meaning, visible `:focus-visible`, preserved DOM order and native keyboard behavior. No app-wide redesign or business-logic changes.
 
 ## Implemented slice
+
+- Added `components/shared/form-field.tsx` with `FormField`, `FormLabel`, `FormControl`, `FormDescription`, and `FormMessage`. It supports controlled and uncontrolled native controls without owning their values or validation.
+- Adopted in the Admin catalog product identity slug control and Storefront checkout name, phone, email, city, and address controls. Checkout server errors now share the message ID and `aria-describedby` contract; required and optional text is visible and the existing business validation remains unchanged.
+- Contract tests cover label, description and error associations, required/optional indicators, disabled propagation, long messages, and RTL/LTR direction. These establish rendered-markup contracts; they are not browser keyboard or screenshot evidence.
+- Audit findings: Admin product/category/attribute editors use controlled native elements, fieldsets, field paths, and custom missing-information notes; settings, promotions, order fulfillment, and login use mostly native uncontrolled fields/browser validation. Checkout owns localized copy, native required/type validation, server-field error mapping, focus-on-error, and busy fieldsets. Search/filter controls are query/state controls without field-level validation. These differences support sharing associations only, not state, validation, or form layout.
 
 - Added `components/shared/button.tsx`, a native button wrapper with primary/secondary variants, a safe `type="button"` default, and a loading state that keeps its label while setting `aria-busy` and disabling repeat activation. Anchors retain their existing `.button` styling and semantics.
 - Adopted the foundation for Admin category attribute assignments and the Storefront checkout quote-review action. The existing class-based actions remain in place elsewhere to keep migration incremental.

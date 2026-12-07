@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/shared/button'
+import { FormControl, FormField } from '@/components/shared/form-field'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { money, pathFor } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
@@ -121,9 +122,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
   }
 
   const errorText: Record<Field, string> = { customerName: t.nameError, phone: t.phoneError, email: t.emailError, city: t.cityError, address: t.addressError }
-  const invalid = (field: Field) => ({ 'aria-invalid': validation.includes(field) || undefined,
-    'aria-describedby': validation.includes(field) ? 'error-' + field : undefined })
-  const errorFor = (field: Field) => validation.includes(field) && <span id={'error-' + field} className="error">{errorText[field]}</span>
+  const fieldError = (field: Field) => validation.includes(field) ? errorText[field] : undefined
   const selected = reviewed?.zone ?? deliveryZone
   const confirmDisabled = !reviewed || Boolean(busy) || quoteOnly
   return <div className="stack commerce-page">
@@ -134,9 +133,9 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
       <form className="commerce-grid" ref={form} onSubmit={place} aria-busy={Boolean(busy)}>
         <div className="stack">
           <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.contact}</legend>
-            <label>{t.name}<input name="customerName" autoComplete="name" required minLength={2} maxLength={80} {...invalid('customerName')} />{errorFor('customerName')}</label>
-            <label>{t.phone}<input name="phone" autoComplete="tel" type="tel" dir="ltr" required maxLength={40} {...invalid('phone')} />{errorFor('phone')}</label>
-            <label>{t.email}<input name="email" autoComplete="email" type="email" dir="ltr" maxLength={254} {...invalid('email')} />{errorFor('email')}</label>
+            <FormField label={t.name} required disabled={Boolean(busy)} error={fieldError('customerName')}><FormControl><input name="customerName" autoComplete="name" minLength={2} maxLength={80} /></FormControl></FormField>
+            <FormField label={t.phone} required disabled={Boolean(busy)} dir="ltr" error={fieldError('phone')}><FormControl><input name="phone" autoComplete="tel" type="tel" maxLength={40} /></FormControl></FormField>
+            <FormField label={t.email} disabled={Boolean(busy)} dir="ltr" error={fieldError('email')}><FormControl><input name="email" autoComplete="email" type="email" maxLength={254} /></FormControl></FormField>
           </fieldset>
           <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.delivery}</legend>
             <label>{t.zone}<select name="zone" autoComplete="address-level1" value={zone} onChange={event => { setZone(event.target.value); setReview(undefined) }} required>
@@ -144,8 +143,8 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
               {zones.map(item => <option key={item.code} value={item.code}>{localized(item.name, locale)} · {money(item.fee, locale)} · {item.daysMin}–{item.daysMax} {t.days}</option>)}
             </select></label>
             {selected && <small><DeliveryWindow zone={selected} locale={locale} /></small>}
-            <label>{t.city}<input name="city" required minLength={2} maxLength={60} autoComplete="address-level2" {...invalid('city')} />{errorFor('city')}</label>
-            <label>{t.address}<input name="address" required minLength={5} maxLength={200} autoComplete="street-address" {...invalid('address')} />{errorFor('address')}</label>
+            <FormField label={t.city} required disabled={Boolean(busy)} error={fieldError('city')}><FormControl><input name="city" minLength={2} maxLength={60} autoComplete="address-level2" /></FormControl></FormField>
+            <FormField label={t.address} required disabled={Boolean(busy)} error={fieldError('address')}><FormControl><input name="address" minLength={5} maxLength={200} autoComplete="street-address" /></FormControl></FormField>
             <label>{t.landmark}<input name="landmark" maxLength={500} /></label>
             <label>{t.notes}<textarea name="notes" maxLength={500} rows={3} /></label>
           </fieldset>
