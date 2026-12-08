@@ -97,11 +97,10 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
     <div className="global-search">
       <button ref={trigger} type="button" className="search-trigger" aria-label={t.title} aria-haspopup="dialog" aria-controls="store-search-dialog" onClick={open}>
         <StoreIcon name="search" />
-        <span className="search-trigger-full">{t.title}</span>
-        <span className="search-trigger-compact">{ui.search[locale]}</span>
+        <span>{ui.search[locale]}</span>
       </button>
     </div>
-    <dialog ref={dialog} id="store-search-dialog" className="search-dialog" aria-labelledby="store-search-title" onClose={closed}
+    <dialog ref={dialog} id="store-search-dialog" className="search-dialog" aria-label={t.title} onClose={closed}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.defaultPrevented || composing || event.nativeEvent.isComposing ||
             !(event.target instanceof Element) || event.target.closest('dialog[open]') !== event.currentTarget) return
@@ -112,10 +111,6 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
       }}
       onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className="search-panel">
-        <div className="search-panel-heading">
-          <h2 id="store-search-title">{t.title}</h2>
-          <IconAction icon="close" label={t.close} className="search-close" onClick={close} />
-        </div>
         <form className="search-form" role="search" onSubmit={event => {
           event.preventDefault()
           if (!query) return
@@ -124,12 +119,13 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
           router.push(listing)
         }}>
           <label htmlFor="store-search-input" className="visually-hidden">{t.title}</label>
+          <StoreIcon name="search" />
           <input ref={input} id="store-search-input" type="search" dir="auto" name="q" autoComplete="off" enterKeyHint="search"
             maxLength={searchQueryLimit} value={text} placeholder={ui.search[locale]}
             onChange={event => edit(event.target.value)}
             onCompositionStart={() => { setAttempt(previous => previous + 1); setComposing(true) }}
             onCompositionEnd={event => { edit(event.currentTarget.value); setComposing(false) }} />
-          <IconAction icon="search" label={t.all} className="search-submit" type="submit" disabled={!query} />
+          <IconAction icon="close" label={t.close} variant="quiet" className="search-close" onClick={close} />
         </form>
         <div className="search-content">
           {!query && !composing && (recent.length ? <section aria-labelledby="recent-searches">

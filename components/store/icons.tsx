@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { Spinner } from '../shared/spinner'
 
 export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
-  'search' | 'filter' | 'account' | 'minus' | 'chevron-left' | 'chevron-right'
+  'search' | 'filter' | 'account' | 'globe' | 'logout' | 'minus' | 'chevron-left' | 'chevron-right'
 
 export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -27,6 +27,8 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {name === 'search' && <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>}
     {name === 'filter' && <path d="M4 6h16M7 12h10m-7 6h4" />}
     {name === 'account' && <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></>}
+    {name === 'globe' && <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>}
+    {name === 'logout' && <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>}
     {name === 'minus' && <path d="M5 12h14" />}
     {name === 'chevron-left' && <path d="m15 18-6-6 6-6" />}
     {name === 'chevron-right' && <path d="m9 18 6-6-6-6" />}

@@ -40,7 +40,7 @@ The inventory covered `app/`, `components/`, and `styles/`. The table records re
 - Adopted the foundation for Admin category attribute assignments and the Storefront checkout quote-review action. The existing class-based actions remain in place elsewhere to keep migration incremental.
 - Updated `IconAction` so `loading` disables button-mode actions. Existing `loading` callers may continue to pass `disabled`; link actions and their API are unchanged.
 - Added server-rendering contract tests for native element type, default/submit semantics, variants, loading and accessible names. No new dependencies or business/API changes were introduced.
-- DS2 visual and keyboard acceptance remains blocked. Edge and Chrome exited before a loopback CDP endpoint became available, and no isolated local PostgreSQL/app target could be established. No browser scenarios or screenshots were produced; details are in the [acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
+- The four-view DS2 browser matrix now passes in an isolated loopback environment: English/Arabic checkout at 390px, English/Arabic Admin catalog forms at 1440px, keyboard activation and focus, field associations and states, and overflow checks. Screen-reader and physical-touch checks remain open; details and captures are in the [acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
 - Other Phase 2 work includes shared field/validation patterns, native select/checkbox conventions, badge/status guidance, and further dialog/loading/empty/error patterns only when a safe common contract is demonstrated.
 
 ## Shared interaction contract

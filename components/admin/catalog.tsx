@@ -459,7 +459,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
         <p>{tr('Set each SKU, pack, price and stock directly below. Health & Wellness variants still require owner approval.')}</p>
       </section>
       <fieldset className="stack"><legend>{tr('Product identity')}</legend>
-        <div className="controls">
+        <div className="controls admin-product-identity-grid">
           <FormField label={admin.slug} required><FormControl><input data-field-path="product.slug" value={product.slug} readOnly={entry.version !== 0} onChange={event => update({ slug: event.target.value })} /></FormControl></FormField>
           <label>{admin.category}<select data-field-path="product.category" value={product.category} onChange={event => {
             const category = event.target.value

@@ -8,6 +8,7 @@ import type { Role } from '@/lib/catalog/types'
 import { adminCopy, translateAdmin, type AdminLocale } from './copy'
 import { admin as englishAdmin, request } from './shared'
 import { Button } from '@/components/shared/button'
+import { StoreIcon } from '@/components/store/icons'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; setLocale: (locale: AdminLocale) => void }>({ locale: 'en', setLocale: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -75,6 +76,7 @@ export function AdminSession({ role }: { role: Role }) {
   const copy = adminCopy[locale].shell
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const accountMenu = useRef<HTMLDetailsElement>(null)
   const languageMenu = useRef<HTMLDetailsElement>(null)
   const languageTrigger = useRef<HTMLElement | null>(null)
   const logoutDialog = useRef<HTMLDialogElement>(null)
@@ -97,30 +99,49 @@ export function AdminSession({ role }: { role: Role }) {
     }
   }
   return <div className="admin-session">
-    <details className="admin-language-menu" ref={languageMenu} onKeyDown={event => {
+    <details className="admin-account-menu" ref={accountMenu} onKeyDown={event => {
       if (event.key === 'Escape') {
-        if (languageMenu.current) languageMenu.current.open = false
-        languageTrigger.current?.focus()
+        if (accountMenu.current) accountMenu.current.open = false
+        accountMenu.current?.querySelector('summary')?.focus()
       }
     }}>
-      <summary ref={languageTrigger} aria-label={copy.languageLabel}>
-        <span>{copy.languageTitle}</span><span aria-hidden="true">⌄</span>
+      <summary className="admin-account-trigger" aria-label={copy.accountMenu}>
+        <StoreIcon name="account" />
+        <span>{role === 'owner' ? copy.owner : copy.staff}</span>
+        <span className="admin-account-chevron" aria-hidden="true">›</span>
       </summary>
-      <div className="admin-language-options">
-        <button type="button" aria-pressed={locale === 'en'} onClick={() => {
-          chooseLocale('en')
-        }}>{copy.english}</button>
-        <button type="button" aria-pressed={locale === 'ar'} onClick={() => {
-          chooseLocale('ar')
-        }}>{copy.arabic}</button>
+      <div className="admin-account-options">
+        <details className="admin-language-menu" ref={languageMenu} onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            if (languageMenu.current) languageMenu.current.open = false
+            languageTrigger.current?.focus()
+          }
+        }}>
+          <summary ref={languageTrigger} aria-label={copy.languageLabel}>
+            <StoreIcon name="globe" /><span>{copy.languageTitle}</span><span className="admin-language-chevron" aria-hidden="true">›</span>
+          </summary>
+          <div className="admin-language-options">
+            <button type="button" aria-pressed={locale === 'en'} onClick={() => chooseLocale('en')}>{copy.english}</button>
+            <button type="button" aria-pressed={locale === 'ar'} onClick={() => chooseLocale('ar')}>{copy.arabic}</button>
+          </div>
+        </details>
+        <Link className="admin-account-option" href="/admin/profile" onClick={() => {
+          if (accountMenu.current) accountMenu.current.open = false
+        }}>
+          <StoreIcon name="account" /><span>{copy.profile}</span>
+        </Link>
+        <Button type="button" variant="secondary" className="admin-account-logout" disabled={busy}
+          onClick={() => {
+            if (accountMenu.current) accountMenu.current.open = false
+            setMessage('')
+            logoutDialog.current?.showModal()
+          }}>
+          <StoreIcon name="logout" /><span>{copy.signOut}</span>
+        </Button>
       </div>
     </details>
-    <div className="admin-session-meta">
-      <span className="admin-chip">{role === 'owner' ? copy.owner : copy.staff}</span>
-      <Link href="/">{copy.store}</Link>
-    </div>
-    <Button type="button" variant="secondary" className="admin-signout-trigger" disabled={busy}
-      onClick={() => { setMessage(''); logoutDialog.current?.showModal() }}>{copy.signOut}</Button>
     <dialog className="admin-logout-dialog" ref={logoutDialog} aria-labelledby="admin-logout-title" aria-describedby="admin-logout-description">
       <div className="admin-logout-heading">
         <h2 id="admin-logout-title">{copy.logoutTitle}</h2>

@@ -1,7 +1,7 @@
 # DS2 visual and keyboard acceptance
 
 **Assessment date:** 8 December 2026  
-**Status:** Blocked; DS2 remains open.
+**Status:** The required browser matrix passed in an isolated loopback environment. DS2 remains open for a physical touch/browser check and screen-reader spot checks.
 
 ## Scope reviewed
 
@@ -10,28 +10,28 @@ The existing Button, IconAction and FormField foundations, the checkout and Admi
 ## Browser tooling investigation
 
 - Microsoft Edge 158 and Google Chrome 158 are installed. Node 22 exposes the built-in WebSocket API, and `tests/search.browser.mjs` demonstrates the repository's CDP interaction pattern. No Playwright, Puppeteer or `ws` package is installed.
-- A headless launch of each browser with a fresh task-specific profile and loopback-only CDP port was attempted. Both browser processes exited before the expected listener became available. No browser session or application page was controlled.
-- Docker is installed, but its daemon is not running. No PostgreSQL listener was available on the checked local ports. PostgreSQL 18 executables are installed; the existing local runbook records that fresh `initdb` failed in this execution context because Windows token creation returned errors 87 and 3, and explicitly says not to retry there. No local database was created or started for this assessment.
-- No app server, migration, seed or database write was run. Next.js reports loading `.env.local` during `next build`; for the successful build, the process-scoped `DATABASE_URL` was explicitly overridden to the unreachable loopback address `127.0.0.1:1`, so the build could not target Neon or another remote database. Neon Development, Preview and Production were not accessed.
+- The initial attempt documented below failed before CDP became available. A subsequent task-specific setup successfully started PostgreSQL on `127.0.0.1:55434`, seeded a fresh `qawam_demo_ds2` database, created a synthetic Owner, and ran the app on `127.0.0.1:3188`. Chrome 158 ran with a fresh profile and CDP bound to `127.0.0.1:9340`. A live PostgreSQL activity query confirmed the app session was `qawam_demo_ds2` on loopback.
+- The app returned 27 synthetic catalog records. No existing PostgreSQL service/data directory, `.env.local` database target, Neon Development, Preview, or Production was used. No order was submitted; the browser exercised quote review only.
+- An earlier Edge/Chrome launch attempt exited before CDP; an earlier fresh PostgreSQL initialization attempt also failed in its initial execution context. The later isolated setup succeeded, so those earlier failures no longer block the four-view matrix.
 
 ## Required browser matrix
 
 | Scenario | Result |
 | --- | --- |
-| Arabic checkout at 390px | Not run; no isolated app server/browser session. |
-| English checkout at 390px | Not run; no isolated app server/browser session. |
-| Arabic Admin catalog form at desktop | Not run; no isolated app server or authenticated synthetic account. |
-| English Admin catalog form at desktop | Not run; no isolated app server or authenticated synthetic account. |
-| Tab, Shift+Tab, Enter, Space, visible focus, and IconAction access | Not run in a browser. Existing source and contract tests do not establish browser keyboard acceptance. |
-| Label associations, required/optional, disabled/invalid, and RTL/LTR | Source and contract tests cover representative markup; requested browser inspection remains unverified. |
-| Mobile/desktop overflow and RTL focus order | Not measured in this assessment. |
+| Arabic checkout at 390px | Passed. RTL direction, localized optional marker, five associated fields, required states and 375px document width within the 390px viewport. |
+| English checkout at 390px | Passed. LTR direction, localized optional marker, five associated fields, required states and no horizontal overflow. |
+| Arabic Admin catalog form at desktop | Passed at 1440px. RTL direction, two-column Product identity grid, associated required slug, Tab/Shift+Tab focus order and visible outline. |
+| English Admin catalog form at desktop | Passed at 1440px. LTR direction, two-column Product identity grid, associated required slug, Tab/Shift+Tab focus order and visible outline. |
+| Tab, Shift+Tab, Enter, Space, visible focus, and IconAction access | Passed. Enter and Space activated the search close `IconAction`; Tab/Shift+Tab moved between Admin form controls; focus outlines were visible. Escape closed the search dialog. |
+| Label associations, required/optional, disabled/invalid, and RTL/LTR | Passed. Checkout label `for`/input IDs and `aria-describedby` references matched; required and localized optional markers rendered; held quote requests set fieldset controls and the loading Button disabled/busy; native validation focused the first required field. |
+| Mobile/desktop overflow and RTL focus order | Passed for the requested viewports. Checkout at 390px had no document overflow; Admin at 1440px had no overflow. Arabic Admin Tab traversal followed the logical field order. |
 
-No screenshots were captured. Existing Admin localization screenshots are prior DS3 evidence and do not cover this DS2 matrix.
+Captured screenshots and the repeatable CDP runner are in [`docs/evidence/ds2-visual-keyboard/`](ds2-visual-keyboard/) and [`tests/ds2-acceptance.browser.mjs`](../../tests/ds2-acceptance.browser.mjs).
 
 ## Automated verification
 
-TypeScript typecheck and ESLint passed. Vitest passed 85 tests across 16 files; 10 database-backed tests in 3 files were skipped. The production build passed with the loopback-only `DATABASE_URL` override described above. `git diff --check` passed. These checks do not replace the missing browser acceptance.
+TypeScript typecheck, ESLint, and production build passed. Vitest passed 85 tests across 16 files; 10 database-backed tests in 3 files were skipped. The build used `DATABASE_URL=postgresql://127.0.0.1:1/unreachable` for that process so it could not target the `.env.local` database. `git diff --check` passed after the evidence update.
 
 ## Exit requirement
 
-Resume only when an approved execution context can start a fresh loopback-only PostgreSQL database and an isolated browser with working local CDP (or an equivalent browser automation runner). Use synthetic products and accounts, capture the four requested views, execute the keyboard and state matrix, inspect page overflow, and record the actual screenshots and outcomes. Do not mark DS2 complete before that evidence exists.
+The requested four-view browser matrix is complete. Before closing DS2 entirely, perform screen-reader spot checks and verify touch scrolling in a physical or non-headless device browser. Admin mobile-specific component acceptance remains part of the broader Phase 6/7 reviews.

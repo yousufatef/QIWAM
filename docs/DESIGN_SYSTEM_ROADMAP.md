@@ -24,7 +24,7 @@
 
 ## Phase 2 — Shared primitives and component rules
 
-**Status: In progress.** The inventory and contracts are recorded in `COMPONENT_GUIDELINES.md`. Button and FormField foundations have contract tests and limited Admin/Storefront adoption. The optional marker accepts localized text and Arabic checkout supplies Arabic copy. Browser visual, keyboard, and device verification remains open; the 8 December browser setup attempts and exact blocker are recorded in [`docs/evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md`](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
+**Status: In progress.** The inventory and contracts are recorded in `COMPONENT_GUIDELINES.md`. Button and FormField foundations have contract tests and limited Admin/Storefront adoption. The optional marker accepts localized text and Arabic checkout supplies Arabic copy. The four-view browser matrix now passes for checkout and Admin catalog forms in English/Arabic, including keyboard, field state, focus and overflow checks. Physical touch and screen-reader checks remain open; outcomes and screenshots are recorded in [`docs/evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md`](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
 
 - **Scope:** Align button hierarchy, field/error treatment, badges, panels, state containers, native dialogs, table wrappers and icon actions with the approved tokens. Add abstraction only where repeated behavior requires it.
 - **Affected files:** `styles/globals.scss`, `components/store/icons.tsx`, shared field/action components under `components/admin`, Storefront/Admin state components.
@@ -83,7 +83,7 @@
 
 ## Current stop point
 
-Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. The optional marker now supports Arabic copy. Current Admin localization route acceptance is complete with browser evidence; follow-up runtime error and long validation-message checks remain under A12 and quality assurance. The required DS2 browser acceptance remains open because no isolated local app/database and browser CDP session could be established on 8 December; see the [acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md). Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. Code tests do not count as visual acceptance.
+Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. The optional marker now supports Arabic copy. The DS2 four-view browser matrix has passed in a fresh loopback environment; physical touch and screen-reader checks remain open. Current Admin localization route acceptance is complete with browser evidence; follow-up runtime error and long validation-message checks remain under A12 and quality assurance. Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. Code tests do not count as visual acceptance.
 
 ### Separate follow-up acceptance checks
 

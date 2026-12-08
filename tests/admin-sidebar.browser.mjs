@@ -79,7 +79,8 @@ async function screenshot(filename) {
 async function chooseLocale(nextLocale) {
   const currentLocale = await evaluate(`localStorage.getItem('qawam.admin.locale') === 'ar' ? 'ar' : 'en'`)
   const selected = nextLocale === currentLocale ? 'true' : 'false'
-  await evaluate(`if (!document.querySelector('.admin-language-menu').open) document.querySelector('.admin-language-menu > summary').click();
+  await evaluate(`if (!document.querySelector('.admin-account-menu').open) document.querySelector('.admin-account-menu > summary').click();
+    if (!document.querySelector('.admin-language-menu').open) document.querySelector('.admin-language-menu > summary').click();
     document.querySelector('.admin-language-options button[aria-pressed="${selected}"]').click()`)
   await wait(`document.documentElement.lang === '${nextLocale}' && document.documentElement.dir === '${nextLocale === 'ar' ? 'rtl' : 'ltr'}'`,
     `${nextLocale} language/direction did not apply`)
@@ -118,6 +119,36 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.admin-session').length`), 1, 'Sidebar controls are duplicated')
   assert.equal(await evaluate(`document.querySelector('.admin-session').closest('.admin-sidebar') !== null`), true)
   assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true, 'Desktop document has horizontal overflow')
+
+  await evaluate(`document.querySelector('.admin-account-menu > summary').click()`)
+  await wait(`document.querySelector('.admin-account-menu[open] .admin-account-options')`, 'Account menu did not open')
+  const accountOptions = await evaluate(`document.querySelector('.admin-account-options').innerText`)
+  assert.match(accountOptions, /Language/)
+  assert.match(accountOptions, /Profile/)
+  assert.match(accountOptions, /Log out/)
+  await screenshot('account-menu-en.png')
+  await evaluate(`document.querySelector('.admin-account-options a[href="/admin/profile"]').click()`)
+  await wait(`location.pathname === '/admin/profile' && document.querySelector('.admin-profile-card')`, 'Profile page did not load')
+  const profileState = await evaluate(`({name:document.querySelector('.admin-profile-card dd')?.textContent.trim(),
+    email:document.querySelector('.admin-profile-card dd bdi')?.textContent.trim(),
+    fields:document.querySelectorAll('.admin-profile-card dt').length})`)
+  assert.equal(profileState.name, 'Sidebar QA Owner')
+  assert.equal(profileState.email, 'sidebar-owner@example.test')
+  assert.equal(profileState.fields, 3)
+  await send('Page.navigate', { url: `${origin}/admin/products` })
+  await wait(`location.pathname === '/admin/products' && document.querySelector('.admin-table')`, 'Admin products page did not reload')
+
+  await send('Page.navigate', { url: `${origin}/admin/products/whey-isolate` })
+  await wait(`location.pathname === '/admin/products/whey-isolate' && document.querySelector('.admin-product-identity-grid')`, 'Product identity editor did not load')
+  const desktopIdentityColumns = await evaluate(`new Set([...document.querySelector('.admin-product-identity-grid').children].map(child => Math.round(child.getBoundingClientRect().left))).size`)
+  assert.equal(desktopIdentityColumns, 2, `Large product identity layout is not two columns: ${await evaluate(`getComputedStyle(document.querySelector('.admin-product-identity-grid')).gridTemplateColumns`)} / ${await evaluate(`innerWidth`)}`)
+  await viewport(390, 844, true)
+  const mobileIdentityColumns = await evaluate(`new Set([...document.querySelector('.admin-product-identity-grid').children].map(child => Math.round(child.getBoundingClientRect().left))).size`)
+  assert.equal(mobileIdentityColumns, 1, 'Mobile product identity layout is not one column')
+  assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth`), true, 'Mobile product editor has horizontal overflow')
+  await viewport(1440, 900)
+  await send('Page.navigate', { url: `${origin}/admin/products` })
+  await wait(`location.pathname === '/admin/products' && document.querySelector('.admin-table')`, 'Admin products page did not reload after form layout check')
 
   await viewport(1280, 540)
   const initialScroll = await evaluate(`(() => { const n=document.querySelector('.admin-sidebar-scroll'), w=document.querySelector('.admin-workspace');
@@ -192,24 +223,25 @@ try {
   assert.equal(mobileEnglish.direction, 'ltr')
   await screenshot('mobile-en.png')
 
-  await evaluate(`document.querySelector('.admin-signout-trigger').click()`)
+  await evaluate(`document.querySelector('.admin-account-logout').click()`)
   await wait(`document.querySelector('.admin-logout-dialog')?.open`, 'Logout confirmation did not open')
   await screenshot('logout-confirmation-en.png')
   await evaluate(`document.querySelector('.admin-logout-close').click()`)
   assert.equal(await evaluate(`document.querySelector('.admin-logout-dialog').open`), false, 'Dialog close button did not close the confirmation')
   assert.equal(await evaluate(`location.pathname.startsWith('/admin/')`), true, 'Closing confirmation signed out unexpectedly')
-  await evaluate(`document.querySelector('.admin-signout-trigger').click()`)
+  await evaluate(`document.querySelector('.admin-account-logout').click()`)
   await wait(`document.querySelector('.admin-logout-dialog')?.open`, 'Logout confirmation did not reopen')
   await evaluate(`[...document.querySelectorAll('.admin-logout-actions button')].find(button=>button.textContent.trim()==='Cancel').click()`)
   assert.equal(await evaluate(`document.querySelector('.admin-logout-dialog').open`), false, 'Cancel did not close the confirmation')
-  await evaluate(`document.querySelector('.admin-signout-trigger').click()`)
+  await evaluate(`document.querySelector('.admin-account-logout').click()`)
   await wait(`document.querySelector('.admin-logout-dialog')?.open`, 'Logout confirmation did not reopen for sign out')
-  await evaluate(`[...document.querySelectorAll('.admin-logout-actions button')].find(button=>button.textContent.trim()==='Sign out').click()`)
+  await evaluate(`[...document.querySelectorAll('.admin-logout-actions button')].find(button=>button.textContent.trim()==='Log out').click()`)
   await wait(`location.pathname === '/admin/login'`, 'Confirm sign out did not return to Admin login')
 
   console.log(JSON.stringify({
     result: 'passed',
-    checks: ['top bar removed', 'single sidebar session controls', 'hidden vertical scrollbar', 'sidebar wheel scrolling',
+    checks: ['top bar removed', 'Language/Profile/Log Out account menu', 'read-only profile details',
+      'product identity one-column mobile and two-column desktop', 'single sidebar session controls', 'hidden vertical scrollbar', 'sidebar wheel scrolling',
       'independent workspace scrolling', 'keyboard focus and scroll visibility', 'English and Arabic direction/persistence',
       'mobile horizontal nav and overflow', 'logout close/cancel/confirm',
       ...(desktopSidebarTouch.verified ? ['desktop sidebar touch scrolling'] : []),
@@ -220,7 +252,9 @@ try {
     mobileArabic,
     mobileNavTouch,
     mobileEnglish,
-    screenshots: ['desktop-en.png', 'desktop-ar.png', 'mobile-ar.png', 'mobile-en.png', 'logout-confirmation-en.png'],
+    profile: profileState,
+    productIdentityColumns: { mobile: mobileIdentityColumns, desktop: desktopIdentityColumns },
+    screenshots: ['account-menu-en.png', 'desktop-en.png', 'desktop-ar.png', 'mobile-ar.png', 'mobile-en.png', 'logout-confirmation-en.png'],
   }, null, 2))
 } finally {
   socket.close()

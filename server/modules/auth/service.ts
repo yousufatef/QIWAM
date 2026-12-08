@@ -55,3 +55,12 @@ export async function session(token?: string): Promise<Actor | undefined> {
 export async function revokeSessions(actor: Actor) {
   await database().update(adminUsers).set({ tokenVersion: sql`${adminUsers.tokenVersion} + 1` }).where(eq(adminUsers.id, actor.id))
 }
+
+export async function adminProfile(id: string) {
+  const [profile] = await database().select({
+    name: adminUsers.name,
+    email: adminUsers.email,
+    role: adminUsers.role,
+  }).from(adminUsers).where(eq(adminUsers.id, id)).limit(1)
+  return profile
+}

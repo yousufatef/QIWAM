@@ -3,14 +3,16 @@ export type AdminLocale = 'en' | 'ar'
 export const adminCopy = {
   en: {
     shell: {
-      languageTitle: 'Language', english: 'English', arabic: 'Arabic', logoutTitle: 'Sign out?', closeLogout: 'Close sign out confirmation',
-      logoutDescription: 'You will be signed out and redirected to the Admin sign-in page.', cancel: 'Cancel', confirmSignOut: 'Sign out',
+      languageTitle: 'Language', english: 'English', arabic: 'Arabic', accountMenu: 'Open account menu', profile: 'Profile',
+      logoutTitle: 'Log out?', closeLogout: 'Close log out confirmation',
+      logoutDescription: 'You will be logged out and redirected to the Admin sign-in page.', cancel: 'Cancel', confirmSignOut: 'Log out',
       navigation: 'Admin navigation', skip: 'Skip to content', overview: 'Overview', orders: 'Orders', departments: 'Departments',
       categories: 'Categories', brands: 'Brands', products: 'Products', inventory: 'Inventory & pricing', attributes: 'Category attributes',
       verification: 'Health & Wellness verification', delivery: 'Delivery zones', promos: 'Promotions', owner: 'Owner', staff: 'Staff',
-      store: 'View store', signOut: 'Sign out', signingOut: 'Signing out…', language: 'العربية', languageLabel: 'Switch Admin language to Arabic',
+      store: 'View store', signOut: 'Log out', signingOut: 'Logging out…', language: 'العربية', languageLabel: 'Switch Admin language to Arabic',
       failed: 'The request failed.', loading: 'Loading…',
     },
+    profilePage: { title: 'Profile', description: 'View your Admin account details.', name: 'Name', email: 'Email', role: 'Role', store: 'View store' },
     dashboard: {
       title: 'Catalog overview', intro: 'Manage the products, content, and SKU records that support your storefront.', newProduct: 'New product',
       productRecords: 'Product records', published: 'published', draft: 'in draft', variantRecords: 'Variant records', inventory: 'Open inventory and pricing',
@@ -77,7 +79,8 @@ export const adminCopy = {
   },
   ar: {
     shell: {
-      languageTitle: 'اللغة', english: 'الإنجليزية', arabic: 'العربية', logoutTitle: 'تسجيل الخروج؟', closeLogout: 'إغلاق تأكيد تسجيل الخروج',
+      languageTitle: 'اللغة', english: 'الإنجليزية', arabic: 'العربية', accountMenu: 'فتح قائمة الحساب', profile: 'الملف الشخصي',
+      logoutTitle: 'تسجيل الخروج؟', closeLogout: 'إغلاق تأكيد تسجيل الخروج',
       logoutDescription: 'سيتم تسجيل خروجك وإعادتك إلى صفحة تسجيل الدخول للإدارة.', cancel: 'إلغاء', confirmSignOut: 'تسجيل الخروج',
       navigation: 'قائمة الإدارة', skip: 'انتقل إلى المحتوى', overview: 'نظرة عامة', orders: 'الطلبات', departments: 'الأقسام',
       categories: 'الفئات', brands: 'العلامات التجارية', products: 'المنتجات', inventory: 'المخزون والأسعار', attributes: 'سمات الفئات',
@@ -85,6 +88,7 @@ export const adminCopy = {
       store: 'عرض المتجر', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…', language: 'English', languageLabel: 'تغيير لغة الإدارة إلى الإنجليزية',
       failed: 'تعذر إكمال الطلب.', loading: 'جارٍ التحميل…',
     },
+    profilePage: { title: 'الملف الشخصي', description: 'عرض تفاصيل حساب الإدارة.', name: 'الاسم', email: 'البريد الإلكتروني', role: 'الدور', store: 'عرض المتجر' },
     dashboard: {
       title: 'نظرة عامة على الكتالوج', intro: 'أدر المنتجات والمحتوى وسجلات وحدات التخزين التي تدعم متجرك.', newProduct: 'إضافة منتج',
       productRecords: 'سجلات المنتجات', published: 'منشور', draft: 'مسودة', variantRecords: 'سجلات وحدات التخزين', inventory: 'فتح المخزون والأسعار',

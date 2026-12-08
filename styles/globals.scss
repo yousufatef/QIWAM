@@ -101,9 +101,8 @@ td, th { padding: .75rem; border-block-end: 1px solid var(--line); text-align: s
 .brand-mark i:nth-child(2) { height: 1rem; }
 .global-search { min-inline-size: 0; }
 .global-search .search-trigger { inline-size: 100%; justify-content: start; gap: .85rem; padding-inline: 1rem;
-  background: var(--canvas); border: 1px solid var(--field-line); border-radius: 10rem; color: var(--text); text-align: start; }
+  background: var(--canvas); border: 1px solid var(--field-line); border-radius: var(--radius-control); color: var(--text); text-align: start; }
 .global-search .search-trigger:hover { background: var(--accent-soft); }
-.search-trigger-compact { display: none; }
 .store-tools { justify-content: flex-end; }
 .store-tools > a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
 .store-tools a, .store-nav a { text-decoration: none; color: var(--text); font-weight: 650; white-space: nowrap; }
@@ -123,8 +122,6 @@ td, th { padding: .75rem; border-block-end: 1px solid var(--line); text-align: s
   .store-toolbar > .wordmark { min-block-size: 2.75rem; }
   .store-toolbar > .wordmark img { inline-size: clamp(6rem, 22vw, 9rem); block-size: auto; }
   .global-search .search-trigger { gap: .65rem; padding-inline: .75rem; }
-  .search-trigger-full { display: none; }
-  .search-trigger-compact { display: inline; }
   .store-tools { grid-column: 1 / -1; flex-wrap: nowrap; justify-content: space-between; gap: .5rem; }
   .store-tools > :is(a, button) { min-inline-size: 2.75rem; justify-content: center; }
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 1rem; }

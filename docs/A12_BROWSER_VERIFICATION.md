@@ -1,6 +1,6 @@
 # A12 authenticated browser verification setup
 
-Status: proposed isolated A12 setup; no A12-specific database or accounts have been created. A separate Admin Sidebar verification used its own disposable root/database and synthetic Owner, then stopped them after capturing evidence; it does not count as A12 verification.
+Status: the manual setup recipe below is historical and was superseded on 8 December 2026 by a disposable loopback environment documented in [A12 browser acceptance](evidence/A12_BROWSER_ACCEPTANCE.md). Owner and Staff editor recovery flows and an Owner category assignment save passed. The A12 task remains open for Staff role-boundary checks and broader destructive-action keyboard confirmations. Do not rerun the old setup commands against a live environment.
 
 ## Findings
 
@@ -295,4 +295,4 @@ Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
 
 ## Provisioning status and remaining work
 
-A12's documented environment remains unprovisioned. A separate sidebar-only environment was created under `%TEMP%\qawam-admin-sidebar-20261208`, using database `qawam_demo_sidebar`, and stopped after the browser run; its synthetic account and screenshots are not A12 editor/authorization evidence. The previous sandbox attempt failed because `initdb` could not create/re-execute its restricted Windows token (errors 87 and 3); an escalated attempt could not access the sandbox-owned workspace path. Do not retry in that context. Run the commands above only from an approved local Windows execution context with PostgreSQL `initdb` token creation permission and access to a fresh `%TEMP%` directory. Do not use the existing PostgreSQL service/data directory, Neon, or production. A12 remains open; this runbook is not verification evidence.
+A disposable local A12 environment was provisioned and used on 8 December 2026; see the acceptance record for results and screenshot evidence. The detailed setup commands above describe an earlier proposed environment and no longer match the verified port/database. Do not use them as cleanup instructions for the completed run. The ignored `.env.local`, existing PostgreSQL service/data directory, Neon, and Production were not used.
