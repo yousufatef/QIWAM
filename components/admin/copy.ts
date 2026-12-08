@@ -189,6 +189,16 @@ const uiTextAr: Record<string, string> = {
 }
 
 const adminExtraAr: Record<string, string> = {
+  'Ready for commercial publication': 'جاهز للنشر التجاري',
+  'Not ready for commercial publication': 'غير جاهز للنشر التجاري',
+  'Bilingual product name and description': 'اسم المنتج ووصفه متوفران باللغتين',
+  'Existing brand selected': 'تم اختيار علامة تجارية مسجلة',
+  'Secure image with English and Arabic alt text': 'صورة آمنة مع وصف بديل بالعربية والإنجليزية',
+  'Active SKU has positive price and available stock': 'رمز SKU نشط بسعر موجب ومخزون متاح',
+  'Category and SKU requirements are valid': 'متطلبات الفئة وSKU مستوفاة',
+  'Exact SKU approvals are current': 'اعتمادات SKU المحددة سارية',
+  'Demo fixtures are not approved for commercial publication': 'بيانات العرض التجريبية غير معتمدة للنشر التجاري',
+  'Category rules need attention': 'تحتاج قواعد الفئة إلى مراجعة',
   'Upload image': 'رفع صورة',
   'Uploading image…': 'جارٍ رفع الصورة…',
   'Image uploaded. Save the form to keep it.': 'تم رفع الصورة. احفظ النموذج للاحتفاظ بها.',

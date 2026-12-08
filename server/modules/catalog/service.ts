@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { categories, defaultTaxonomy } from '../../../config/catalog'
 import { demoBrandSlug, demoImagePath, demoSkuPrefix, loopbackDemoEnabled, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture } from '../../../config/demo'
 import { validateProduct, wellness } from '../../../lib/catalog/rules'
+import { publicationReadiness } from '../../../lib/catalog/readiness'
 import type { Actor, Product, PublicProduct, TaxonomyRecord, Variant, Verification } from '../../../lib/catalog/types'
 import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
@@ -256,6 +257,14 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
   }
   const problems = validateProduct(product, await assigned(tx, product.category))
   if (problems.length) throw new CatalogError(422, 'INVALID_CATALOG_PRODUCT', problems)
+  if (product.active && !existing?.payload.active && !fixture) {
+    const brands = (await tx.select({ slug: catalogBrands.slug }).from(catalogBrands)).map(brand => brand.slug)
+    const checks = await verifyRecords(tx, product.variants.map(variant => variant.id))
+    const readiness = publicationReadiness(product, await assigned(tx, product.category), brands,
+      [...checks].map(([variantId, record]) => ({ variantId, current: isCurrentApproval(product, product.variants.find(variant => variant.id === variantId)!, record) })))
+    const blockers = readiness.checks.filter(check => !check.ready).map(check => check.key)
+    if (blockers.length) throw new CatalogError(422, 'PUBLICATION_NOT_READY', blockers)
+  }
   const storedVariants = existing ? await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)) : []
   const previousMedia = collectPublicIds([
     ...(existing?.payload.images ?? []),
@@ -289,6 +298,10 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
     }
     if (wellness(product) && variant.active && !isCurrentApproval(product, variant, oldApproval)) {
       throw new CatalogError(422, 'SKU_REQUIRES_VERIFICATION', variant.sku)
+    }
+    if (product.active && variant.active && product.type === 'vitamin-c' &&
+        (!variant.vitaminCReview || variant.vitaminCReview.fingerprint !== vitaminCFingerprint(product, variant))) {
+      throw new CatalogError(422, 'VITAMIN_C_REQUIRES_REVIEW', variant.sku)
     }
   }
   const { id, slug, brand, category, variants, ...productPayload } = product

@@ -12,6 +12,7 @@ import { Pagination } from './pagination'
 import { IconAction } from '@/components/store/icons'
 import { attributes, categories, flavorLabels, goals, productForms } from '@/config/catalog'
 import { wellness } from '@/lib/catalog/rules'
+import { publicationReadiness } from '@/lib/catalog/readiness'
 import type { Copy, Product, Role, TaxonomyRecord, Variant, Verification } from '@/lib/catalog/types'
 import { AttributeInput, Bilingual, emptyCopy, FactsEditor, ImagesEditor, NumberField } from './fields'
 import { admin as englishAdmin, evidenceLabels, request } from './shared'
@@ -428,6 +429,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   }
   if (!entry || !product || !definition) return null
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))
+  const readiness = publicationReadiness(product as Product, options[product.category] ?? definition.optional, brands.map(brand => brand.slug), entry.verification ?? [])
   if (area === 'evidence') return <div className="stack">
     <p>{tr(admin.auditHint)} {tr('Evidence is private. An owner must approve the current SKU before it can be made available.')}</p>
     <Link href={'/admin/products/' + encodeURIComponent(product.slug)}>{tr('Open product editor')}</Link>
@@ -454,6 +456,9 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       }
     }} aria-busy={busy}>
       <section className="panel stack"><h2>{tr('Product readiness')}</h2>
+        <p role="status">{readiness.ready ? tr('Ready for commercial publication') : tr('Not ready for commercial publication')}</p>
+        <ul>{readiness.checks.map(check => <li key={check.key}>{check.ready ? '✓' : '•'} {tr(check.key)}</li>)}</ul>
+        {readiness.categoryProblems.length > 0 && <p className="admin-note">{tr('Category rules need attention')}: {readiness.categoryProblems.join(', ')}</p>}
         {!product.variants.some(item => item.active) && <p className="admin-note">{tr('Publication requires at least one eligible active variant.')}</p>}
         {missingAttributes.length > 0 && <p className="admin-note">{tr('Required attributes missing')} · {missingAttributes.map(code => attributes[code].label[locale]).join('، ')}</p>}
         <p>{tr('Set each SKU, pack, price and stock directly below. Health & Wellness variants still require owner approval.')}</p>
@@ -509,7 +514,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
         </fieldset>
         <fieldset className="row"><legend>{tr('Visibility and merchandising')}</legend>
           {(['featured', 'imported', 'vegan', 'active'] as const).map(field => <label className="inline" key={field}>
-            <input type="checkbox" checked={Boolean(product[field])} onChange={event => update({ [field]: event.target.checked })} />
+            <input type="checkbox" checked={Boolean(product[field])} disabled={field === 'active' && !product.active && !readiness.ready} onChange={event => update({ [field]: event.target.checked })} />
             {admin[field === 'active' ? 'published' : field]}
           </label>)}
         </fieldset>

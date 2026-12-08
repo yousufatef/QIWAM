@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { publicationReadiness } from '../lib/catalog/readiness'
+import type { Product } from '../lib/catalog/types'
+
+const product: Product = {
+  id: 'p1', slug: 'sample', category: 'facial-cleansers', type: 'gentle-hydrating', brand: 'brand-a',
+  title: { en: 'Cleanser', ar: 'منظف' }, description: { en: 'Description', ar: 'وصف' },
+  images: [{ url: 'https://example.test/image.webp', alt: { en: 'Bottle', ar: 'عبوة' } }],
+  goals: [], attributes: { skinType: ['normal'] }, facts: [], variants: [{ id: 'v1', sku: 'SKU-1', pack: { amount: 100, unit: 'mL' }, price: 100, stock: 2, images: [], sortOrder: 0, active: true }],
+  featured: false, imported: false, sortOrder: 0, active: false, createdAt: '2026-01-01T00:00:00.000Z',
+}
+
+describe('commercial publication readiness', () => {
+  it('identifies complete content and valid catalog data', () => {
+    const result = publicationReadiness(product, ['skinType'], ['brand-a'])
+    expect(result.ready, JSON.stringify(result)).toBe(true)
+    expect(result.checks.every(check => check.ready)).toBe(true)
+  })
+
+  it('blocks incomplete bilingual content, media, brand, price, and stock', () => {
+    const result = publicationReadiness({ ...product, title: { en: '', ar: '' }, brand: undefined, images: [], variants: [{ ...product.variants[0], price: 0, stock: 0 }] }, [], [])
+    expect(result.ready).toBe(false)
+    expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('Existing brand selected')
+    expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('Active SKU has positive price and available stock')
+  })
+
+  it('never treats demo SKU fixtures as commercially approved', () => {
+    const result = publicationReadiness({ ...product, variants: [{ ...product.variants[0], sku: 'DEMO-SKU' }] }, [], ['brand-a'])
+    expect(result.ready).toBe(false)
+    expect(result.checks.find(check => check.key === 'Demo fixtures are not approved for commercial publication')?.ready).toBe(false)
+  })
+})
