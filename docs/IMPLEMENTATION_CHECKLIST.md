@@ -1,6 +1,6 @@
 # Qawam implementation checklist
 
-Reconciled **8 December 2026** against the [original specification](../i-need-to-make-lucky-kurzweil-of-0774055a-3f03-42a5-9d24-6d4f2d1e7d39.md), later business-model decision, current source, read-only Development checks, and recorded browser and integration results. Open task IDs map to the [remaining-work roadmap](PROJECT_ROADMAP.md). The [UI/UX audit](UI_UX_AUDIT.md) preserves dated observations.
+Reconciled **8 December 2026** against the [original specification](../i-need-to-make-lucky-kurzweil-of-0774055a-3f03-42a5-9d24-6d4f2d1e7d39.md), later business-model decision, current source, verified shared Neon target, and recorded browser and integration results. Open task IDs map to the [remaining-work roadmap](PROJECT_ROADMAP.md). The [UI/UX audit](UI_UX_AUDIT.md) preserves dated observations.
 
 A checked item names a verified result within its stated environment. Open items may contain working code and stay unchecked until enough acceptance evidence exists. Local, fixture and earlier Preview evidence leaves hosted production verification open.
 
@@ -8,7 +8,7 @@ Design-system decisions and implementation status are tracked in the [design-sys
 
 ## Current Stage
 
-The first-version execution order is A12 remaining checks, then A17, C4, Q5, Q8, E1, Q4, Q14, P2, P4, and P3, one task at a time. The catalog uses the existing 27 demo products; demo wellness items remain unpublished pending approval. Demo mode keeps order placement disabled and the site noindexed. Owner-sourced data and approved content remain explicit gates and are not inferred from fixtures. Deferred work is in [Post-launch](#post-launch-deferred-do-not-work-before-launch). The [roadmap](PROJECT_ROADMAP.md#recommended-next-milestone) and [launch readiness report](LAUNCH_READINESS_REPORT.md) record dependencies. Five departments and 18 categories remain taxonomy context; old template and variant counts are not launch requirements.
+The first-version execution order is A12, A17, and C4 acceptance, then Q5, Q8, E1, Q4, Q14, P2, P4, and P3, one task at a time. The sole shared demo database is Neon `neondb`, pinned to the verified branch containing the existing 27 demo products; localhost and Vercel are to use this same target. Localhost is verified; Vercel environment synchronization remains pending. Test scripts continue to create isolated temporary loopback databases and never use the shared Neon database. Demo wellness items remain unpublished pending approval. Demo mode keeps order placement disabled and the site noindexed. Owner-sourced data and approved content remain explicit gates and are not inferred from fixtures. Deferred work is in [Post-launch](#post-launch-deferred-do-not-work-before-launch). The [roadmap](PROJECT_ROADMAP.md#recommended-next-milestone) and [launch readiness report](LAUNCH_READINESS_REPORT.md) record dependencies. Five departments and 18 categories remain taxonomy context; old template and variant counts are not launch requirements.
 
 | Environment | Verified state |
 | --- | --- |
