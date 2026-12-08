@@ -33,7 +33,8 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
       const code = error instanceof Error ? error.message : ''
       const known: Record<string, string> = { ORDER_STATUS_CHANGED: copy.changed, INVALID_TRANSITION: copy.invalidTransition,
         CONFIRM_PHYSICAL_RETURN: copy.confirmReturn, CANCELLATION_REASON_REQUIRED: copy.reasonRequired,
-        FULFILLMENT_UNAVAILABLE: copy.fulfillmentUnavailable, RESTORATION_FAILED: copy.restoreFailed }
+        FULFILLMENT_UNAVAILABLE: copy.fulfillmentUnavailable, RESTORATION_FAILED: copy.restoreFailed,
+        COURIER_HANDOFF_REQUIRED: locale === 'ar' ? 'أدخل شركة الشحن والمرجع الظاهر للعميل قبل تسليم الشحنة.' : 'Add the courier and customer-visible reference before shipping.' }
       setMessage(known[code] ?? copy.fallback)
     } finally { setBusy(false) }
   }
@@ -47,7 +48,7 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
     const data = new FormData(event.currentTarget)
     return run(() => request(base + '/status', 'POST', { from: status, to: 'cancelled', reason: data.get('reason'), returned: data.has('returned') }))
   }
-  return <section className="panel stack">
+  return <section className="panel stack order-actions">
     <h2>{copy.fulfillment}</h2>
     {allowed.length > 0 ? <form className="controls" onSubmit={fulfill}>
       <label>{copy.courier}<input name="courier" maxLength={100} defaultValue={courier ?? ''} /></label>
@@ -60,7 +61,13 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
     </div>}
     {!!allowed.length && <div className="row" aria-label={copy.available}>
       {allowed.filter(item => item !== 'cancelled').map(item => <Button key={item} type="button" loading={busy}
-        onClick={() => run(() => request(base + '/status', 'POST', { from: status, to: item }))}>
+        onClick={() => {
+          if (['shipped', 'out_for_delivery'].includes(item) && (!courier?.trim() || !courierReference?.trim())) {
+            setMessage(locale === 'ar' ? 'أدخل شركة الشحن والمرجع الظاهر للعميل قبل تسليم الشحنة.' : 'Add the courier and customer-visible reference before shipping.')
+            return
+          }
+          void run(() => request(base + '/status', 'POST', { from: status, to: item }))
+        }}>
         {item === 'confirmed' ? copy.confirm : item === 'shipped' ? copy.shipped : item === 'delivered' ? copy.delivered : copy.outForDelivery}
       </Button>)}
       {allowed.includes('cancelled') && <Button variant="secondary" loading={busy} type="button" onClick={() => {

@@ -54,6 +54,8 @@ app.use('*', async (c, next) => {
 })
 
 app.onError((error, c) => {
+  c.header('Cache-Control', 'no-store')
+  c.header('X-Robots-Tag', 'noindex')
   if (error instanceof CatalogError) return c.json({ error: { code: error.code, message: error.code, details: error.details } }, error.status)
   const cause = error.cause
   if (cause && typeof cause === 'object' && 'code' in cause && cause.code === '23505') {

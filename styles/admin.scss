@@ -1,6 +1,12 @@
 @use './tokens' as tokens;
 
 .admin-body { background: var(--color-admin-canvas); }
+.commerce-status-counts { padding: 1rem; border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); }
+.commerce-status-counts h2 { margin: 0 0 .75rem; font-size: 1rem; }
+.commerce-status-counts ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.commerce-status-counts li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .65rem; border-radius: .45rem; background: var(--color-admin-canvas); }
+.print-invoice-button { justify-self: start; }
+.admin-order-invoice { min-inline-size: 0; }
 .sourcing-plan summary > :is(bdi, span) { margin-inline-start: .55rem; }
 .sourcing-plan summary { overflow-wrap: anywhere; }
 .sourcing-plan > .stack { margin-block-start: .85rem; }
@@ -146,4 +152,12 @@
 @media (max-width: 38rem) {
   .admin-workspace fieldset.controls { grid-template-columns: minmax(0, 1fr); }
   .admin-table :is(th, td) { padding: .55rem .6rem; }
+}
+@media print {
+  @page { margin: 14mm; }
+  .admin-body * { visibility: hidden !important; }
+  .admin-order-invoice, .admin-order-invoice * { visibility: visible !important; }
+  .admin-order-invoice { position: absolute; inset: 0; inline-size: 100%; padding: 0; color: #111; background: #fff; }
+  .admin-order-invoice .panel { break-inside: avoid; border: 0; box-shadow: none; }
+  .admin-order-invoice .commerce-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

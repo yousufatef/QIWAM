@@ -6,11 +6,11 @@ Design-system audit, tokens, component guidelines and roadmap preserve the accep
 
 ## Recommended next milestone
 
-**First-version execution order:** A12 remaining checks, then A17, C4, Q5, Q8, E1, Q4, Q14, P2, P4, and P3. Complete one task and report its status before moving to the next. Keep demo order placement disabled and the site noindexed. Preserve the Health & Wellness publication gate. Content-dependent acceptance stays open with a "waiting for real data" note; demo fixtures do not satisfy it. See the [Post-launch list](IMPLEMENTATION_CHECKLIST.md#post-launch-deferred-do-not-work-before-launch). The full dependency and blocker register is in the [launch readiness report](LAUNCH_READINESS_REPORT.md).
+**First-version execution order:** A12, A17 and C4 acceptance are complete. Continue with Q5, then Q8, E1, Q4, Q14, P2, P4, and P3, one task at a time. Keep demo order placement disabled and the site noindexed. Preserve the Health & Wellness publication gate. Content-dependent acceptance stays open with a "waiting for real data" note; demo fixtures do not satisfy it. See the [Post-launch list](IMPLEMENTATION_CHECKLIST.md#post-launch-deferred-do-not-work-before-launch). The full dependency and blocker register is in the [launch readiness report](LAUNCH_READINESS_REPORT.md).
 
 **7 December business-model update.** Supplier sourcing and procurement were removed. Owners now create products and variants directly; existing server-side pricing, inventory, and publication validation remain. Exact-SKU Health & Wellness and Vitamin C compliance reviews remain independent. [Owner-managed catalog workflow](CATALOG_PUBLICATION_READINESS.md)
 
-**Admin dashboard and owner-managed catalog:** finish A12, then implement and verify A17 publication readiness while keeping Wellness approval separate. The Admin editor supports direct product and variant edits without a supplier record or database migration. Current-route A13/DS3 localization is accepted. Keep demo catalog behavior quote-only and reserve any order placement checks for isolated integration environments.
+**Admin dashboard and owner-managed catalog:** A12 editor safety acceptance and A17 publication readiness are complete. Wellness approval remains separate. The Admin editor supports direct product and variant edits without a supplier record or database migration. Current-route A13/DS3 localization is accepted. Keep demo catalog behavior quote-only and reserve any order placement checks for isolated integration environments.
 
 ## Ordered milestones
 
@@ -28,7 +28,7 @@ Design-system audit, tokens, component guidelines and roadmap preserve the accep
 
 **Checklist** A4, A5, A12, A13, A17. Deferred Admin tasks are listed under Post-launch.
 
-- Start with A12 editor navigation and field errors and verify confirmation behavior across Admin screens. Then finish A17 publication readiness. A4/A5 remain dependent on owner-approved catalog decisions and sourced records; demo fixtures do not satisfy those requirements.
+- A12 editor navigation, field recovery, keyboard confirmation and Owner/Staff category-assignment boundaries passed in isolated local acceptance. A17 publication readiness is implemented and blocks fixture publication while preserving editability. A4/A5 remain dependent on owner-approved catalog decisions and sourced records; demo fixtures do not satisfy those requirements.
 - Record owner-approved product identity, brand, label content, media, prices, stock and regulatory evidence as applicable. The old plans and supplier research are historical and are not requirements. [Catalog publication runbook](CATALOG_PUBLICATION_READINESS.md)
 - **Dependencies and blockers** · Complete owner-managed product data, separate Egyptian-market wellness evidence, category content decisions, approved dashboard revenue definitions, and the signed upload workflow from milestone 4. Settings/CMS and bundle/outbox schema work is shared with milestone 3.
 - **Evidence to close** · Exercise owner and staff boundaries, stale edits, importer repeat/dry-run, brand/taxonomy/media writes and safe deactivation. Verify a real approved SKU appears in both locales and a withdrawn SKU disappears. Verify wellness review history and expiry separately.
@@ -37,7 +37,7 @@ Design-system audit, tokens, component guidelines and roadmap preserve the accep
 
 **Checklist** C2, C4. Deferred bundle/schema work is listed under Post-launch.
 
-- Complete C4 order status counts, printable invoices and courier/support/returns handoff checks. Keep COD quote behavior and synthetic order tests isolated; real order placement stays disabled in demo mode.
+- C4 status counts, a printable order-snapshot invoice, and courier/support/returns handoff checks passed a synthetic full-lifecycle browser acceptance on isolated PostgreSQL. Keep COD quote behavior and synthetic order tests isolated; real order placement stays disabled in demo mode. Owner-approved delivery fees and ETAs are waiting for real data.
 - C2 real delivery fees, ETAs and serviceable zones are waiting for owner-approved real data. Demo quote values do not satisfy C2.
 - **Dependencies and blockers** C4 uses synthetic test orders only in an isolated database. Real delivery fees and ETAs are waiting for owner-approved data.
 - **Evidence to close** · Verify transactional stock and promo integrity, fulfillment/cancellation including a returned bundle, printable order data and permitted delivery zones in isolated PostgreSQL and then on the authorized Preview target.

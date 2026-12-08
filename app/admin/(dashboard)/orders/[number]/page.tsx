@@ -10,6 +10,7 @@ import { CatalogError } from '@/server/shared/errors'
 import { cookies } from 'next/headers'
 import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 import { localized } from '@/lib/catalog/rules'
+import { PrintInvoice } from '@/components/admin/print-invoice'
 
 export default async function OrderPage({ params }: { params: Promise<{ number: string }> }) {
   await requireAdmin()
@@ -24,9 +25,11 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
   })
   const summary = { ...order, lines: items.map(({ variantId, qty, sku, title, option, unitPrice, image }) =>
     ({ id: variantId, qty, sku, title, option, unitPrice, image })) }
-  return <div className="stack">
+  return <div className="stack admin-order-page">
     <IconAction icon="chevron-left" href="/admin/orders" label={`${copy.back}`} text={copy.back} tooltip={false}
       variant="quiet" className="admin-back icon-action--previous" />
+    <PrintInvoice label={locale === 'ar' ? 'طباعة الفاتورة' : 'Print invoice'} />
+    <section className="admin-order-invoice stack">
     <div className="admin-page-heading"><div><h1>{number}</h1>
       <p>{date.format(order.createdAt)} · {copy.cod}</p></div>
       <span className="admin-chip">{statusLabels[order.status][locale]}</span></div>
@@ -45,6 +48,16 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
       <section className="panel"><h2>{copy.snapshot}</h2><OrderSummary locale={locale} order={summary} />
         {order.promoCode && <p>{copy.promotion} <bdi>{order.promoCode}</bdi></p>}</section>
     </div>
+    </section>
+    <aside className="panel stack order-handoff-checks">
+      <h2>{locale === 'ar' ? 'قائمة تسليم الشحنة والمرتجعات' : 'Courier and returns handoff checks'}</h2>
+      <ul>
+        <li>{locale === 'ar' ? 'راجع بيانات الاتصال والعنوان وملاحظات التوصيل قبل التسليم.' : 'Review contact details, address, and delivery notes before handoff.'}</li>
+        <li>{locale === 'ar' ? 'سجّل شركة الشحن والمرجع الظاهر للعميل قبل تحويل الطلب إلى مشحون.' : 'Record the courier and customer-visible reference before marking the order shipped.'}</li>
+        <li>{locale === 'ar' ? 'عند إلغاء طلب خرج للشحن، أكّد عودة المنتجات فعلياً.' : 'When cancelling a dispatched order, confirm the items physically returned.'}</li>
+        <li>{locale === 'ar' ? 'استخدم ملاحظات التنفيذ الخاصة لسياق الدعم، وسجل الحالة يحتفظ بالتغييرات.' : 'Use private fulfillment notes for support context; status history records changes.'}</li>
+      </ul>
+    </aside>
     <OrderActions key={String(order.updatedAt.getTime()) + order.status} number={number} status={order.status} courier={order.courier}
       courierReference={order.courierReference} fulfillmentNote={order.fulfillmentNote} />
     <section className="panel scroll admin-table" tabIndex={0} role="region" aria-label={copy.inventoryImpact}>

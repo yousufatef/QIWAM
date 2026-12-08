@@ -15,13 +15,17 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' })
   const parsed = orderQuery.safeParse(await searchParams)
   const options = parsed.success ? parsed.data : { page: 1 }
-  const { items, total } = await listOrders(options)
+  const { items, total, statusCounts } = await listOrders(options)
   const { q, status, from, to, page } = options
   const link = (target: number) => '/admin/orders?' + new URLSearchParams({
     ...(q ? { q } : {}), ...(status ? { status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), page: String(target),
   })
   return <div className="stack">
     <div className="admin-page-heading"><div><h1>{copy.title}</h1><p>{copy.description}</p></div></div>
+    <section className="commerce-status-counts" aria-label={copy.title}>
+      <h2>{locale === 'ar' ? 'الطلبات حسب الحالة' : 'Orders by status'}</h2>
+      <ul>{statuses.map(item => <li key={item}><span>{statusLabels[item][locale]}</span><strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(statusCounts[item])}</strong></li>)}</ul>
+    </section>
     <form className="panel controls">
       <label>{copy.numberNamePhone}<input type="search" name="q" defaultValue={q} maxLength={100} /></label>
       <label>{copy.status}<select name="status" defaultValue={status ?? ''}><option value="">{copy.allStatuses}</option>

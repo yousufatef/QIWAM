@@ -4,7 +4,7 @@ import type { z } from 'zod'
 import { governorates } from '../../../config/delivery'
 import { neonDemoEnabled, neonDemoSkuPrefix } from '../../../config/demo'
 import { variantLabel } from '../../../lib/catalog/copy'
-import { egyptPhone, eligiblePromo, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type TrackingView } from '../../../lib/commerce'
+import { courierHandoffReady, egyptPhone, eligiblePromo, statuses, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type Status, type TrackingView } from '../../../lib/commerce'
 import type { Actor } from '../../../lib/catalog/types'
 import { database } from '../../db'
 import { commerceOrderEvents, commerceOrderItems, commerceOrders, commercePromos, commerceTrackingLimits, deliveryZones } from '../../db/commerce-schema'
@@ -180,9 +180,12 @@ export async function listOrders(params: z.infer<typeof orderQuery>) {
       phone ? eq(commerceOrders.phone, phone) : ilike(commerceOrders.phone, term)) : undefined)
   return database().transaction(async tx => {
     const [{ total }] = await tx.select({ total: count() }).from(commerceOrders).where(filters)
+    const statusRows = await tx.select({ status: commerceOrders.status, total: count() }).from(commerceOrders).groupBy(commerceOrders.status)
+    const statusCounts = Object.fromEntries(statuses.map(status => [status, 0])) as Record<Status, number>
+    for (const row of statusRows) statusCounts[row.status] = row.total
     const items = await tx.select().from(commerceOrders).where(filters).orderBy(desc(commerceOrders.createdAt), asc(commerceOrders.number))
       .limit(orderPageSize).offset((page - 1) * orderPageSize)
-    return { items, total }
+    return { items, total, statusCounts }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
 
@@ -217,6 +220,9 @@ export async function transitionOrder(number: string, change: z.infer<typeof tra
     if (!order) throw notFound()
     if (order.status !== change.from) throw new CatalogError(409, 'ORDER_STATUS_CHANGED')
     if (!transitions[order.status].includes(change.to)) throw new CatalogError(422, 'INVALID_TRANSITION')
+    if (['shipped', 'out_for_delivery'].includes(change.to) && !courierHandoffReady(order.courier, order.courierReference)) {
+      throw new CatalogError(422, 'COURIER_HANDOFF_REQUIRED')
+    }
     if (change.to === 'cancelled') {
       if (!change.reason) throw new CatalogError(422, 'CANCELLATION_REASON_REQUIRED')
       if (['shipped', 'out_for_delivery'].includes(order.status) && !change.returned) throw new CatalogError(422, 'CONFIRM_PHYSICAL_RETURN')

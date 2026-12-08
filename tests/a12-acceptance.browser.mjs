@@ -8,6 +8,7 @@ const testSlug = 'everyday-shampoo'
 const cdpPort = process.argv[2] ?? '9340'
 const ownerPassword = process.env.A12_OWNER_PASSWORD
 const staffPassword = process.env.A12_STAFF_PASSWORD
+const remainingOnly = process.env.A12_REMAINING_ONLY === '1'
 assert.ok(ownerPassword && staffPassword, 'Set both disposable A12 credentials from the isolated temp files.')
 
 const target = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: 'PUT' }).then(response => response.json())
@@ -82,12 +83,18 @@ async function setField(selector, value, type = 'input') {
   return evaluate(`({value:document.querySelector(${selectorText}).value,active:document.activeElement===document.querySelector(${selectorText})})`)
 }
 async function confirmClick(selector, accept, activation = 'click') {
-  const opened = new Promise(resolve => { resolveDialog = resolve })
+  let timeout
+  const opened = new Promise((resolve, reject) => {
+    resolveDialog = params => { clearTimeout(timeout); resolve(params) }
+    timeout = setTimeout(() => { resolveDialog = undefined; reject(Error('Timed out waiting for the destructive confirmation dialog.')) }, 5000)
+  })
   nextConfirmAccept = accept
   if (activation === 'keyboard') {
-    await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`)
-    await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 })
-    await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 })
+    const focus = await evaluate(`(() => {const button=document.querySelector(${JSON.stringify(selector)}); if(!button) throw Error('Missing confirmation trigger');
+      button.scrollIntoView({block:'center'}); button.focus(); return {focused:document.activeElement===button,disabled:button.disabled,label:button.getAttribute('aria-label')};})()`)
+    assert.equal(focus.focused, true, `Keyboard confirmation trigger did not receive focus: ${JSON.stringify(focus)}`)
+    await send('Input.dispatchKeyEvent', { type:'keyDown', key:' ', code:'Space', windowsVirtualKeyCode:32, nativeVirtualKeyCode:32 })
+    await send('Input.dispatchKeyEvent', { type:'keyUp', key:' ', code:'Space', windowsVirtualKeyCode:32, nativeVirtualKeyCode:32 })
   } else await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
   const params = await opened
   assert.equal(params.type, 'confirm')
@@ -98,8 +105,10 @@ async function login(email, password) {
   await evaluate(`document.cookie='qawam.admin.locale=en; Path=/admin; Max-Age=31536000; SameSite=Lax'; localStorage.setItem('qawam.admin.locale','en')`)
   await send('Page.reload')
   await wait(`Object.keys(document.querySelector('form') || {}).some(key => key.startsWith('__reactProps'))`, 'English login form did not hydrate')
-  await evaluate(`document.querySelector('form input[name="email"]').value=${JSON.stringify(email)};
-    document.querySelector('form input[name="password"]').value=${JSON.stringify(password)}; document.querySelector('form').requestSubmit()`)
+  await evaluate(`(() => {const set=(name,value)=>{const field=document.querySelector('form input[name="'+name+'"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);
+    field.dispatchEvent(new Event('input',{bubbles:true})); field.dispatchEvent(new Event('change',{bubbles:true}));};
+    set('email',${JSON.stringify(email)}); set('password',${JSON.stringify(password)}); document.querySelector('form').requestSubmit();})()`)
   await wait(`location.pathname === '/admin' && document.querySelector('.admin-sidebar nav')`, `Login failed for ${email}`)
 }
 async function logout() {
@@ -209,7 +218,17 @@ try {
   }
 
   await login('owner-a12@example.test', ownerPassword)
-  await editorSafety('owner')
+  if (remainingOnly) {
+    await navigate('/admin/products/' + testSlug)
+    await wait(`document.querySelector('.admin-product-form') && document.querySelector('[data-field-path="product.title.en"]')?.getBoundingClientRect().width > 0`, 'Owner product editor did not become visible')
+    const keyboardConfirmedImageRemoval = await removeLocalDemoImage()
+    outcomes.push({ keyboardConfirmedImageRemoval: keyboardConfirmedImageRemoval ? 'passed' : 'image already absent' })
+    if (keyboardConfirmedImageRemoval) {
+      const discard = await confirmClick('.admin-sidebar a[href="/admin"]', true)
+      assert.match(discard, /unsaved catalog changes/i)
+      await wait(`location.pathname === '/admin'`, 'Could not discard the keyboard confirmation fixture edit')
+    }
+  } else await editorSafety('owner')
   await navigate('/admin/attributes')
   await wait(`(() => {const fieldset=[...document.querySelectorAll('fieldset')].find(item=>item.querySelector('legend')?.textContent.includes('Facial Cleansers'));
     const button=fieldset?.querySelector('button'); return button && Object.keys(button).some(key=>key.startsWith('__reactProps'));})()`, 'Owner attribute controls did not hydrate')
@@ -230,8 +249,10 @@ try {
   await logout()
 
   await login('staff-a12@example.test', staffPassword)
-  await editorSafety('staff')
-  await navigate('/admin/attributes')
+  if (!remainingOnly) await editorSafety('staff')
+  await send('Page.navigate', { url: origin + '/admin/attributes' })
+  await wait(`location.pathname === '/admin/attributes' && document.body?.innerText.includes('Admin page not found')`,
+    'Staff was not denied access to category assignment controls')
   assert.equal(await evaluate(`document.querySelectorAll('fieldset input[type="checkbox"]').length`), 0,
     'Staff should not see category assignment controls')
   const replay = await evaluate(`(async () => { const response=await fetch(${JSON.stringify(ownerRequest.url)}, {

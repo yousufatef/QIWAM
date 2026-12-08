@@ -28,6 +28,16 @@ function label(product: Product) {
 }
 
 describe('approved launch configuration', () => {
+  it('keeps API reads explicitly uncacheable and noindexed', async () => {
+    const response = await app.request('/api/health')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('x-robots-tag')).toBe('noindex')
+    const invalid = await app.request('/api/products?form=invalid')
+    expect(invalid.status).toBe(400)
+    expect(invalid.headers.get('cache-control')).toBe('no-store')
+    expect(invalid.headers.get('x-robots-tag')).toBe('noindex')
+  })
+
   it('accepts a synthetic wellness approval only in explicitly pinned Neon demo mode', () => {
     const host = 'example-pooler.neon.tech'
     const uri = 'postgresql://' + host + '/development?sslmode=require'

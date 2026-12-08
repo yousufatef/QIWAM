@@ -25,8 +25,10 @@ describe('commercial publication readiness', () => {
   })
 
   it('never treats demo SKU fixtures as commercially approved', () => {
-    const result = publicationReadiness({ ...product, variants: [{ ...product.variants[0], sku: 'DEMO-SKU' }] }, [], ['brand-a'])
+    const demo = { ...product, brand: 'qawam-demo', active: true, variants: [{ ...product.variants[0], sku: 'DEMO-SKU' }] }
+    const result = publicationReadiness(demo, [], ['qawam-demo'])
     expect(result.ready).toBe(false)
     expect(result.checks.find(check => check.key === 'Demo fixtures are not approved for commercial publication')?.ready).toBe(false)
+    expect(demo.active).toBe(true)
   })
 })

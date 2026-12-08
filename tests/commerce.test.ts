@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { egyptPhone, eligiblePromo, quotePriceChanged, totals, transitions, type Promo } from '../lib/commerce'
+import { courierHandoffReady, egyptPhone, eligiblePromo, quotePriceChanged, totals, transitions, type Promo } from '../lib/commerce'
 import { governorates } from '../config/delivery'
 import { customerInput, quoteInput } from '../server/modules/commerce/schemas'
 
 const promo: Promo = { code: 'EXAMPLE', kind: 'percent', value: 10, minSubtotal: 100, active: true, expiresAt: null, usageLimit: 2, usedCount: 0 }
 
 describe('COD commerce rules', () => {
+  it('requires both courier and customer-visible reference for shipping handoff', () => {
+    expect(courierHandoffReady('', 'REF-1')).toBe(false)
+    expect(courierHandoffReady('Courier', '  ')).toBe(false)
+    expect(courierHandoffReady(' Courier ', ' REF-1 ')).toBe(true)
+  })
   it.each(['01012345678', '+201012345678', '00201012345678', '201012345678', '٠١٠ ١٢٣٤ ٥٦٧٨', '۰۱۰ ۱۲۳۴ ۵۶۷۸'])('normalizes %s', value => {
     expect(egyptPhone(value)).toBe('+201012345678')
   })

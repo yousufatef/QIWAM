@@ -8,6 +8,8 @@ export const transitions: Record<Status, readonly Status[]> = {
   shipped: ['out_for_delivery', 'delivered', 'cancelled'], out_for_delivery: ['delivered', 'cancelled'],
   delivered: [], cancelled: [],
 }
+export const courierHandoffReady = (courier: string | null | undefined, reference: string | null | undefined) =>
+  Boolean(courier?.trim() && reference?.trim())
 export const statusLabels: Record<Status, Copy> = {
   pending: { en: 'Pending', ar: 'قيد المراجعة' }, confirmed: { en: 'Confirmed', ar: 'مؤكد' },
   shipped: { en: 'Shipped', ar: 'تم الشحن' }, out_for_delivery: { en: 'Out for delivery', ar: 'خرج للتوصيل' },
