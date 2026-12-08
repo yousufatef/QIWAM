@@ -1,6 +1,6 @@
 # QAWAM Component Guidelines — Phase 2 Standard
 
-**Status:** Phase 2 inventory and contracts recorded 7 December 2026. Button/IconAction and Form Foundation code and contract tests are implemented; checkout and Admin product identity adoption are limited to representative flows. Browser visual and keyboard verification remains open.
+**Status:** Phase 2 inventory and contracts recorded 7 December 2026. Button/IconAction and Form Foundation code and contract tests are implemented; checkout and Admin product identity adoption are limited to representative flows. The optional marker is caller-localizable and Arabic checkout supplies Arabic copy. Browser visual and keyboard verification remains open; see the [8 December acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
 
 ## Repository inventory and classification
 
@@ -32,6 +32,7 @@ The inventory covered `app/`, `components/`, and `styles/`. The table records re
 
 - Added `components/shared/form-field.tsx` with `FormField`, `FormLabel`, `FormControl`, `FormDescription`, and `FormMessage`. It supports controlled and uncontrolled native controls without owning their values or validation.
 - Adopted in the Admin catalog product identity slug control and Storefront checkout name, phone, email, city, and address controls. Checkout server errors now share the message ID and `aria-describedby` contract; required and optional text is visible and the existing business validation remains unchanged.
+- `FormField` accepts a localized optional marker; checkout now supplies the English or Arabic wording rather than mixing English helper text into Arabic labels.
 - Contract tests cover label, description and error associations, required/optional indicators, disabled propagation, long messages, and RTL/LTR direction. These establish rendered-markup contracts; they are not browser keyboard or screenshot evidence.
 - Audit findings: Admin product/category/attribute editors use controlled native elements, fieldsets, field paths, and custom missing-information notes; settings, promotions, order fulfillment, and login use mostly native uncontrolled fields/browser validation. Checkout owns localized copy, native required/type validation, server-field error mapping, focus-on-error, and busy fieldsets. Search/filter controls are query/state controls without field-level validation. These differences support sharing associations only, not state, validation, or form layout.
 
@@ -39,7 +40,8 @@ The inventory covered `app/`, `components/`, and `styles/`. The table records re
 - Adopted the foundation for Admin category attribute assignments and the Storefront checkout quote-review action. The existing class-based actions remain in place elsewhere to keep migration incremental.
 - Updated `IconAction` so `loading` disables button-mode actions. Existing `loading` callers may continue to pass `disabled`; link actions and their API are unchanged.
 - Added server-rendering contract tests for native element type, default/submit semantics, variants, loading and accessible names. No new dependencies or business/API changes were introduced.
-- Remaining Phase 2 work includes broader visual and keyboard verification, shared field/validation patterns, native select/checkbox conventions, badge/status guidance, and further dialog/loading/empty/error patterns only when a safe common contract is demonstrated.
+- DS2 visual and keyboard acceptance remains blocked. Edge and Chrome exited before a loopback CDP endpoint became available, and no isolated local PostgreSQL/app target could be established. No browser scenarios or screenshots were produced; details are in the [acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
+- Other Phase 2 work includes shared field/validation patterns, native select/checkbox conventions, badge/status guidance, and further dialog/loading/empty/error patterns only when a safe common contract is demonstrated.
 
 ## Shared interaction contract
 

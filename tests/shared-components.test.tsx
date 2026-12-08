@@ -65,6 +65,13 @@ describe('shared form field', () => {
     expect(html).toContain('aria-describedby=')
   })
 
+  it('renders the caller-provided optional marker for Arabic fields', () => {
+    const html = renderToStaticMarkup(<FormField label="البريد الإلكتروني" optionalLabel="اختياري" dir="rtl"><FormControl><input type="email" /></FormControl></FormField>)
+    expect(html).toContain('(اختياري)')
+    expect(html).not.toContain('(optional)')
+    expect(html).toContain('dir="rtl"')
+  })
+
   it('supports English LTR and Arabic RTL while preserving caller direction', () => {
     const english = renderToStaticMarkup(<FormField label="Email" dir="ltr"><FormControl><input dir="auto" /></FormControl></FormField>)
     const arabic = renderToStaticMarkup(<FormField label="البريد الإلكتروني" dir="rtl"><FormControl><input /></FormControl></FormField>)

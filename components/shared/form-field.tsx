@@ -19,10 +19,11 @@ function useField() {
   return field
 }
 
-export function FormField({ id, label, required = false, disabled = false, description, error, children, dir, className = '' }: {
+export function FormField({ id, label, required = false, optionalLabel = 'optional', disabled = false, description, error, children, dir, className = '' }: {
   id?: string
   label: string
   required?: boolean
+  optionalLabel?: string
   disabled?: boolean
   description?: ReactNode
   error?: ReactNode
@@ -40,7 +41,7 @@ export function FormField({ id, label, required = false, disabled = false, descr
   }
   return <FieldContext.Provider value={field}>
     <div className={['q-form-field', className].filter(Boolean).join(' ')} dir={dir}>
-      <FormLabel>{label}</FormLabel>
+      <FormLabel optionalLabel={optionalLabel}>{label}</FormLabel>
       {children}
       {description && <FormDescription>{description}</FormDescription>}
       <FormMessage>{error}</FormMessage>
@@ -48,11 +49,11 @@ export function FormField({ id, label, required = false, disabled = false, descr
   </FieldContext.Provider>
 }
 
-export function FormLabel({ children, className = '' }: { children?: ReactNode; className?: string }) {
+export function FormLabel({ children, optionalLabel = 'optional', className = '' }: { children?: ReactNode; optionalLabel?: string; className?: string }) {
   const field = useField()
   return <label className={['q-form-label', className].filter(Boolean).join(' ')} htmlFor={field.id}>
     {children ?? null}
-    {field.required ? <span className="q-form-required" aria-hidden="true"> *</span> : <span className="q-form-optional"> (optional)</span>}
+    {field.required ? <span className="q-form-required" aria-hidden="true"> *</span> : <span className="q-form-optional"> ({optionalLabel})</span>}
   </label>
 }
 

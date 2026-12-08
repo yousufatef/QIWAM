@@ -14,13 +14,15 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return <AdminPreferencesProvider initialLocale={locale}><div className="admin-shell">
     <a href="#admin-content" className="skip-link">{copy}</a>
     <aside className="admin-sidebar">
-      <Link className="admin-wordmark" href="/admin" aria-label="Qawam Admin">
-        <Image src="/brand/Qiwam-English-Light.svg" alt="" width={144} height={48} />
-      </Link>
-      <AdminNavigation role={actor.role} />
+      <div className="admin-sidebar-header">
+        <Link className="admin-wordmark" href="/admin" aria-label="Qawam Admin">
+          <Image src="/brand/Qiwam-English-Light.svg" alt="" width={144} height={48} />
+        </Link>
+      </div>
+      <div className="admin-sidebar-scroll"><AdminNavigation role={actor.role} /></div>
+      <AdminSession role={actor.role} />
     </aside>
     <div className="admin-workspace">
-      <header className="admin-top"><AdminSession role={actor.role} /></header>
       <main id="admin-content" tabIndex={-1}>{children}</main>
     </div>
   </div></AdminPreferencesProvider>

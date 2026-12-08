@@ -3,6 +3,8 @@ export type AdminLocale = 'en' | 'ar'
 export const adminCopy = {
   en: {
     shell: {
+      languageTitle: 'Language', english: 'English', arabic: 'Arabic', logoutTitle: 'Sign out?', closeLogout: 'Close sign out confirmation',
+      logoutDescription: 'You will be signed out and redirected to the Admin sign-in page.', cancel: 'Cancel', confirmSignOut: 'Sign out',
       navigation: 'Admin navigation', skip: 'Skip to content', overview: 'Overview', orders: 'Orders', departments: 'Departments',
       categories: 'Categories', brands: 'Brands', products: 'Products', inventory: 'Inventory & pricing', attributes: 'Category attributes',
       verification: 'Health & Wellness verification', delivery: 'Delivery zones', promos: 'Promotions', owner: 'Owner', staff: 'Staff',
@@ -75,6 +77,8 @@ export const adminCopy = {
   },
   ar: {
     shell: {
+      languageTitle: 'اللغة', english: 'الإنجليزية', arabic: 'العربية', logoutTitle: 'تسجيل الخروج؟', closeLogout: 'إغلاق تأكيد تسجيل الخروج',
+      logoutDescription: 'سيتم تسجيل خروجك وإعادتك إلى صفحة تسجيل الدخول للإدارة.', cancel: 'إلغاء', confirmSignOut: 'تسجيل الخروج',
       navigation: 'قائمة الإدارة', skip: 'انتقل إلى المحتوى', overview: 'نظرة عامة', orders: 'الطلبات', departments: 'الأقسام',
       categories: 'الفئات', brands: 'العلامات التجارية', products: 'المنتجات', inventory: 'المخزون والأسعار', attributes: 'سمات الفئات',
       verification: 'التحقق من منتجات الصحة والعافية', delivery: 'مناطق التوصيل', promos: 'العروض الترويجية', owner: 'المالك', staff: 'الموظف',

@@ -135,7 +135,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
           <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.contact}</legend>
             <FormField label={t.name} required disabled={Boolean(busy)} error={fieldError('customerName')}><FormControl><input name="customerName" autoComplete="name" minLength={2} maxLength={80} /></FormControl></FormField>
             <FormField label={t.phone} required disabled={Boolean(busy)} dir="ltr" error={fieldError('phone')}><FormControl><input name="phone" autoComplete="tel" type="tel" maxLength={40} /></FormControl></FormField>
-            <FormField label={t.email} disabled={Boolean(busy)} dir="ltr" error={fieldError('email')}><FormControl><input name="email" autoComplete="email" type="email" maxLength={254} /></FormControl></FormField>
+            <FormField label={t.email} optionalLabel={t.optional} disabled={Boolean(busy)} dir="ltr" error={fieldError('email')}><FormControl><input name="email" autoComplete="email" type="email" maxLength={254} /></FormControl></FormField>
           </fieldset>
           <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.delivery}</legend>
             <label>{t.zone}<select name="zone" autoComplete="address-level1" value={zone} onChange={event => { setZone(event.target.value); setReview(undefined) }} required>

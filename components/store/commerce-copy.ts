@@ -2,7 +2,7 @@ import type { Locale } from '@/lib/catalog/types'
 
 export const commerceCopy = {
   en: {
-    checkout: 'Checkout', contact: 'Contact information', name: 'Full name', phone: 'Egyptian mobile number', email: 'Email (optional)',
+    checkout: 'Checkout', contact: 'Contact information', name: 'Full name', phone: 'Egyptian mobile number', email: 'Email', optional: 'optional',
     delivery: 'Delivery', zone: 'Governorate', city: 'City or district', address: 'Street address and building', landmark: 'Landmark (optional)',
     notes: 'Delivery notes (optional)', chooseZone: 'Select a governorate', unavailable: 'Delivery is currently unavailable. Please check again later.',
     summary: 'Order summary', review: 'Review total', reviewing: 'Checking current prices and availability…', applyPromo: 'Promo code (optional)',
@@ -23,7 +23,7 @@ export const commerceCopy = {
     reference: 'Courier reference', destination: 'Delivery area', deliveryEstimate: 'Estimated delivery', invalidZone: 'Choose a governorate available for delivery.',
   },
   ar: {
-    checkout: 'إتمام الطلب', contact: 'بيانات التواصل', name: 'الاسم بالكامل', phone: 'رقم الموبايل المصري', email: 'البريد الإلكتروني (اختياري)',
+    checkout: 'إتمام الطلب', contact: 'بيانات التواصل', name: 'الاسم بالكامل', phone: 'رقم الموبايل المصري', email: 'البريد الإلكتروني', optional: 'اختياري',
     delivery: 'التوصيل', zone: 'المحافظة', city: 'المدينة أو الحي', address: 'اسم الشارع ورقم المبنى', landmark: 'علامة مميزة (اختياري)',
     notes: 'ملاحظات التوصيل (اختياري)', chooseZone: 'اختر المحافظة', unavailable: 'التوصيل غير متاح حاليًا. حاول مرة أخرى لاحقًا.',
     summary: 'ملخص الطلب', review: 'راجع الإجمالي', reviewing: 'جارٍ التحقق من الأسعار والتوفر…', applyPromo: 'كود الخصم (اختياري)',

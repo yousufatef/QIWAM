@@ -24,7 +24,7 @@
 
 ## Phase 2 — Shared primitives and component rules
 
-**Status: In progress.** The inventory and contracts are recorded in `COMPONENT_GUIDELINES.md`. Button and FormField foundations have contract tests and limited Admin/Storefront adoption. Browser visual, keyboard, and device verification remains open; continue incrementally where repeated behavior and migration safety are demonstrated.
+**Status: In progress.** The inventory and contracts are recorded in `COMPONENT_GUIDELINES.md`. Button and FormField foundations have contract tests and limited Admin/Storefront adoption. The optional marker accepts localized text and Arabic checkout supplies Arabic copy. Browser visual, keyboard, and device verification remains open; the 8 December browser setup attempts and exact blocker are recorded in [`docs/evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md`](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
 
 - **Scope:** Align button hierarchy, field/error treatment, badges, panels, state containers, native dialogs, table wrappers and icon actions with the approved tokens. Add abstraction only where repeated behavior requires it.
 - **Affected files:** `styles/globals.scss`, `components/store/icons.tsx`, shared field/action components under `components/admin`, Storefront/Admin state components.
@@ -58,7 +58,7 @@
 
 ## Phase 6 — Admin shell and reusable controls
 
-- **Progress:** Admin locale is persisted in a same-site cookie and sets initial root `lang`/`dir`. Code localization covers the current route set. The authenticated Owner route sweep, representative Staff permission checks, Dashboard desktop/mobile screenshots in both locales, catalog/form, verification, order/dialog, login and denial-page captures are recorded. Runtime crash recovery and long validation-error layout remain tracked separately; see the [route-by-route Admin localization audit](ADMIN_LOCALIZATION_AUDIT.md).
+- **Progress:** Admin locale is persisted in a same-site cookie and sets initial root `lang`/`dir`. Code localization covers the current route set. The authenticated Owner route sweep, representative Staff permission checks, Dashboard desktop/mobile screenshots in both locales, catalog/form, verification, order/dialog, login and denial-page captures are recorded. The shared Admin layout removes the top bar, anchors language and sign-out controls in the sidebar, and gives desktop navigation and content independent scroll regions; the supplied sidebar and sign-out references are adopted. The new reference acceptance run verified wheel/keyboard scrolling, independent content scrolling, both locales, logout, mobile overflow and screenshots in an isolated local Owner session. Touch scrolling remains unverified because headless CDP touch gestures did not move the native scroller; see the [sidebar reference acceptance record](evidence/ADMIN_SIDEBAR_REFERENCE_ACCEPTANCE.md). Runtime crash recovery and long validation-error layout remain tracked separately; see the [route-by-route Admin localization audit](ADMIN_LOCALIZATION_AUDIT.md).
 - **Scope:** Apply approved tokens to Admin navigation, role/session controls, page headings, overview metrics, panels, chips, feedback, list controls and table scrolling. Resolve responsive nav/table issues only from current captures.
 - **Affected files:** `app/admin/(dashboard)/layout.tsx`, `components/admin/navigation.tsx`, `components/admin/records.tsx`, `styles/admin.scss`, shared global primitives.
 - **Dependencies:** Phases 1–2; decision on Admin localization and current Owner/Staff test accounts.
@@ -83,7 +83,7 @@
 
 ## Current stop point
 
-Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. Current Admin localization route acceptance is complete with browser evidence; follow-up runtime error and long validation-message checks remain under A12 and quality assurance. Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. Code tests do not count as visual acceptance.
+Phase 1 is accepted. Phase 2 is in progress: Button/IconAction and FormField contracts are implemented and tested; Button adoption and the first FormField adoption are limited to representative Admin and Storefront workflows. The optional marker now supports Arabic copy. Current Admin localization route acceptance is complete with browser evidence; follow-up runtime error and long validation-message checks remain under A12 and quality assurance. The required DS2 browser acceptance remains open because no isolated local app/database and browser CDP session could be established on 8 December; see the [acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md). Continue incrementally from the [component guidelines](COMPONENT_GUIDELINES.md), preserving native controls and application-specific composition. Code tests do not count as visual acceptance.
 
 ### Separate follow-up acceptance checks
 
