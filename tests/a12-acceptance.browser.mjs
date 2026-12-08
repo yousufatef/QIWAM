@@ -81,10 +81,14 @@ async function setField(selector, value, type = 'input') {
   await send('Input.insertText', { text:String(value) })
   return evaluate(`({value:document.querySelector(${selectorText}).value,active:document.activeElement===document.querySelector(${selectorText})})`)
 }
-async function confirmClick(selector, accept) {
+async function confirmClick(selector, accept, activation = 'click') {
   const opened = new Promise(resolve => { resolveDialog = resolve })
   nextConfirmAccept = accept
-  await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
+  if (activation === 'keyboard') {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`)
+    await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 })
+    await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 })
+  } else await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
   const params = await opened
   assert.equal(params.type, 'confirm')
   return params.message
@@ -109,7 +113,7 @@ async function removeLocalDemoImage() {
   // editor's normal HTTPS image schema. Remove it from this disposable row
   // through the UI so the intended server field validation can be reached.
   if (!await evaluate(`Boolean(document.querySelector('[data-field-path="product.images.0.url"]'))`)) return false
-  const message = await confirmClick('button[aria-label^="Remove image"]', true)
+  const message = await confirmClick('button[aria-label^="Remove image"]', true, 'keyboard')
   assert.match(message, /Remove this image and its descriptions/i)
   await wait(`!document.querySelector('[data-field-path="product.images.0.url"]')`, 'Synthetic local demo image was not removed')
   return true
@@ -131,7 +135,7 @@ try {
   async function editorSafety(role) {
     await navigate('/admin/products/' + testSlug)
     await wait(`document.querySelector('.admin-product-form') && document.querySelector('[data-field-path="product.title.en"]')?.getBoundingClientRect().width > 0`, `${role} product editor did not become visible`)
-    await removeLocalDemoImage()
+    const keyboardConfirmedImageRemoval = await removeLocalDemoImage()
     const initial = await evaluate(`({title:document.querySelector('[data-field-path="product.title.en"]').value,
       country:document.querySelector('[data-field-path="product.country"]').value,
       packAmount:document.querySelector('[data-field-path="product.variants.0.pack.amount"]').value,
@@ -200,6 +204,7 @@ try {
     assert.equal(restored.amount, initial.packAmount)
     assert.equal(restored.unit, initial.packUnit)
     outcomes.push({ role, discardStayAndLeave: 'passed', countryValidationRecovery: 'passed', packParentValidationRecovery: 'passed',
+      keyboardConfirmedImageRemoval: keyboardConfirmedImageRemoval ? 'passed' : 'image already absent',
       countryFocus, packFocus, packIssue })
   }
 

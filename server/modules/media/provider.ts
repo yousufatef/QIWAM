@@ -5,6 +5,7 @@ import { maxProductImageBytes } from '../../../lib/media/constants'
 import { CatalogError } from '../../shared/errors'
 
 export const maxImageBytes = maxProductImageBytes
+export const mediaAssetsEnabled = () => process.env.MEDIA_ASSETS_ENABLED === 'true'
 export type ImageFormat = 'jpg' | 'png' | 'webp'
 export type UploadedMedia = { publicId: string; url: string; format: ImageFormat; bytes: number }
 
@@ -55,6 +56,7 @@ function configuredCloudinary() {
 }
 
 export async function uploadProductImage(bytes: Uint8Array, format: ImageFormat): Promise<UploadedMedia> {
+  if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
   configuredCloudinary()
   const publicId = `qawam/products/${randomUUID()}`
   try {
@@ -88,6 +90,7 @@ export async function uploadProductImage(bytes: Uint8Array, format: ImageFormat)
 }
 
 export async function deleteProductImage(publicId: string): Promise<void> {
+  if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
   configuredCloudinary()
   try {
     const result = await cloudinary.uploader.destroy(publicId, { resource_type: 'image', invalidate: true })

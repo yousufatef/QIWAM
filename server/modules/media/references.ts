@@ -6,7 +6,7 @@ import { commerceOrderItems } from '../../db/commerce-schema'
 import { CatalogError } from '../../shared/errors'
 import type { Transaction } from '../catalog/lock'
 import { lockCatalog } from '../catalog/lock'
-import { deleteProductImage, isManagedPublicId } from './provider'
+import { deleteProductImage, isManagedPublicId, mediaAssetsEnabled } from './provider'
 
 export function collectPublicIds(images: Image[]): string[] {
   return [...new Set(images.flatMap(image => image.publicId ? [image.publicId] : []))]
@@ -15,6 +15,7 @@ export function collectPublicIds(images: Image[]): string[] {
 export async function attachManagedMedia(tx: Transaction, images: Image[]) {
   for (const image of images) {
     if (!image.publicId?.startsWith('qawam/products/')) continue
+    if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
     if (!isManagedPublicId(image.publicId)) throw new CatalogError(422, 'MEDIA_ASSET_INVALID')
     const [asset] = await tx.select().from(catalogMediaAssets).where(eq(catalogMediaAssets.publicId, image.publicId))
     if (!asset || asset.url !== image.url || asset.state === 'delete_pending') {
@@ -43,6 +44,7 @@ export async function mediaIsReferenced(tx: Transaction, publicId: string, url: 
 }
 
 export async function markRemovedMediaForDeletion(tx: Transaction, removedPublicIds: string[]) {
+  if (!mediaAssetsEnabled()) return
   for (const publicId of removedPublicIds) {
     if (!isManagedPublicId(publicId)) continue
     const [asset] = await tx.select().from(catalogMediaAssets).where(eq(catalogMediaAssets.publicId, publicId))
@@ -90,6 +92,7 @@ export async function failMediaDeletion(publicId: string, attempts: number, fail
 }
 
 export async function cleanupMediaAssets(limit = 10) {
+  if (!mediaAssetsEnabled()) return { claimed: 0, deleted: 0, failed: 0 }
   const assets = await claimMediaCleanup(limit)
   let deleted = 0, failed = 0
   for (const asset of assets) {

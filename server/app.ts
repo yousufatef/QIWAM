@@ -22,7 +22,7 @@ import { activeZones, deliverySettings, fulfillOrder, listOrders, lookup, orderD
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 import { database } from './db'
 import { catalogMediaAssets } from './db/schema'
-import { deleteProductImage, maxImageBytes, uploadProductImage, validateImageUpload } from './modules/media/provider'
+import { deleteProductImage, maxImageBytes, mediaAssetsEnabled, uploadProductImage, validateImageUpload } from './modules/media/provider'
 import { cleanupMediaAssets } from './modules/media/references'
 import { dispatchEmailOutbox, emailOutboxStatus } from './modules/email/outbox'
 
@@ -145,6 +145,7 @@ app.use('/admin/*', async (c, next) => {
 app.get('/admin/me', c => c.json(c.get('actor')))
 app.get('/admin/email/outbox', async c => {
   if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+  if (process.env.EMAIL_ENABLED !== 'true') throw new CatalogError(503, 'EMAIL_INTEGRATION_DISABLED')
   return c.json(await emailOutboxStatus())
 })
 app.post('/admin/logout', c => {
@@ -225,6 +226,7 @@ app.put('/admin/categories/:category/attributes', validate('json', assignmentsIn
 )
 app.post('/admin/media/upload', async c => {
   if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+  if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
   const contentLength = Number(c.req.header('content-length'))
   if (Number.isFinite(contentLength) && contentLength > maxImageBytes + 64 * 1024) throw new CatalogError(413, 'MEDIA_FILE_TOO_LARGE')
   const data = await c.req.formData()

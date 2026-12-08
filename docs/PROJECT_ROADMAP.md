@@ -1,24 +1,24 @@
 # Qawam remaining-work roadmap
 
-Reconciled **7 December 2026**. The [implementation checklist](IMPLEMENTATION_CHECKLIST.md) is the status register. The order below reflects technical dependencies and user impact. Catalog work follows the owner-managed business model. Supplier sourcing and procurement are retired from the roadmap.
+Reconciled **8 December 2026**. The [implementation checklist](IMPLEMENTATION_CHECKLIST.md) is the status register. The first-version order follows the user's requested sequence. Catalog work uses the existing 27 demo products; supplier sourcing and procurement are retired from the roadmap.
 
-The [design-system audit](DESIGN_SYSTEM_AUDIT.md), [tokens](DESIGN_TOKENS.md), [component guidelines](COMPONENT_GUIDELINES.md), and [adoption roadmap](DESIGN_SYSTEM_ROADMAP.md) track the approved visual foundation work. Existing palette values are preserved; full Admin Arabic/RTL and English/LTR is approved. The first token milestone is implemented; Arabic at 390px currently shows clipping, which must be resolved before the phase is closed.
+Design-system audit, tokens, component guidelines and roadmap preserve the accepted foundation; DS2 touch and screen-reader checks are deferred under Post-launch.
 
 ## Recommended next milestone
 
-**Immediate execution order is DS2 visual/keyboard acceptance, then A12 catalog-editor safety.** DS3 and current-route A13 localization are accepted with authenticated local browser evidence. Storefront completion remains a downstream release stream: S4 awaits approved bilingual policy/support copy and verified public destinations; content-sensitive S6–S8/S10 await owner-managed SKU data and approved media. The full dependency and blocker register is in the [launch readiness report](LAUNCH_READINESS_REPORT.md). [Content approval register](POLICY_CONTENT_APPROVAL.md) · [Owner-managed publication requirements](CATALOG_PUBLICATION_READINESS.md) · [Storefront refinement audit](UI_UX_REFINEMENT_AUDIT.md)
+**First-version execution order:** A12 remaining checks, then A17, C4, Q5, Q8, E1, Q4, Q14, P2, P4, and P3. Complete one task and report its status before moving to the next. Keep demo order placement disabled and the site noindexed. Preserve the Health & Wellness publication gate. Content-dependent acceptance stays open with a "waiting for real data" note; demo fixtures do not satisfy it. See the [Post-launch list](IMPLEMENTATION_CHECKLIST.md#post-launch-deferred-do-not-work-before-launch). The full dependency and blocker register is in the [launch readiness report](LAUNCH_READINESS_REPORT.md).
 
 **7 December business-model update.** Supplier sourcing and procurement were removed. Owners now create products and variants directly; existing server-side pricing, inventory, and publication validation remain. Exact-SKU Health & Wellness and Vitamin C compliance reviews remain independent. [Owner-managed catalog workflow](CATALOG_PUBLICATION_READINESS.md)
 
-**Admin dashboard and owner-managed catalog completion** follows DS2 visual acceptance. Start Admin work with **A12, catalog editor safety**. The Admin editor supports direct product and variant edits without a supplier record or database migration. Current-route A13/DS3 localization is accepted; future Admin modules still need role-matrix coverage. A14 needs the revenue definition. A15 is the owner CMS/settings foundation for A16 and S5. A17 should surface owner-managed publication requirements and keep Wellness approval separate. Keep Development quote-only and reserve synthetic orders for isolated integration environments.
+**Admin dashboard and owner-managed catalog:** finish A12, then implement and verify A17 publication readiness while keeping Wellness approval separate. The Admin editor supports direct product and variant edits without a supplier record or database migration. Current-route A13/DS3 localization is accepted. Keep demo catalog behavior quote-only and reserve any order placement checks for isolated integration environments.
 
 ## Ordered milestones
 
 ### 1. Storefront completion
 
-**Checklist** S1, S2, S4, S5, S6, S7, S8, S10. S3, S9, S11 and S12 are verified.
+**Checklist** S1, S2, S4, S6, S7, S8, S10. S3, S9, S11 and S12 are verified.
 
-- Complete policy and support publication when approved copy and destinations are available. Continue collection and card details and comparison polish. Keep physical-device and broader accessibility checks under Q8–Q11.
+- Complete policy and support publication when approved copy and destinations are available. Continue collection and card details and comparison polish. Q8 remains a first-version physical-device check; the broader accessibility audit is deferred.
 - Complete catalog-content-sensitive work as the owner adds product media and labels. This includes image crops, price and stock presentation, Vitamin C form, supported claims, grounded attributes and comparison values. The remaining homepage sections depend on CMS and the relevant merchandising features.
 - The homepage comparison CTA remains part of S5. The product detail and single-item comparison tray are the verified picker entry points for S10.
 - **Dependencies and blockers** · Approved policy/support copy and contacts, media rights, actual SKU content from milestone 2, homepage controls from milestone 2, bundles from milestone 3 and click-to-chat from milestone 4. The first slice can use current demo data.
@@ -26,57 +26,65 @@ The [design-system audit](DESIGN_SYSTEM_AUDIT.md), [tokens](DESIGN_TOKENS.md), [
 
 ### 2. Admin dashboard and commercial catalog completion
 
-**Checklist** A2, A3, A4, A5, A6, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17. Former supplier-sourcing tasks A1 and A7 are retired, not completed.
+**Checklist** A4, A5, A12, A13, A17. Deferred Admin tasks are listed under Post-launch.
 
-- Start with A12 editor navigation and field errors and verify confirmation behavior across Admin screens. Then complete the owner-managed catalog lifecycle and bulk operations, publication readiness, roles/users, bilingual controls, sales reporting, settings, and home/banner CMS when their prerequisites are met. The catalog JSON importer and owner-managed CSV are available; build a separate commercial importer only if an owner workflow requires it.
+- Start with A12 editor navigation and field errors and verify confirmation behavior across Admin screens. Then finish A17 publication readiness. A4/A5 remain dependent on owner-approved catalog decisions and sourced records; demo fixtures do not satisfy those requirements.
 - Record owner-approved product identity, brand, label content, media, prices, stock and regulatory evidence as applicable. The old plans and supplier research are historical and are not requirements. [Catalog publication runbook](CATALOG_PUBLICATION_READINESS.md)
 - **Dependencies and blockers** · Complete owner-managed product data, separate Egyptian-market wellness evidence, category content decisions, approved dashboard revenue definitions, and the signed upload workflow from milestone 4. Settings/CMS and bundle/outbox schema work is shared with milestone 3.
 - **Evidence to close** · Exercise owner and staff boundaries, stale edits, importer repeat/dry-run, brand/taxonomy/media writes and safe deactivation. Verify a real approved SKU appears in both locales and a withdrawn SKU disappears. Verify wellness review history and expiry separately.
 
 ### 3. Commerce and fulfillment completion
 
-**Checklist** C1, C2, C3, C4, C5.
+**Checklist** C2, C4. Deferred bundle/schema work is listed under Post-launch.
 
-- Keep the existing standalone COD order flow, immutable snapshots, inventory locks, cancellation and tracking. Add bundle schemas and component checks, then verify component-level stock conflicts, deduction, and restoration under concurrent standalone sales. Finish invoice printing, order status counts, and courier/support and returns procedures.
-- Establish and approve delivery fees, ETAs and serviceable zones for the actual release target. The 27 zone records and owner editor already exist. Development's sample quote behavior and its persisted active rate provide no approval for real delivery.
-- **Dependencies and blockers** · Approved delivery and returns procedures, eligible real products, agreed launch bundle definitions, and confirmed order/alert events for milestone 4.
+- Complete C4 order status counts, printable invoices and courier/support/returns handoff checks. Keep COD quote behavior and synthetic order tests isolated; real order placement stays disabled in demo mode.
+- C2 real delivery fees, ETAs and serviceable zones are waiting for owner-approved real data. Demo quote values do not satisfy C2.
+- **Dependencies and blockers** C4 uses synthetic test orders only in an isolated database. Real delivery fees and ETAs are waiting for owner-approved data.
 - **Evidence to close** · Verify transactional stock and promo integrity, fulfillment/cancellation including a returned bundle, printable order data and permitted delivery zones in isolated PostgreSQL and then on the authorized Preview target.
 
 ### 4. External integrations
 
-**Checklist** I1, I2, I3, I4. I2/I3 have implementation in progress in code; see [integration setup](INTEGRATIONS_SETUP.md) for the migration, environment, and external verification gates.
+**Checklist** No integration tasks are in the first-version sequence. I1-I4 are listed under Post-launch.
 
-- Finish verification for the implemented Cloudinary upload/delete lifecycle and Resend transactional outbox. Reuse current gallery fields; complete owner status visibility and authorized sender setup before enabling live dispatch. CallMeBot remains separate future work.
-- Add bilingual click-to-chat and sharing where approved. Customer WhatsApp stays initiated by the customer. Keep orders commit-safe during any provider failure.
-- **Dependencies and blockers** · Cloudinary and Resend credentials are locally configured but remain private; the additive migration is not applied. Resend's sender domain is unverified, and a test recipient policy is required. No Production configuration or data was accessed.
-- **Evidence to close** · Verify upload and removal authorization, notify-once behavior, retry on failure, delivery to an approved test destination, isolated Admin/Storefront browser behavior, and Vercel cron execution. Customer WhatsApp remains manual/click-to-chat only.
+- Cloudinary, Resend, and CallMeBot remain deferred under Post-launch. Their migration-backed paths stay disabled until the required schemas and external accounts are ready.
+- Customer WhatsApp and sharing are deferred. COD order placement remains disabled in demo mode.
+- **Dependencies and blockers** The I2/I3 migrations are unapplied. Those paths stay disabled for the demo; apply both migrations before enabling media, email, or real order placement.
+- **Evidence to close** Deferred integration evidence is listed in the Post-launch checklist.
 
 ### 5. Quality assurance and security
 
-**Checklist** Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9, Q10, Q11, Q12, Q13, Q14.
+**Checklist** Q4, Q5, Q8, Q14. Deferred quality tasks are listed under Post-launch.
 
-- Start repeatable CI and test-target protection early. Keep browser and integration suites independent of active Neon data. Add missing role, session, security, freshness and regulatory withdrawal coverage. Validate constraints and indexes using the actual catalog and commerce queries.
-- Finish real-device, RTL/LTR, keyboard, assistive-technology, zoom/reflow and final visual checks. Decide whether spec-level library changes justify replacing verified behavior.
+- Complete Q4, Q5, Q8 and Q14 in the requested order. Keep test targets isolated and use live reads for catalog freshness. Q8 needs a physical phone for its device check.
+- Broader keyboard, assistive-technology and zoom/reflow review is deferred under Post-launch.
 - **Dependencies and blockers** · A safe disposable database and CI target, current browsers and a physical phone, stable release features, representative approved content and independent access-control review. Existing local smoke checks and fixture tests provide a baseline.
 - **Evidence to close** · CI results and reproducible browser runs, negative role/CSRF/session checks, query and backup evidence, and a documented pass/fail record for release-critical accessibility and data privacy.
 
 ### 6. SEO and performance
 
-**Checklist** E1, E2, E3, E4.
+**Checklist** E1. E2-E4 are listed under Post-launch.
 
-- Finish canonical and alternate coverage, localized descriptions and Open Graph images, structured data, sitemap completeness, manifest, llms.txt and apex routing. Keep private and preview URLs out of indexing.
-- Meet the original Lighthouse thresholds with real sourced images. Reconcile the existing tokens, localization and motion with the spec before adopting new visual tooling.
+- Complete E1 bilingual canonical/alternate URLs and localized metadata while keeping demo and private routes noindexed. Verify against the intended deployment origin.
+- Sourced-image performance and remaining SEO artifacts are deferred; demo assets are not commercial evidence.
 - **Dependencies and blockers** · Approved assets and copy, production-like Preview origin and infrastructure, stable routes and finished CMS. A fixture screenshot or successful production build provides limited performance evidence.
-- **Evidence to close** · Validate redirects, canonicals, robots, structured data and sitemap. Record Lighthouse ≥90 scores for Performance, SEO and Accessibility on the English and Arabic homepage and product pages.
+- **Evidence to close** Validate bilingual canonicals, alternates, metadata and robots against Preview; leave the demo noindexed.
 
 ### 7. Production deployment
 
-**Checklist** P1, P2, P3, P4, P5.
+**Checklist** P2, P4, P3. P1/P5 remain separate account and launch-signoff tasks.
 
-- Confirm owner access, individual Development/Preview/Production targets and credential boundaries. Rehearse migration, backup, restore and rollback. Verify hosted Preview under HTTPS with private tracking, staged delivery, orders, notifications and observability.
-- Keep any requested Vercel test-catalog deployment behind the explicit fixture opt-in, with orders disabled and indexing off. Deploy the commercial catalog only after SKUs and approvals, delivery terms, provider verification, final QA and explicit launch sign-off. Switch indexing on only for the verified production origin.
-- **Dependencies and blockers** · Separate verified infrastructure and domain, owner-confirmed catalog data and inventory, applicable wellness approvals, real rates and operating procedures, email and owner-alert readiness, and completion of preceding release gates. The Development fixture cleanup and local production-mode guard already passed.
-- **Evidence to close** · Record deployment target, migrations, HTTPS/auth and locale smoke results, catalog and quote verification, order and notification checks, and backup/rollback evidence. Confirm fixture isolation and disabled orders for any test-catalog deployment.
+- Follow P2, then P4, then P3. Confirm Development and Preview targets and credential boundaries without accessing or changing Production. Keep the demo catalog behind the fixture opt-in, with orders disabled and indexing off.
+- Deploy only the demo catalog in this first version. Do not access or change Production; do not enable real orders or indexing.
+- **Dependencies and blockers** Confirmed isolated Preview infrastructure. Owner-confirmed catalog data and inventory remain waiting for real data. No Production access is permitted in this sequence.
+- **Evidence to close** Record the Preview target, migration state, HTTPS/auth and locale smoke results, catalog and quote verification, blocked order placement, and rollback evidence. Full orders stay in isolated tests.
+
+## Post-launch (deferred; do not work before launch)
+
+C5, C3, A2, A15, A16, S5, C1, I1, I2, I3, I4, A3, A6, A8, A14, E2, E3, E4, Q1, Q2, Q3, Q9, Q10, Q11, Q12, Q13, DS2, A9, A10, A11, Q6, Q7.
+
+Keep these tasks open. Where acceptance depends on approved commercial data or content, mark it "waiting for real data"; demo fixtures do not satisfy that requirement.
+
+C5, C3, A2, A15, A16, S5, C1, I1, I2, I3, I4, A3, A6, A8, A14, E2, E3, E4, Q1, Q2, Q3, Q9, Q10, Q11, Q12, Q13, DS2, A9, A10, A11, Q6, Q7.
 
 ## Feature status after reconciliation
 

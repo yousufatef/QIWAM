@@ -10,7 +10,7 @@ Date: 8 December 2026. Environment: disposable local PostgreSQL 18 database `qaw
 - The Owner saved the existing optional attribute assignments for Facial Cleansers without changing them.
 - The seeded demo image removal confirmation was exercised in the disposable product row as a prerequisite for the ordinary product save schema.
 
-The Staff pack continuation was completed manually after the browser helper exposed a race: it tried to focus the number input before layout gave it a visible box. The helper now waits for nonzero dimensions and scrolls the control into view before focusing it. The Staff role-boundary replay and visibility assertions did not complete in this run and remain open, as do broader destructive-action keyboard confirmations.
+The Staff pack continuation was completed manually after the browser helper exposed a race: it tried to focus the number input before layout gave it a visible box. The helper now waits for nonzero dimensions and scrolls the control into view before focusing it. A follow-up changed the image-removal scenario to activate its native confirmation with Enter; that scenario still needs a browser rerun. The Staff role-boundary replay and visibility assertions did not complete and remain open, as do broader destructive-action keyboard confirmations.
 
 ## Evidence files
 
