@@ -339,6 +339,76 @@ html:has(.compare-picker[open]) { overflow:hidden; }
 .compare-picker-results a { padding:.3rem .45rem; border-radius:var(--radius); }
 .compare-picker-results a:hover, .compare-picker-results a:focus-visible { background:var(--accent-soft); }
 .compare-all-categories { display:flex; align-items:center; min-block-size:2.75rem; justify-self:start; }
+.comparison-page { display:grid; gap:1.15rem; min-inline-size:0; }
+.comparison-page-header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+.comparison-page-header h1, .comparison-page-header p { margin:0; }
+.comparison-page-header > div:first-child { display:grid; gap:.35rem; }
+.comparison-page-header p, .comparison-count { color:var(--muted); }
+.comparison-toolbar { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.45rem; }
+.comparison-toolbar .icon-action { flex:none; }
+.comparison-differences[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
+.comparison-limited, .comparison-no-differences { margin:0; padding:.75rem 1rem; border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--accent-soft); }
+.comparison-empty-state { padding:1rem 1.15rem; border-inline-start:3px solid var(--accent); background:var(--accent-soft); }
+.comparison-empty-state h2 { margin:0; font-size:1.1rem; }
+.comparison-scroll { overflow:auto; max-block-size:none; border:1px solid var(--line); border-radius:var(--radius-lg);
+  background:var(--surface); overscroll-behavior-inline:contain; }
+.comparison-product-grid { display:grid; grid-template-columns:12rem repeat(2,minmax(14rem,1fr));
+  min-inline-size:40rem; align-items:stretch; }
+.comparison-label-space { border-inline-end:1px solid var(--line); background:var(--color-canvas); }
+.compare-product-card { display:grid; grid-template-rows:auto 1fr auto; min-inline-size:0; padding:.85rem; border-inline-end:1px solid var(--line);
+  border-block-end:1px solid var(--line); }
+.compare-product-media { position:relative; display:grid; place-items:center; min-inline-size:0; aspect-ratio:1.65; overflow:hidden;
+  border-radius:var(--radius); background:var(--accent-soft); }
+.compare-thumbnail--large { inline-size:100%; block-size:100%; border-radius:0; background:transparent; }
+.compare-thumbnail--large img { padding:.55rem; }
+.compare-product-remove { position:absolute; inset-block-start:.45rem; inset-inline-end:.45rem; z-index:1; background:var(--surface); }
+.compare-product-copy { display:grid; align-content:start; gap:.3rem; padding-block:.7rem; }
+.compare-product-copy h2 { margin:0; font-size:1rem; line-height:1.4; overflow-wrap:anywhere; }
+.compare-product-copy h2 a { color:var(--text); text-decoration:none; }
+.compare-product-copy h2 a:hover { text-decoration:underline; }
+.compare-product-brand { color:var(--muted); }
+.compare-product-price { align-items:baseline; gap:.5rem; margin-block-start:.15rem; }
+.compare-product-price del { color:var(--muted); font-size:.86em; }
+.compare-product-actions { display:flex; align-items:center; gap:.45rem; padding-block-start:.25rem; }
+.compare-product-actions > .add-control--icon { display:contents; }
+.compare-variant { display:grid; gap:.2rem; margin-block-start:.3rem; color:var(--muted); font-size:.84rem; }
+.compare-variant select { min-block-size:2.5rem; padding-block:.35rem; color:var(--text); }
+.compare-add-card { display:grid; place-items:center; min-block-size:15rem; border-inline-end:1px solid var(--line);
+  border-block-end:1px solid var(--line); background:var(--color-canvas); }
+.compare-add-card .icon-action { inline-size:3.25rem; block-size:3.25rem; border-style:dashed; border-radius:50%; }
+.comparison-details { min-inline-size:40rem; border-collapse:collapse; }
+.comparison-details col:first-child { width:12rem; }
+.comparison-details th, .comparison-details td { padding:.72rem .85rem; border-inline-end:1px solid var(--line); }
+.comparison-details tbody tr > :last-child { border-inline-end:0; }
+.comparison-details tbody th[scope=row] { width:12rem; color:var(--muted); font-weight:600; }
+.comparison-details .comparison-group-heading th { padding-block:.65rem; background:var(--color-canvas); color:var(--text); font-size:.9rem; }
+.comparison-details td { transition:background-color .15s ease; }
+.comparison-details .comparison-value--different { background:color-mix(in srgb,var(--accent-soft) 64%,var(--surface)); }
+.comparison-details .comparison-value--winner { color:var(--accent); font-weight:750; }
+.comparison-no-differences { margin:.85rem; }
+.comparison-add-dialog { inline-size:min(34rem,calc(100% - 1.5rem)); max-inline-size:34rem; max-block-size:calc(100dvh - 1.5rem);
+  margin:auto; overflow:hidden; }
+.comparison-add-dialog .compare-picker-body { max-block-size:calc(100dvh - 2rem); overflow:auto; }
+.comparison-add-dialog .section-heading { align-items:center; }
+.comparison-add-dialog label { display:grid; gap:.35rem; }
+.comparison-picker-results li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.65rem;
+  min-block-size:3.5rem; padding:.3rem .35rem; border-radius:var(--radius); }
+.comparison-picker-results li:hover { background:var(--accent-soft); }
+.comparison-picker-results li > span { overflow-wrap:anywhere; }
+.comparison-picker-results .icon-action { flex:none; }
+@media (max-width:tokens.$breakpoint-compact) {
+  .comparison-page-header { flex-direction:column; }
+  .comparison-toolbar { justify-content:flex-start; }
+  .comparison-scroll { margin-inline:-.35rem; border-radius:var(--radius); }
+  .comparison-product-grid { grid-template-columns:9rem repeat(2,minmax(12rem,1fr)); min-inline-size:33rem; }
+  .comparison-details { min-inline-size:33rem; }
+  .comparison-details col:first-child, .comparison-details tbody th[scope=row] { width:9rem; }
+  .compare-product-card { padding:.6rem; }
+  .compare-product-media { aspect-ratio:1.25; }
+  .compare-add-card { min-block-size:13rem; }
+  .comparison-details th, .comparison-details td { padding:.58rem; }
+}
 @media (max-width:tokens.$breakpoint-compact) {
   .compare-scroll.panel { padding:.25rem; max-block-size:61dvh; }
   .compare-table thead th:first-child { width:30%; }

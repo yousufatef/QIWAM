@@ -33,6 +33,14 @@ describe('comparison picker', () => {
     expect(matchCompareChoices(choices, choices[0], 'not found')).toEqual([])
   })
 
+  it('keeps eligible products from other categories available to the comparison page', () => {
+    const choices = compareChoices([
+      product('protein'),
+      product('creatine', { category: 'creatine', type: 'creatine-monohydrate' }),
+    ], 'en')
+    expect(choices.map(choice => choice.slug)).toEqual(['protein', 'creatine'])
+  })
+
   it('keeps ordered SKUs in a bilingual shareable URL and preserves existing tray links', () => {
     expect(comparisonHref('en', [])).toBe('/compare')
     expect(comparisonHref('en', ['a'])).toBe('/compare?a=a')

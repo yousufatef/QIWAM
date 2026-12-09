@@ -17,10 +17,12 @@ const changed = key + ':change'
 const empty = '[]'
 const copy = {
   en: { added: 'Added to comparison.', removed: 'Removed from comparison.', error: 'Could not update comparison. Try again.',
+    cleared: 'Comparison cleared.',
     replace: 'Replace product', cancel: 'Cancel', close: 'Close comparison chooser', choose: 'Compare with…', title: 'Choose a product to compare',
     sameCategory: 'Products in the same category', empty: 'No other products in this category are available for comparison.',
     noResults: 'No products match your search.', allCategories: 'Choose from all categories' },
   ar: { added: 'تمت الإضافة إلى المقارنة.', removed: 'تمت الإزالة من المقارنة.', error: 'تعذّر تحديث المقارنة. حاول مرة أخرى.',
+    cleared: 'تم مسح المقارنة.',
     replace: 'استبدل المنتج', cancel: 'إلغاء', close: 'أغلق نافذة المقارنة', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
     sameCategory: 'منتجات من الفئة نفسها', empty: 'لا توجد منتجات أخرى من هذه الفئة متاحة للمقارنة.',
     noResults: 'لا توجد منتجات مطابقة لبحثك.', allCategories: 'اختر من جميع الفئات' },
@@ -40,12 +42,12 @@ function subscribe(listener: () => void) {
   window.addEventListener('storage', listener)
   return () => { window.removeEventListener(changed, listener); window.removeEventListener('storage', listener) }
 }
-function useSelection() {
+export function useCompareSelection() {
   return parse(useSyncExternalStore(subscribe, snapshot, () => empty))
 }
-function save(list: string[]) {
+export function saveCompareSelection(list: string[]) {
   try {
-    localStorage.setItem(key, JSON.stringify(list))
+    localStorage.setItem(key, JSON.stringify([...new Set(list)].slice(0, 2)))
     window.dispatchEvent(new Event(changed))
     return true
   } catch {
@@ -54,13 +56,13 @@ function save(list: string[]) {
 }
 export function CompareLink({ locale }: { locale: Locale }) {
   const label = ui.compare[locale]
-  return <IconAction icon="compare" label={label} href={comparisonHref(locale, useSelection())}
+  return <IconAction icon="compare" label={label} href={comparisonHref(locale, useCompareSelection())}
     variant="quiet" className="header-icon-action" />
 }
 
-export function RestoreComparison({ a, b }: { a: string; b: string }) {
+export function RestoreComparison({ a, b }: { a: string; b?: string }) {
   useEffect(() => {
-    if (!parse(snapshot()).length) save([a, b])
+    if (!parse(snapshot()).length) saveCompareSelection([a, ...(b ? [b] : [])])
   }, [a, b])
   return null
 }
@@ -68,7 +70,7 @@ export function RestoreComparison({ a, b }: { a: string; b: string }) {
 export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: {
   slug: string; locale: Locale; iconOnly?: boolean; productTitle?: string;
 }) {
-  const selected = useSelection().includes(slug)
+  const selected = useCompareSelection().includes(slug)
   const dialog = useRef<HTMLDialogElement>(null)
   const t = copy[locale]
   const notify = useStoreActionToast()
@@ -85,8 +87,8 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
   }
   function toggle() {
     const list = parse(snapshot())
-    if (list.includes(slug)) report(save(list.filter(item => item !== slug)), t.removed, true)
-    else if (list.length < 2) report(save([...list, slug]), t.added, true)
+    if (list.includes(slug)) report(saveCompareSelection(list.filter(item => item !== slug)), t.removed, true)
+    else if (list.length < 2) report(saveCompareSelection([...list, slug]), t.added, true)
     else dialog.current?.showModal()
   }
   function replace() {
@@ -95,7 +97,7 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
       dialog.current?.close()
       return
     }
-    const saved = save([...list.slice(-1), slug])
+    const saved = saveCompareSelection([...list.slice(-1), slug])
     report(saved, t.added, true)
     if (saved) dialog.current?.close()
   }
@@ -144,7 +146,7 @@ export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anc
           <ul className="compare-picker-results">
             {shown.map(choice => <li key={choice.slug}>
               <Link prefetch={false} href={comparisonHref(locale, [anchor.slug, choice.slug], { aSku: anchor.sku, bSku: choice.sku })}
-                onNavigate={() => { save([anchor.slug, choice.slug]); close() }}>
+                onNavigate={() => { saveCompareSelection([anchor.slug, choice.slug]); close() }}>
                 <CompareThumbnail src={choice.thumbnail} /><span>{choice.title}</span>
               </Link>
             </li>)}
@@ -158,8 +160,14 @@ export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anc
 }
 
 export function CompareTray({ locale, catalog }: { locale: Locale; catalog: CompareChoice[] }) {
-  const [first, second] = useSelection().map(slug => catalog.find(choice => choice.slug === slug)).filter(choice => choice !== undefined)
+  const [first, second] = useCompareSelection().map(slug => catalog.find(choice => choice.slug === slug)).filter(choice => choice !== undefined)
+  const notify = useStoreActionToast()
+  const t = copy[locale]
   if (!first) return null
+  function clear() {
+    if (saveCompareSelection([])) notify(t.cleared)
+    else notify(t.error, 'error')
+  }
   return <aside className="panel row compare-tray" aria-label={ui.compare[locale]}>
     {[first, ...(second ? [second] : [])].map(choice =>
       <Link className="compare-tray-item" key={choice.slug} href={pathFor(locale, '/products/' + choice.slug)}>
@@ -167,6 +175,6 @@ export function CompareTray({ locale, catalog }: { locale: Locale; catalog: Comp
       </Link>)}
     {second ? <Link className="button" href={comparisonHref(locale, [first.slug, second.slug])}>{ui.compare[locale]}</Link> :
       <ComparePicker locale={locale} anchor={first} choices={catalog} />}
-    <Button type="button" className="secondary" onClick={() => save([])}>{ui.clear[locale]}</Button>
+    <IconAction icon="trash-2" label={ui.clear[locale]} tooltip={ui.clear[locale]} variant="quiet" onClick={clear} />
   </aside>
 }
