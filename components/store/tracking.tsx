@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Button } from '@/components/shared/button'
 import { pathFor } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
@@ -35,7 +36,7 @@ export function TrackingLookup({ locale, initialNumber = '', onFound }: {
     <p>{t.trackHint}</p>
     <label>{t.number}<input required name="number" defaultValue={initialNumber} maxLength={40} spellCheck={false} dir="ltr" /></label>
     <label>{t.phone}<input required name="phone" autoComplete="tel" type="tel" maxLength={40} dir="ltr" /></label>
-    <button disabled={busy}>{busy ? t.loading : t.lookup}</button>
+    <Button type="submit" disabled={busy}>{busy ? t.loading : t.lookup}</Button>
     {message && <p className="error" role="alert">{message}</p>}
   </form>
 }
@@ -85,7 +86,7 @@ export function Tracking({ locale, number, success = false }: { locale: Locale; 
         <section className="panel"><h2>{t.summary}</h2><OrderSummary locale={locale} order={order} /><p>{t.cod}</p></section>
       </div>
       {success ? <Link href={pathFor(locale, '/track/' + encodeURIComponent(order.number))}>{t.tracking}</Link> :
-        <button className="secondary tracking-again" type="button" onClick={() => setState({})}>{t.lookupAgain}</button>}
+        <Button className="secondary tracking-again" type="button" onClick={() => setState({})}>{t.lookupAgain}</Button>}
     </>}
   </div>
 }

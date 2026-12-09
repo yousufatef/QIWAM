@@ -29,14 +29,14 @@ export function AdminLogin({ initialLocale = 'en' }: { initialLocale?: AdminLoca
     }
   }
   return <div className="stack" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-    <div className="row"><h1>{copy.title}</h1><button type="button" className="secondary admin-language" onClick={() => {
+    <div className="row"><h1>{copy.title}</h1><Button type="button" className="secondary admin-language" onClick={() => {
       const next = locale === 'en' ? 'ar' : 'en'
       setLocale(next)
       document.cookie = `qawam.admin.locale=${next}; Path=/admin; Max-Age=31536000; SameSite=Lax`
       try { localStorage.setItem('qawam.admin.locale', next) } catch {}
       document.documentElement.lang = next
       document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr'
-    }}>{locale === 'en' ? 'العربية' : 'English'}</button></div>
+    }}>{locale === 'en' ? 'العربية' : 'English'}</Button></div>
     <form onSubmit={signIn} className="panel stack">
       <label>{copy.email}<input name="email" type="email" autoComplete="username" required dir="ltr" /></label>
       <label>{copy.password}<input name="password" type="password" autoComplete="current-password" required dir="ltr" /></label>

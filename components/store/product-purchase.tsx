@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/shared/button'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { type Locale } from '@/lib/catalog/types'
 import { BagAddFeedback, useBagAdd } from './bag'
@@ -57,11 +58,11 @@ export function Purchase({ locale, id, max, price, option, initialQuantity }: {
     <output>{quantity}</output>
     <IconAction icon="add" label={t.increase} disabled={busy || quantity >= max} onClick={() => setQuantity(quantity + 1)} />
   </div>
-  const addButton = <button type="button" disabled={busy} onClick={add}>{busy ? t.adding : ui.addToBag[locale]}</button>
+  const addButton = <Button type="button" disabled={busy} onClick={add}>{busy ? t.adding : ui.addToBag[locale]}</Button>
   return <div className="purchase-controls">
     <div ref={inline} className="product-purchase">
       {stepper}{addButton}
-      <button type="button" className="secondary" disabled={busy} onClick={buy}>{t.buy}</button>
+      <Button type="button" className="secondary" disabled={busy} onClick={buy}>{t.buy}</Button>
     </div>
     {!pastPurchase && <BagAddFeedback locale={locale} feedback={feedback} />}
     {pastPurchase && <div className="mobile-buy-bar">

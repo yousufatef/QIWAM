@@ -172,14 +172,14 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
         <textarea value={evidence[field]} required={field !== 'extraEvidence'} onChange={event => setEvidence({ ...evidence, [field]: event.target.value })} />
       </label>)}
       <label>{tr('Evidence expiry date')}<input type="date" value={evidence.expiresOn} onChange={event => setEvidence({ ...evidence, expiresOn: event.target.value })} /></label>
-      <button>{admin.evidence}</button>
+      <Button type="submit">{admin.evidence}</Button>
     </form>
     {role === 'owner' && record && <>
       <dl>{(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field =>
         <div key={field}><dt>{tr(evidenceLabels[field])}</dt><dd>{record[field]}</dd></div>)}</dl>
       <div className="row">
-        <button type="button" onClick={() => review('approved')} disabled={record.current}>{admin.approve}</button>
-        <button type="button" className="secondary" onClick={() => review('rejected')}>{admin.reject}</button>
+        <Button type="button" onClick={() => review('approved')} disabled={record.current}>{admin.approve}</Button>
+        <Button type="button" className="secondary" onClick={() => review('rejected')}>{admin.reject}</Button>
       </div>
     </>}
     <p role="status">{message}</p>
@@ -234,9 +234,9 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       <p className="admin-note">{product.demoFixture ? tr('Development example. Public Vitamin C claims are withheld.') :
         reviewBlocked ? tr('Save SKU changes before reviewing this evidence.') :
           variant.vitaminCReview ? tr('Approved for public display for this SKU.') : tr('Awaiting owner review. Check the exact SKU label and both supporting references before approving.')}</p>
-      {reviewVitaminC && <button type="button" className="secondary" disabled={reviewBlocked} onClick={() => reviewVitaminC(!variant.vitaminCReview)}>
+      {reviewVitaminC && <Button type="button" className="secondary" disabled={reviewBlocked} onClick={() => reviewVitaminC(!variant.vitaminCReview)}>
         {variant.vitaminCReview ? tr('Withdraw Vitamin C approval') : tr('Approve Vitamin C for this SKU')}
-      </button>}
+      </Button>}
     </fieldset>}
     <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} change={images => patch({ images })} />
     {remove && <IconAction icon="remove" label={`${admin.remove} ${admin.variant} ${variant.sku}`.trim()}
@@ -538,12 +538,12 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
         {fieldIssues.length > 0 && <section className="admin-note" aria-label={tr('Fields needing attention')}>
           <h2>{tr('Check these fields')}</h2>
           <ul>{fieldIssues.map((issue, index) => <li key={`${issue.path}-${index}`}>
-            <button type="button" className="secondary" onClick={() => {
+            <Button type="button" className="secondary" onClick={() => {
               const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-field-path]'))
               const field = controls.find(control => fieldPathMatchesIssue(issue.path, control.dataset.fieldPath ?? ''))
               field?.focus()
               field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            }}>{translateAdminPath(locale, issue.path)}</button>: {tr(issue.message)}
+            }}>{translateAdminPath(locale, issue.path)}</Button>: {tr(issue.message)}
           </li>)}</ul>
         </section>}
         {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product} canUpload={role === 'owner'}

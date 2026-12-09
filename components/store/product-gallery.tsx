@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useRef, useState } from 'react'
+import { Button } from '@/components/shared/button'
 import { localized } from '@/lib/catalog/rules'
 import type { Image as ProductImage, Locale } from '@/lib/catalog/types'
 import { MediaFallback } from './product-card-media'
@@ -21,12 +22,12 @@ export function ProductGallery({ images, locale, department }: { images: Product
   const picture = (width: number, height: number, loading?: 'lazy' | 'eager') => <Image src={image.url} width={width} height={height}
     alt={localized(image.alt, locale)} loading={loading} unoptimized />
   return <section className="gallery" aria-label={t.gallery}>
-    <button type="button" className="product-hero-media gallery-trigger" data-department={department} aria-label={t.open}
-      onClick={() => dialog.current?.showModal()}>{picture(680, 640, 'eager')}</button>
+    <Button type="button" className="product-hero-media gallery-trigger" data-department={department} aria-label={t.open}
+      onClick={() => dialog.current?.showModal()}>{picture(680, 640, 'eager')}</Button>
     {images.length > 1 && <nav className="gallery-thumbnails" aria-label={t.gallery}>
-      {images.map((item, index) => <button type="button" className="secondary" key={item.url + index}
+      {images.map((item, index) => <Button type="button" className="secondary" key={item.url + index}
         aria-pressed={index === selected} aria-label={localized(item.alt, locale) || t.gallery + ' ' + (index + 1)}
-        onClick={() => setSelected(index)}><Image src={item.url} width={78} height={68} alt="" unoptimized /></button>)}
+        onClick={() => setSelected(index)}><Image src={item.url} width={78} height={68} alt="" unoptimized /></Button>)}
     </nav>}
     <dialog ref={dialog} aria-label={t.gallery} className="image-dialog" onClick={event => {
       if (event.target === event.currentTarget) dialog.current?.close()

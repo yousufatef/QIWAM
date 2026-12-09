@@ -123,8 +123,8 @@ export function AdminSession({ role }: { role: Role }) {
             <StoreIcon name="globe" /><span>{copy.languageTitle}</span><span className="admin-language-chevron" aria-hidden="true">›</span>
           </summary>
           <div className="admin-language-options">
-            <button type="button" aria-pressed={locale === 'en'} onClick={() => chooseLocale('en')}>{copy.english}</button>
-            <button type="button" aria-pressed={locale === 'ar'} onClick={() => chooseLocale('ar')}>{copy.arabic}</button>
+            <Button type="button" aria-pressed={locale === 'en'} onClick={() => chooseLocale('en')}>{copy.english}</Button>
+            <Button type="button" aria-pressed={locale === 'ar'} onClick={() => chooseLocale('ar')}>{copy.arabic}</Button>
           </div>
         </details>
         <Link className="admin-account-option" href="/admin/profile" onClick={() => {
@@ -145,8 +145,8 @@ export function AdminSession({ role }: { role: Role }) {
     <dialog className="admin-logout-dialog" ref={logoutDialog} aria-labelledby="admin-logout-title" aria-describedby="admin-logout-description">
       <div className="admin-logout-heading">
         <h2 id="admin-logout-title">{copy.logoutTitle}</h2>
-        <button type="button" className="admin-logout-close" aria-label={copy.closeLogout}
-          onClick={() => logoutDialog.current?.close()}>×</button>
+        <Button type="button" className="admin-logout-close" aria-label={copy.closeLogout}
+          onClick={() => logoutDialog.current?.close()}>×</Button>
       </div>
       <p id="admin-logout-description">{copy.logoutDescription}</p>
       {message && <p className="admin-session-message" role="alert">{message}</p>}

@@ -1,6 +1,6 @@
 # QAWAM Component Guidelines — Phase 2 Standard
 
-**Status:** Phase 2 inventory and contracts recorded 7 December 2026. Button/IconAction and Form Foundation code and contract tests are implemented; checkout and Admin product identity adoption are limited to representative flows. The optional marker is caller-localizable and Arabic checkout supplies Arabic copy. Browser visual and keyboard verification remains open; see the [8 December acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
+**Status:** Phase 2 inventory and contracts recorded 7 December 2026. Shared Button/IconAction actions are adopted across Storefront and Admin; Form Foundation adoption remains focused on checkout and Admin product identity. The optional marker is caller-localizable and Arabic checkout supplies Arabic copy. Browser visual and keyboard verification remains open; see the [8 December acceptance record](evidence/DS2_VISUAL_KEYBOARD_ACCEPTANCE.md).
 
 ## Repository inventory and classification
 

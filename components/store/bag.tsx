@@ -7,6 +7,7 @@ import { SITE } from '@/config/site'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { createMutationQueue } from '@/lib/catalog/bag-queue'
 import type { Copy, Locale } from '@/lib/catalog/types'
+import { Button } from '@/components/shared/button'
 import { IconAction } from './icons'
 import { DeliveryEstimate } from './delivery-estimate'
 
@@ -174,7 +175,7 @@ export function BagAddFeedback({ feedback, locale }: { feedback?: { message: str
   return <div className="purchase-feedback">
     <span role="status">{feedback?.message}</span>
     {feedback?.added && (open ?
-      <button type="button" className="bag-text-action" onClick={open} aria-haspopup="dialog">{copy[locale].view}</button> :
+      <Button type="button" className="bag-text-action" onClick={open} aria-haspopup="dialog">{copy[locale].view}</Button> :
       <Link href={pathFor(locale, '/bag')} prefetch={false}>{copy[locale].view}</Link>)}
   </div>
 }
@@ -187,9 +188,9 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
   return <div className={'add-control' + (iconOnly ? ' add-control--icon' : '')}>
     {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
       loading={busy} disabled={busy} onClick={add} /> :
-      <button type="button" aria-busy={busy || undefined} onClick={add} disabled={busy}>
+      <Button type="button" aria-busy={busy || undefined} onClick={add} disabled={busy}>
         {busy ? (locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…') : ui.addToBag[locale]}
-      </button>}
+      </Button>}
     <BagAddFeedback feedback={feedback} locale={locale} />
   </div>
 }
@@ -237,13 +238,13 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
             <IconAction icon="add" label={t.increase} disabled={busy || line.qty >= 20}
               onClick={() => update({ type: 'set', id: line.id, quantity: line.qty + 1 })} />
           </div>
-          <button type="button" className="secondary bag-remove" disabled={busy}
-            onClick={() => update({ type: 'remove', id: line.id })}>{ui.removeFromBag[locale]}</button>
+          <Button type="button" className="secondary bag-remove" disabled={busy}
+            onClick={() => update({ type: 'remove', id: line.id })}>{ui.removeFromBag[locale]}</Button>
         </article>)}</div>
         <aside className="panel bag-summary"><h2>{t.subtotal}</h2><strong>{money(lines.reduce((sum, line) => sum + line.price * line.qty, 0), locale)}</strong>
           <DeliveryEstimate lines={lines} locale={locale} />
           <Link className="button" href={pathFor(locale, '/checkout')} onNavigate={closeDrawer}>{locale === 'ar' ? 'إتمام الطلب' : 'Checkout'}</Link>
-          <button className="secondary" type="button" disabled={busy} onClick={() => update({ type: 'check' })}>{ui.refreshBag[locale]}</button>
+          <Button className="secondary" type="button" disabled={busy} onClick={() => update({ type: 'check' })}>{ui.refreshBag[locale]}</Button>
           <Link href={pathFor(locale, closeDrawer ? '/bag' : '/products')} onNavigate={closeDrawer}>{closeDrawer ? t.full : ui.catalog[locale]}</Link>
         </aside>
       </div>}

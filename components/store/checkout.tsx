@@ -162,7 +162,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
           {quoteOnly && <p>{locale === 'ar' ? 'تقدر تراجع الإجمالي. إرسال الطلبات متوقف في وضع التطوير.' :
             'You can review the total. Order submission is disabled in this development preview.'}</p>}
           {message && <p role="alert" className="commerce-feedback">{message}</p>}
-          <button type="submit" disabled={confirmDisabled}>{busy === 'place' ? t.submitting : t.place}</button>
+          <Button type="submit" disabled={confirmDisabled}>{busy === 'place' ? t.submitting : t.place}</Button>
         </aside>
       </form>}
   </div>

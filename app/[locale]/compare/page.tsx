@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Button } from '@/components/shared/button'
 import { first, type Query } from '@/components/store/catalog'
 import { measure, money, pathFor, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
 import { compareCatalog } from '@/lib/catalog/discovery'
@@ -59,7 +60,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
           <option value="">{ui.choose[locale]}</option>
           {products.map(option => <option value={option.slug} key={option.id}>{localized(option.title, locale)}</option>)}
         </select></label>)}
-      <button>{ui.compare[locale]}</button>
+      <Button type="submit">{ui.compare[locale]}</Button>
     </form>
     {!a || !b || !result ? <p>{ui.selectTwo[locale]}</p> : <>
       {!a.previewOnly && !b.previewOnly && <RestoreComparison a={a.slug} b={b.slug} />}
@@ -69,7 +70,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
         {differences && <input type="hidden" name="diff" value="1" />}
         <label>{localized(a.title, locale)}<select name="aSku" defaultValue={result.left.sku}>{a.variants.map(v => <option value={v.sku} key={v.id}>{variantLabel(v, locale)}</option>)}</select></label>
         <label>{localized(b.title, locale)}<select name="bSku" defaultValue={result.right.sku}>{b.variants.map(v => <option value={v.sku} key={v.id}>{variantLabel(v, locale)}</option>)}</select></label>
-        <button>{ui.apply[locale]}</button>
+        <Button type="submit">{ui.apply[locale]}</Button>
       </form>
       <div className="row"><Link href={path + '?' + new URLSearchParams({ a: a.slug, b: b.slug, aSku: result.left.sku, bSku: result.right.sku, diff: differences ? '0' : '1' })}>{ui[differences ? 'allRows' : 'differences'][locale]}</Link>
         <Link href={path + '?' + new URLSearchParams({ a: b.slug, b: a.slug, aSku: result.right.sku, bSku: result.left.sku, ...(differences ? { diff: '1' } : {}) })}>{swap}</Link></div>

@@ -5,6 +5,7 @@ import { money } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
 import { quotePriceChanged, type DeliveryZone, type QuoteView } from '@/lib/commerce'
 import type { Locale } from '@/lib/catalog/types'
+import { Button } from '@/components/shared/button'
 import { commerceCopy, commerceMessage, commerceRequest } from './commerce-copy'
 
 const zoneStorage = 'qawam:delivery-zone'
@@ -100,7 +101,7 @@ export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: 
     <h3>{t.title}</h3>
     {delivery?.attempt !== zoneAttempt ? <small role="status">{commerce.loading}</small> : !zones ?
       <div className="delivery-retry"><small role="status">{commerce.generic}</small>
-        <button type="button" className="secondary" onClick={() => setZoneAttempt(zoneAttempt + 1)}>{t.retry}</button></div> :
+        <Button type="button" className="secondary" onClick={() => setZoneAttempt(zoneAttempt + 1)}>{t.retry}</Button></div> :
       !zones.length ? <small role="status">{commerce.unavailable}</small> : <>
         <label>{commerce.zone}<select value={zone?.code ?? ''} onChange={event => {
           choose(event.target.value)
@@ -111,7 +112,7 @@ export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: 
         </select></label>
         {!zone ? <small>{t.choose}</small> : !current ? <small role="status">{commerce.reviewing}</small> : current.error ?
           <div className="delivery-retry"><small role="status" className="error">{current.error}</small>
-            <button type="button" className="secondary" onClick={() => setQuoteAttempt(quoteAttempt + 1)}>{t.retry}</button></div> : quote &&
+            <Button type="button" className="secondary" onClick={() => setQuoteAttempt(quoteAttempt + 1)}>{t.retry}</Button></div> : quote &&
           <div className="delivery-quote" role="status">
             {quotePriceChanged(quote, lines) && <small>{commerce.changed}</small>}
             <dl className="order-summary-totals">

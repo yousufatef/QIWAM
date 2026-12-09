@@ -7,6 +7,7 @@ import { comparisonHref, matchCompareChoices, type CompareChoice } from '@/lib/c
 import { pathFor, ui } from '@/lib/catalog/copy'
 import { searchQueryLimit } from '@/lib/catalog/search-query'
 import type { Locale } from '@/lib/catalog/types'
+import { Button } from '@/components/shared/button'
 import { IconAction } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
 
@@ -79,12 +80,12 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
   }
   return <>
     {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} className="compare-toggle" onClick={toggle} /> :
-      <button type="button" className="secondary compare-toggle" aria-pressed={selected} onClick={toggle}>{label}</button>}
+      <Button type="button" className="secondary compare-toggle" aria-pressed={selected} onClick={toggle}>{label}</Button>}
     <dialog ref={dialog} className="confirm-dialog" aria-label={t.replace}>
       <p>{ui.replace[locale]}</p>
       <div className="row">
-        <button type="button" className="secondary" onClick={() => dialog.current?.close()}>{t.cancel}</button>
-        <button type="button" onClick={replace}>{t.replace}</button>
+        <Button type="button" className="secondary" onClick={() => dialog.current?.close()}>{t.cancel}</Button>
+        <Button type="button" onClick={replace}>{t.replace}</Button>
       </div>
     </dialog>
   </>
@@ -105,7 +106,7 @@ export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anc
   }
   const close = () => dialog.current?.close()
   return <>
-    <button ref={trigger} className="secondary compare-picker-trigger" type="button" aria-haspopup="dialog" onClick={open}>{t.choose}</button>
+    <Button ref={trigger} className="secondary compare-picker-trigger" type="button" aria-haspopup="dialog" onClick={open}>{t.choose}</Button>
     <dialog ref={dialog} className="compare-picker" aria-label={t.title}
       onClose={() => trigger.current?.focus({ preventScroll: true })}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); close() } }}
@@ -144,6 +145,6 @@ export function CompareTray({ locale, catalog }: { locale: Locale; catalog: Comp
       </Link>)}
     {second ? <Link className="button" href={comparisonHref(locale, [first.slug, second.slug])}>{ui.compare[locale]}</Link> :
       <ComparePicker locale={locale} anchor={first} choices={catalog} />}
-    <button type="button" className="secondary" onClick={() => save([])}>{ui.clear[locale]}</button>
+    <Button type="button" className="secondary" onClick={() => save([])}>{ui.clear[locale]}</Button>
   </aside>
 }

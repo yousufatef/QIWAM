@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { Button } from '@/components/shared/button'
 import { pathFor, ui } from '@/lib/catalog/copy'
 
 const copy = {
@@ -13,7 +14,7 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
   const t = copy[locale]
   return <section className="empty-state" role="alert">
     <h1>{t.title}</h1>
-    <div className="row centered"><button type="button" onClick={reset}>{t.action}</button>
+    <div className="row centered"><Button type="button" onClick={reset}>{t.action}</Button>
       <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link></div>
   </section>
 }

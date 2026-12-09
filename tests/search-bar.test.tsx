@@ -10,6 +10,7 @@ vi.mock('@/lib/catalog/rules', () => import('../lib/catalog/rules'))
 vi.mock('@/lib/catalog/search-history', () => import('../lib/catalog/search-history'))
 vi.mock('@/lib/catalog/search-query', () => import('../lib/catalog/search-query'))
 vi.mock('@/lib/catalog/search-request', () => import('../lib/catalog/search-request'))
+vi.mock('@/components/shared/button', () => import('../components/shared/button'))
 
 import { SearchOverlay } from '../components/store/search-overlay'
 

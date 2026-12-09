@@ -8,6 +8,7 @@ import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { listingQuery } from '@/lib/catalog/listing'
 import { localized } from '@/lib/catalog/rules'
 import type { Copy, Locale, PublicProduct } from '@/lib/catalog/types'
+import { Button } from '@/components/shared/button'
 import { IconAction, StoreIcon } from './icons'
 
 export type Facet = 'department' | 'category' | 'brand' | 'goal' | 'type' | 'form' | 'flavor' | 'price' | 'sort'
@@ -91,15 +92,15 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
     <label className="inline"><input type="checkbox" checked={!!draft.available} onChange={event => setDraft({ ...draft, available: event.target.checked })} />{ui.inStock[locale]}</label>
     {locked.sale === undefined && <label className="inline"><input type="checkbox" checked={!!draft.sale} onChange={event => setDraft({ ...draft, sale: event.target.checked })} />{ui.offers[locale]}</label>}
     <div className="filter-commands">
-      <button type="button" onClick={apply}>{t.view} ({visible})</button>
-      <button type="button" className="secondary" onClick={clear}>{ui.clear[locale]}</button>
+      <Button type="button" onClick={apply}>{t.view} ({visible})</Button>
+      <Button type="button" className="secondary" onClick={clear}>{ui.clear[locale]}</Button>
     </div>
   </>
   return <>
     <div className="catalog-toolbar">
-      <button type="button" className="filter-open secondary" onClick={() => dialog.current?.showModal()}>
+      <Button type="button" className="filter-open secondary" onClick={() => dialog.current?.showModal()}>
         <StoreIcon name="filter" />{t.filter}
-      </button>
+      </Button>
       <span className="muted" role="status">{ui.results[locale]} · {results}</span>
       <label className="sort-control">{t.sort}
         <select value={selection.sort ?? 'featured'} onChange={event =>

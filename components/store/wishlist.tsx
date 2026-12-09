@@ -9,6 +9,7 @@ import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { inStock, localized } from '@/lib/catalog/rules'
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { readWishlist, toggleWishlist } from '@/lib/catalog/wishlist'
+import { Button } from '@/components/shared/button'
 import { IconAction } from './icons'
 
 const key = SITE.storageKey + ':wishlist'
@@ -122,7 +123,7 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
           <Link className="button" href={pathFor(locale, '/products')} onNavigate={close}>{ui.catalog[locale]}</Link></div> :
           results === undefined ? <p role="status">{t.loading}</p> :
             results === null ? <div><p role="alert">{t.error}</p>
-              <button type="button" className="secondary" onClick={() => { setResults(undefined); setAttempt(attempt + 1) }}>{t.retry}</button></div> :
+              <Button type="button" className="secondary" onClick={() => { setResults(undefined); setAttempt(attempt + 1) }}>{t.retry}</Button></div> :
               <ul className="wishlist-lines">{slugs.map(slug => {
                 const { product, variant } = results.get(slug) ?? {}
                 const title = localized(product?.title, locale)

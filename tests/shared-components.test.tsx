@@ -21,6 +21,18 @@ describe('shared Button', () => {
     expect(html).toContain('aria-busy="true"')
     expect(html).toContain('>Reviewing</button>')
   })
+
+  it('preserves an explicit busy state without showing the loading spinner', () => {
+    const html = renderToStaticMarkup(<Button aria-busy="true">Adding</Button>)
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toContain('>Adding</button>')
+    expect(html).not.toContain('q-spinner--button')
+  })
+
+  it('preserves an explicit idle state', () => {
+    const html = renderToStaticMarkup(<Button aria-busy={false}>Ready</Button>)
+    expect(html).toContain('aria-busy="false"')
+  })
 })
 
 describe('shared IconAction', () => {
