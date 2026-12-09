@@ -4,7 +4,7 @@ import { Spinner } from '../shared/spinner'
 
 export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
   'search' | 'filter' | 'account' | 'globe' | 'logout' | 'menu' | 'minus' | 'chevron-left' | 'chevron-right' |
-  'chevron-down' | 'more' | 'check'
+  'chevron-down' | 'more' | 'check' | 'refresh'
 
 export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -36,6 +36,7 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {name === 'chevron-right' && <path d="m9 18 6-6-6-6" />}
     {name === 'chevron-down' && <path d="m6 9 6 6 6-6" />}
     {name === 'check' && <path d="m5 12 4 4L19 6" />}
+    {name === 'refresh' && <><path d="M20 7v5h-5" /><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9" /></>}
     {name === 'more' && <g fill="currentColor" stroke="none">
       <circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" />
     </g>}

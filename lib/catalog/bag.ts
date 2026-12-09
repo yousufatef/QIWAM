@@ -14,6 +14,8 @@ export function validateBag(products: PublicProduct[], lines: Array<{ kind: 'var
       return []
     }
     return [{ kind: 'variant' as const, id, sku: variant.sku, slug: product.slug, price: variant.price, title: product.title,
+      thumbnail: (variant.images[0] ?? product.images[0])?.url,
+      maxQuantity: Math.min(20, variant.stock ?? 20),
       option: { en: variantLabel(variant, 'en'), ar: variantLabel(variant, 'ar') },
       qty: Math.min(qty, variant.stock ?? qty) }]
   })

@@ -214,11 +214,15 @@ describe('compare and SKU approval', () => {
   })
 
   it('refreshes the bag from current eligible variants and removes unavailable SKU IDs', () => {
-    const item = product('shampoo', 'everyday-shampoo', [sku({ stock: 3, price: 120 })])
+    const item = product('shampoo', 'everyday-shampoo', [sku({
+      stock: 3, price: 120, images: [{ url: '/variant.webp', alt: bilingual('Variant image', 'صورة العبوة') }],
+    })])
+    item.images = [{ url: '/product.webp', alt: bilingual('Product image', 'صورة المنتج') }]
     expect(validateBag([item], [
       { kind: 'variant', id: 'sku-1', qty: 2 },
       { kind: 'variant', id: 'sku-1', qty: 2 },
       { kind: 'variant', id: 'ineligible', qty: 1 },
-    ])).toMatchObject({ refreshed: [{ id: 'sku-1', price: 120, qty: 3, option: { en: '150 g', ar: '150 جم' } }], removed: ['ineligible'] })
+    ])).toMatchObject({ refreshed: [{ id: 'sku-1', price: 120, qty: 3, maxQuantity: 3, thumbnail: '/variant.webp',
+      option: { en: '150 g', ar: '150 جم' } }], removed: ['ineligible'] })
   })
 })

@@ -30,5 +30,12 @@
 .bag-delivery { border-block-start:1px solid var(--line); padding-block-start:.75rem; }
 .bag-delivery h3 { margin:0; font-size:1rem; }
 .bag-delivery .order-summary-totals { margin:0; }
+.bag-drawer .bag-delivery { gap:.35rem; padding:0; border:0; }
+.bag-drawer .bag-delivery label { gap:.2rem; font-size:.8rem; }
+.bag-drawer .bag-delivery select { min-block-size:2.45rem; padding-block:.3rem; }
+.bag-drawer .delivery-quote { gap:.2rem; }
+.bag-drawer .bag-delivery .order-summary-totals > div { padding:.1rem 0; border:0; font-size:.8rem; }
+.bag-drawer .bag-delivery .bag-estimated-total { padding-block-start:.2rem; font-size:.96rem; font-weight:800; }
+.bag-drawer .bag-estimated-total dd { font-weight:800; }
 .delivery-progress progress { inline-size:100%; block-size:.65rem; accent-color:var(--accent); }
 .delivery-retry button { justify-self:start; }

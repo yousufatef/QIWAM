@@ -10,14 +10,19 @@ import type { Copy, Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '@/components/shared/spinner'
 import { IconAction } from './icons'
+import { CompareThumbnail } from './compare-thumbnail'
 import { DeliveryEstimate } from './delivery-estimate'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
-type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number; option?: Copy }
+type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number;
+  option?: Copy; thumbnail?: string; maxQuantity?: number }
 type Selection = Pick<Line, 'id' | 'qty' | 'kind'>
 type Validation = { refreshed: Line[]; removed: string[] }
 type Action = { type: 'add'; id: string; quantity: number; expectedPrice: number } |
   { type: 'set'; id: string; quantity: number } | { type: 'remove'; id: string } | { type: 'check' }
+type PendingOperation = 'increase' | 'decrease' | 'remove'
+type UpdateRequest = { type: 'set'; id: string; quantity: number; operation: 'increase' | 'decrease' } |
+  { type: 'remove'; id: string } | { type: 'check' }
 
 const key = SITE.storageKey + ':bag'
 const eventName = key + ':change'
@@ -25,12 +30,14 @@ const enqueue = createMutationQueue()
 const DrawerContext = createContext<(() => void) | undefined>(undefined)
 const drawerId = 'shopping-bag-drawer'
 const copy = {
-  en: { subtotal: 'Subtotal', quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity',
+  en: { title: 'Shopping Bag', subtotal: 'Subtotal', quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity',
     changed: 'The bag was updated to match current prices and availability.', checking: 'Checking availability…',
-    close: 'Close bag', view: 'View bag', full: 'Open full bag', removed: 'Item removed from your bag.', updated: 'Quantity updated.' },
-  ar: { subtotal: 'المجموع الفرعي', quantity: 'الكمية', increase: 'زيادة الكمية', decrease: 'تقليل الكمية',
+    close: 'Close shopping bag', view: 'View bag', full: 'Open full bag', removed: 'Item removed from your bag.',
+    updated: 'Quantity updated.', each: 'each', openingCheckout: 'Opening checkout…' },
+  ar: { title: 'حقيبة التسوق', subtotal: 'المجموع الفرعي', quantity: 'الكمية', increase: 'زيادة الكمية', decrease: 'تقليل الكمية',
     changed: 'تم تحديث الحقيبة حسب الأسعار والتوفر الحاليين.', checking: 'جارٍ التحقق من التوفر…',
-    close: 'أغلق الحقيبة', view: 'عرض الحقيبة', full: 'افتح صفحة الحقيبة', removed: 'تمت إزالة المنتج من حقيبتك.', updated: 'تم تحديث الكمية.' },
+    close: 'أغلق حقيبة التسوق', view: 'عرض الحقيبة', full: 'افتح صفحة الحقيبة', removed: 'تمت إزالة المنتج من حقيبتك.',
+    updated: 'تم تحديث الكمية.', each: 'للوحدة', openingCheckout: 'جارٍ فتح صفحة إتمام الطلب…' },
 }
 
 function snapshot() {
@@ -126,6 +133,12 @@ export function BagDrawerProvider({ locale, children }: { locale: Locale; childr
   const dialog = useRef<HTMLDialogElement>(null)
   const [opened, setOpened] = useState(false)
   const pathname = usePathname()
+  const lines = useBagLines()
+  const itemCount = lines.reduce((sum, line) => sum + line.qty, 0)
+  const count = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(itemCount)
+  const countDescription = locale === 'ar' ?
+    count + ' ' + (itemCount === 1 ? 'عنصر' : itemCount === 2 ? 'عنصران' : 'عناصر') :
+    count + ' ' + (itemCount === 1 ? 'item' : 'items')
   useEffect(() => { dialog.current?.close() }, [pathname])
   function open() {
     const element = dialog.current
@@ -139,7 +152,10 @@ export function BagDrawerProvider({ locale, children }: { locale: Locale; childr
     <dialog ref={dialog} id={drawerId} aria-labelledby="bag-drawer-title" className="bag-drawer"
       onClose={() => setOpened(false)} onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className="bag-drawer-panel">
-        <header className="bag-drawer-header"><h2 id="bag-drawer-title">{ui.bag[locale]}</h2>
+        <header className="bag-drawer-header"><div className="bag-drawer-heading">
+          <h2 id="bag-drawer-title">{copy[locale].title}</h2>
+          <span className="bag-drawer-count" aria-label={countDescription}>{count}</span>
+        </div>
           <IconAction icon="close" label={copy[locale].close} onClick={close} /></header>
         {opened && <Bag locale={locale} closeDrawer={close} />}
       </div>
@@ -213,57 +229,128 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
 export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () => void }) {
   const lines = useBagLines()
   const t = copy[locale]
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(true)
+  const [notice, setNotice] = useState<{ message: string; role: 'status' | 'alert' }>()
+  const [refreshing, setRefreshing] = useState(true)
+  const [pending, setPending] = useState<Map<string, PendingOperation>>(new Map())
+  const refreshingRef = useRef(true)
+  const pendingRef = useRef(new Map<string, PendingOperation>())
   const status = useRef<HTMLParagraphElement>(null)
+  const checkoutPending = useRef(false)
+  const [openingCheckout, setOpeningCheckout] = useState(false)
   useEffect(() => {
     let cancelled = false
+    refreshingRef.current = true
     revalidateBag().then(result => {
-      if (!cancelled && result.adjusted) setNotice(t.changed)
-    }).catch(() => { if (!cancelled) setNotice(ui.cartError[locale]) })
-      .finally(() => { if (!cancelled) setBusy(false) })
+      if (!cancelled && result.adjusted) setNotice({ message: t.changed, role: 'status' })
+    }).catch(() => { if (!cancelled) setNotice({ message: ui.cartError[locale], role: 'alert' }) })
+      .finally(() => {
+        if (!cancelled) {
+          refreshingRef.current = false
+          setRefreshing(false)
+        }
+      })
     return () => { cancelled = true }
   }, [locale, t.changed])
-  async function update(action: Exclude<Action, { type: 'add' }>) {
+  async function update(request: UpdateRequest) {
+    if (request.type === 'check') {
+      if (refreshingRef.current) return
+      refreshingRef.current = true
+      setRefreshing(true)
+    } else {
+      if (pendingRef.current.has(request.id)) return
+      const operation = request.type === 'set' ? request.operation : 'remove'
+      pendingRef.current.set(request.id, operation)
+      setPending(new Map(pendingRef.current))
+    }
     const focused = document.activeElement
-    setBusy(true)
+    setNotice(undefined)
+    const action: Exclude<Action, { type: 'add' }> = request.type === 'set' ?
+      { type: 'set', id: request.id, quantity: request.quantity } : request
     try {
       const result = await (action.type === 'check' ? revalidateBag() : mutate(action))
       const messages = { check: ui.bagRefreshed[locale], remove: t.removed, set: t.updated }
-      setNotice(result.adjusted ? t.changed : messages[action.type])
-    } catch { setNotice(ui.cartError[locale]) }
+      setNotice({ message: result.adjusted ? t.changed : messages[action.type], role: 'status' })
+    } catch { setNotice({ message: ui.cartError[locale], role: 'alert' }) }
     finally {
-      setBusy(false)
+      if (request.type === 'check') {
+        refreshingRef.current = false
+        setRefreshing(false)
+      } else {
+        pendingRef.current.delete(request.id)
+        setPending(new Map(pendingRef.current))
+      }
       requestAnimationFrame(() => { if (focused && !focused.isConnected) status.current?.focus() })
     }
   }
-  return <div className="stack">
+  function beginCheckout(event: { preventDefault: () => void }) {
+    if (checkoutPending.current || pendingRef.current.size) {
+      event.preventDefault()
+      return
+    }
+    checkoutPending.current = true
+    setOpeningCheckout(true)
+    closeDrawer?.()
+  }
+  return <div className={'stack bag-content' + (closeDrawer ? ' bag-content--drawer' : '')}>
     {!closeDrawer && <h1>{ui.bag[locale]}</h1>}
-    <p ref={status} tabIndex={-1} role={busy ? undefined : 'status'} className="muted bag-status">
-      {busy ? <Spinner label={t.checking} showLabel={false} /> : notice}
-    </p>
+    {refreshing && !notice ? <p className="muted bag-status"><Spinner label={t.checking} showLabel={false} /></p> :
+      notice ? <p ref={status} tabIndex={-1} role={notice.role} className="muted bag-status">{notice.message}</p> :
+        <p ref={status} tabIndex={-1} aria-hidden="true" className="bag-status bag-status--empty" />}
     {!lines.length ? <div className="empty-state"><p>{ui.emptyBag[locale]}</p>
       <Link className="button" href={pathFor(locale, '/products')} onNavigate={closeDrawer}>{ui.catalog[locale]}</Link></div> :
-      <div className="bag-layout">
-        <div className="stack">{lines.map(line => <article className="panel bag-line" key={line.id}>
-          <div><h2><Link onNavigate={closeDrawer} href={pathFor(locale, '/products/' + line.slug) + '?' + new URLSearchParams({ v: line.sku, qty: String(line.qty) })}>{line.title[locale] || line.title.en}</Link></h2>
-            <small>{line.option?.[locale] || line.option?.en || <bdi>{line.sku}</bdi>} · <bdi>{money(line.price, locale)}</bdi></small></div>
-          <strong><bdi>{money(line.price * line.qty, locale)}</bdi></strong>
-          <div className="quantity bag-quantity" role="group" aria-label={t.quantity + ' ' + (line.title[locale] || line.title.en)}>
-            <IconAction icon="minus" label={t.decrease} disabled={busy || line.qty <= 1}
-              onClick={() => update({ type: 'set', id: line.id, quantity: line.qty - 1 })} />
-            <output>{line.qty}</output>
-            <IconAction icon="add" label={t.increase} disabled={busy || line.qty >= 20}
-              onClick={() => update({ type: 'set', id: line.id, quantity: line.qty + 1 })} />
+      <div className={'bag-layout' + (closeDrawer ? ' bag-layout--drawer' : '')}>
+        <div className="stack bag-line-list">{lines.map(line => {
+          const title = line.title[locale] || line.title.en
+          const rowPending = pending.has(line.id)
+          const option = line.option?.[locale] || line.option?.en
+          return <article className={'panel bag-line' + (closeDrawer ? ' bag-line--drawer' : '')} key={line.id}>
+            <div className="bag-line-main">
+              <CompareThumbnail src={line.thumbnail} />
+              <div className="bag-product-copy">
+                <h2><Link onNavigate={closeDrawer} href={pathFor(locale, '/products/' + line.slug) + '?' + new URLSearchParams({ v: line.sku, qty: String(line.qty) })}>{title}</Link></h2>
+                {option && <small>{option}</small>}
+              </div>
+              <div className="bag-line-price">
+                <strong><bdi>{money(line.price * line.qty, locale)}</bdi></strong>
+                {line.qty > 1 && <small><bdi>{money(line.price, locale)}</bdi> · {t.each}</small>}
+              </div>
+            </div>
+            <div className="bag-line-controls">
+              <div className="quantity bag-quantity" role="group" aria-label={t.quantity + ' · ' + title}>
+                <IconAction icon="minus" label={t.decrease + ' · ' + title} loading={pending.get(line.id) === 'decrease'}
+                  disabled={rowPending || line.qty <= 1}
+                  onClick={() => update({ type: 'set', id: line.id, quantity: line.qty - 1, operation: 'decrease' })} />
+                <output>{line.qty}</output>
+                <IconAction icon="add" label={t.increase + ' · ' + title} loading={pending.get(line.id) === 'increase'}
+                  disabled={rowPending || line.qty >= (line.maxQuantity ?? 20)}
+                  onClick={() => update({ type: 'set', id: line.id, quantity: line.qty + 1, operation: 'increase' })} />
+              </div>
+              <IconAction icon="remove" label={ui.removeFromBag[locale] + ' · ' + title}
+                tooltip={ui.removeFromBag[locale]} variant="quiet" className="bag-remove"
+                loading={pending.get(line.id) === 'remove'} disabled={rowPending}
+                onClick={() => update({ type: 'remove', id: line.id })} />
+            </div>
+          </article>
+        })}</div>
+        <aside className={'panel bag-summary' + (closeDrawer ? ' bag-summary--drawer' : '')}>
+          <div className="bag-subtotal">
+            <div><span>{t.subtotal}</span>
+              <strong><bdi>{money(lines.reduce((sum, line) => sum + line.price * line.qty, 0), locale)}</bdi></strong>
+            </div>
+            {closeDrawer && <IconAction icon="refresh" label={ui.refreshBag[locale]} loading={refreshing}
+              disabled={refreshing || pending.size > 0} onClick={() => update({ type: 'check' })} />}
           </div>
-          <Button type="button" className="secondary bag-remove" disabled={busy}
-            onClick={() => update({ type: 'remove', id: line.id })}>{ui.removeFromBag[locale]}</Button>
-        </article>)}</div>
-        <aside className="panel bag-summary"><h2>{t.subtotal}</h2><strong>{money(lines.reduce((sum, line) => sum + line.price * line.qty, 0), locale)}</strong>
           <DeliveryEstimate lines={lines} locale={locale} />
-          <Link className="button" href={pathFor(locale, '/checkout')} onNavigate={closeDrawer}>{locale === 'ar' ? 'إتمام الطلب' : 'Checkout'}</Link>
-          <Button className="secondary" type="button" disabled={busy} onClick={() => update({ type: 'check' })}>{ui.refreshBag[locale]}</Button>
-          <Link href={pathFor(locale, closeDrawer ? '/bag' : '/products')} onNavigate={closeDrawer}>{closeDrawer ? t.full : ui.catalog[locale]}</Link>
+          <Link className="button bag-checkout" href={pathFor(locale, '/checkout')}
+            aria-busy={openingCheckout || undefined} aria-disabled={openingCheckout || pending.size > 0 || undefined}
+            onNavigate={beginCheckout}>
+            {openingCheckout ? <><Spinner label={t.openingCheckout} showLabel={false} className="q-spinner--button" />{t.openingCheckout}</> :
+              (locale === 'ar' ? 'إتمام الطلب' : 'Checkout')}
+          </Link>
+          {!closeDrawer && <Button className="secondary" type="button" loading={refreshing} disabled={pending.size > 0}
+            onClick={() => update({ type: 'check' })}>{ui.refreshBag[locale]}</Button>}
+          <Link className="bag-full-link" href={pathFor(locale, closeDrawer ? '/bag' : '/products')}
+            onNavigate={closeDrawer}>{closeDrawer ? t.full : ui.catalog[locale]}</Link>
         </aside>
       </div>}
   </div>

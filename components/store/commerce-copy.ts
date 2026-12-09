@@ -7,7 +7,7 @@ export const commerceCopy = {
     notes: 'Delivery notes (optional)', chooseZone: 'Select a governorate', unavailable: 'Delivery is currently unavailable. Please check again later.',
     summary: 'Order summary', review: 'Review total', reviewing: 'Checking current prices and availability…', applyPromo: 'Promo code (optional)',
     subtotal: 'Subtotal', discount: 'Discount', shipping: 'Delivery fee', total: 'Total', free: 'Free', days: 'days',
-    cod: 'Cash on delivery', codHint: 'Pay the total in cash when your order arrives.', place: 'Place COD order', submitting: 'Placing your order…',
+    cod: 'Cash on delivery', codHint: 'Pay the total in cash when your order arrives.', place: 'Place COD order', submitting: 'Placing order…',
     noBag: 'Your bag is empty.', back: 'Back to bag', remaining: 'Add this amount for free delivery:',
     changed: 'Prices or delivery terms changed. Review the updated total before placing your order.',
     bagChanged: 'Your bag was updated to match current prices and availability.',

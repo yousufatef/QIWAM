@@ -34,6 +34,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
   const keyRef = useRef<string>(null)
   const recovering = useRef(false)
   const finish = useRef(false)
+  const placing = useRef(false)
   const lines = bag.map(({ id, qty }) => ({ id, qty }))
   const lineKey = JSON.stringify(bag.map(({ id, qty, price }) => ({ id, qty, price })))
   const reviewed = review?.lines === lineKey && review.quote.zone.code === zone ? review.quote : undefined
@@ -87,7 +88,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
 
   async function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!reviewed || busy || finish.current || quoteOnly) return
+    if (!reviewed || busy || placing.current || finish.current || quoteOnly) return
     const data = new FormData(event.currentTarget)
     const read = (key: string) => String(data.get(key) ?? '').trim()
     const phone = egyptPhone(read('phone'))
@@ -97,6 +98,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
       form.current?.querySelector<HTMLInputElement>('[name=phone]')?.focus()
       return
     }
+    placing.current = true
     setBusy('place')
     setValidation([])
     setMessage('')
@@ -118,7 +120,10 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
         if (issues.length) form.current?.querySelector<HTMLElement>('[name="' + issues[0] + '"]')?.focus()
       }
       setMessage(commerceMessage(error, locale))
-    } finally { setBusy(undefined) }
+    } finally {
+      placing.current = false
+      setBusy(undefined)
+    }
   }
 
   const errorText: Record<Field, string> = { customerName: t.nameError, phone: t.phoneError, email: t.emailError, city: t.cityError, address: t.addressError }
@@ -162,7 +167,9 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
           {quoteOnly && <p>{locale === 'ar' ? 'تقدر تراجع الإجمالي. إرسال الطلبات متوقف في وضع التطوير.' :
             'You can review the total. Order submission is disabled in this development preview.'}</p>}
           {message && <p role="alert" className="commerce-feedback">{message}</p>}
-          <Button type="submit" disabled={confirmDisabled}>{busy === 'place' ? t.submitting : t.place}</Button>
+          <Button type="submit" disabled={confirmDisabled} loading={busy === 'place'}>
+            {busy === 'place' ? t.submitting : t.place}
+          </Button>
         </aside>
       </form>}
   </div>

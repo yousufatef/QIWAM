@@ -11,12 +11,8 @@ import { commerceCopy, commerceMessage, commerceRequest } from './commerce-copy'
 const zoneStorage = 'qawam:delivery-zone'
 const zoneEvent = zoneStorage + ':change'
 const copy = {
-  en: { choose: 'Choose your governorate for delivery costs.', title: 'Delivery estimate', total: 'Estimated total',
-    retry: 'Try again', progress: 'Progress toward free delivery', qualifies: 'This quote qualifies for free delivery.',
-    review: 'Review the final total and any discounts at checkout.' },
-  ar: { choose: 'اختر محافظتك لمعرفة تكلفة التوصيل.', title: 'تقدير التوصيل', total: 'الإجمالي التقديري',
-    retry: 'حاول مرة أخرى', progress: 'التقدّم نحو التوصيل المجاني', qualifies: 'هذا العرض مؤهل للتوصيل المجاني.',
-    review: 'راجع الإجمالي النهائي وأي خصومات عند إتمام الطلب.' },
+  en: { total: 'Estimated total', progress: 'Progress toward free delivery', qualifies: 'This quote qualifies for free delivery.', retry: 'Try again' },
+  ar: { total: 'الإجمالي التقديري', progress: 'التقدّم نحو التوصيل المجاني', qualifies: 'هذا العرض مؤهل للتوصيل المجاني.', retry: 'حاول مرة أخرى' },
 }
 
 function readZone() {
@@ -68,7 +64,6 @@ export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: 
   const [quoteAttempt, setQuoteAttempt] = useState(0)
   const [delivery, setDelivery] = useState<{ attempt: number; zones?: DeliveryZone[] }>()
   const [response, setResponse] = useState<{ key: string; attempt: number; quote?: QuoteView; error?: string }>()
-  const t = copy[locale]
   const commerce = commerceCopy[locale]
   const zones = delivery?.attempt === zoneAttempt ? delivery.zones : undefined
   const { zone, choose } = useDeliveryZone(zones ?? [])
@@ -97,11 +92,10 @@ export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: 
     return () => controller.abort()
   }, [request, quoteAttempt, locale])
 
-  return <section className="bag-delivery" aria-label={t.title}>
-    <h3>{t.title}</h3>
+  return <section className="bag-delivery" aria-label={commerce.zone}>
     {delivery?.attempt !== zoneAttempt ? <small role="status">{commerce.loading}</small> : !zones ?
       <div className="delivery-retry"><small role="status">{commerce.generic}</small>
-        <Button type="button" className="secondary" onClick={() => setZoneAttempt(zoneAttempt + 1)}>{t.retry}</Button></div> :
+        <Button type="button" className="secondary" onClick={() => setZoneAttempt(zoneAttempt + 1)}>{copy[locale].retry}</Button></div> :
       !zones.length ? <small role="status">{commerce.unavailable}</small> : <>
         <label>{commerce.zone}<select value={zone?.code ?? ''} onChange={event => {
           choose(event.target.value)
@@ -110,18 +104,16 @@ export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: 
           <option value="">{commerce.chooseZone}</option>
           {zones.map(item => <option key={item.code} value={item.code}>{localized(item.name, locale)}</option>)}
         </select></label>
-        {!zone ? <small>{t.choose}</small> : !current ? <small role="status">{commerce.reviewing}</small> : current.error ?
+        {!zone ? null : !current ? <small role="status">{commerce.reviewing}</small> : current.error ?
           <div className="delivery-retry"><small role="status" className="error">{current.error}</small>
-            <Button type="button" className="secondary" onClick={() => setQuoteAttempt(quoteAttempt + 1)}>{t.retry}</Button></div> : quote &&
+            <Button type="button" className="secondary" onClick={() => setQuoteAttempt(quoteAttempt + 1)}>{copy[locale].retry}</Button></div> : quote &&
           <div className="delivery-quote" role="status">
             {quotePriceChanged(quote, lines) && <small>{commerce.changed}</small>}
             <dl className="order-summary-totals">
               <div><dt>{commerce.shipping}</dt><dd>{quote.deliveryFee ? <bdi>{money(quote.deliveryFee, locale)}</bdi> : commerce.free}</dd></div>
-              <div><dt>{t.total}</dt><dd><bdi>{money(quote.total, locale)}</bdi></dd></div>
+              <div className="bag-estimated-total"><dt>{copy[locale].total}</dt><dd><bdi>{money(quote.total, locale)}</bdi></dd></div>
             </dl>
             <small><DeliveryWindow zone={quote.zone} locale={locale} /></small>
-            <FreeShippingProgress quote={quote} locale={locale} />
-            <small>{t.review}</small>
           </div>}
       </>}
   </section>
