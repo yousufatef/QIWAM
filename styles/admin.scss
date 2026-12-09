@@ -69,6 +69,10 @@
   .admin-workspace .admin-product-identity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .admin-shell main { width: auto; max-width: var(--container-admin); padding: clamp(1rem, 3vw, 2.5rem); }
+.admin-shell main:has(.admin-fullscreen) { max-width: none; min-block-size: 100%; }
+.admin-fullscreen { min-block-size: calc(100dvh - clamp(2rem, 6vw, 5rem)); }
+.admin-fullscreen .admin-record-form,
+.admin-fullscreen .admin-product-form { min-block-size: calc(100dvh - 14rem); }
 .admin-workspace :is(label, legend) { font-weight: 650; }
 .admin-workspace label { gap: .5rem; }
 .admin-workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) {

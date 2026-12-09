@@ -64,8 +64,8 @@ export function AdminNavigation({ role }: { role: Role }) {
       return <Link key={key} href={href} aria-current={pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined}>{typeof translated === 'string' ? translated : label}</Link>
     })}
     {role === 'owner' && <>
-      <Link href="/admin/delivery" aria-current={pathname === '/admin/delivery' ? 'page' : undefined}>{copy.delivery}</Link>
-      <Link href="/admin/promos" aria-current={pathname === '/admin/promos' ? 'page' : undefined}>{copy.promos}</Link>
+      <Link href="/admin/delivery" aria-current={pathname === '/admin/delivery' || pathname.startsWith('/admin/delivery/') ? 'page' : undefined}>{copy.delivery}</Link>
+      <Link href="/admin/promos" aria-current={pathname === '/admin/promos' || pathname.startsWith('/admin/promos/') ? 'page' : undefined}>{copy.promos}</Link>
     </>}
   </nav>
 }

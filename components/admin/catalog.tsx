@@ -80,10 +80,11 @@ function Checklist({ category, values, role, notify }: { category: string; value
   </fieldset>
 }
 
-function BrandForm({ initial, onSaved }: { initial?: Brand; onSaved: (brand: Brand) => void }) {
+function BrandForm({ initial }: { initial?: Brand }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
   const locale = useAdminLocale()
+  const router = useRouter()
   const [brand, setBrand] = useState<Brand>(initial ?? { slug: '', name: emptyCopy })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,12 +93,12 @@ function BrandForm({ initial, onSaved }: { initial?: Brand; onSaved: (brand: Bra
     setBusy(true)
     try {
       await request('/brands', 'PUT', brand)
-      onSaved(brand)
       setNotice(admin.saved)
+      if (!initial) router.replace('/admin/brands/' + encodeURIComponent(brand.slug))
     } catch (error) { setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
     finally { setBusy(false) }
   }
-  return <form className="panel stack" onSubmit={save}>
+  return <form className="panel stack admin-record-form" onSubmit={save}>
     <label>{tr('Brand slug')}<input dir="ltr" readOnly={Boolean(initial)} value={brand.slug} onChange={event => setBrand({ ...brand, slug: event.target.value })} required /></label>
     <Bilingual label={admin.brandName} value={brand.name} onChange={name => setBrand({ ...brand, name })} />
     <IconAction icon={initial ? 'edit' : 'add'} label={admin.addBrand} text={admin.addBrand} tooltip={false} variant="primary" type="submit" loading={busy} />
@@ -110,32 +111,24 @@ function Brands({ initial }: { initial: Brand[] }) {
   const locale = useAdminLocale()
   const recordsCopy = useAdminCopy().records
   const admin = useAdminLabels()
-  const [brands, setBrands] = useState(initial)
-  const [selected, setSelected] = useState('')
   const [page, setPage] = useState(1)
   const pageSize = 25
-  const pageCount = Math.max(1, Math.ceil(brands.length / pageSize))
-  const pageBrands = brands.slice((page - 1) * pageSize, page * pageSize)
-  const brand = brands.find(item => item.slug === selected)
+  const pageCount = Math.max(1, Math.ceil(initial.length / pageSize))
+  const pageBrands = initial.slice((page - 1) * pageSize, page * pageSize)
+  if (initial.length === 0) return <p className="panel" role="status">{recordsCopy.noBrands}</p>
   return <div className="stack">
-    {brands.length > 0 && <>
-      <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Brands')}>
-        <table><caption>{tr('Brands')}</caption><thead><tr><th scope="col">{admin.brandName} ({admin.english})</th>
-          <th scope="col">{admin.brandName} ({admin.arabic})</th><th scope="col">{admin.slug}</th><th scope="col">{tr('Action')}</th></tr></thead>
-          <tbody>{pageBrands.map(item => <tr key={item.slug}>
-            <th scope="row">{item.name.en}</th><td dir="rtl">{item.name.ar}</td><td><bdi>{item.slug}</bdi></td>
-            <td><IconAction icon="edit" label={tr('Edit') + ' ' + item.name[locale]} text={tr('Edit')} tooltip={false} variant="quiet"
-              onClick={() => setSelected(item.slug)} /></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      <Pagination page={page} pageCount={pageCount} previous={recordsCopy.previous} next={recordsCopy.next}
-        label={recordsCopy.pages} onPageChange={setPage} />
-    </>}
-    <BrandForm key={selected} initial={brand} onSaved={saved => {
-      setBrands(list => [...list.filter(item => item.slug !== saved.slug), saved])
-      setSelected(saved.slug)
-    }} />
+    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Brands')}>
+      <table><caption>{tr('Brands')}</caption><thead><tr><th scope="col">{admin.brandName} ({admin.english})</th>
+        <th scope="col">{admin.brandName} ({admin.arabic})</th><th scope="col">{admin.slug}</th><th scope="col">{tr('Action')}</th></tr></thead>
+        <tbody>{pageBrands.map(item => <tr key={item.slug}>
+          <th scope="row">{item.name.en}</th><td dir="rtl">{item.name.ar}</td><td><bdi>{item.slug}</bdi></td>
+          <td><IconAction icon="edit" href={'/admin/brands/' + encodeURIComponent(item.slug)}
+            label={tr('Edit') + ' ' + item.name[locale]} text={tr('Edit')} tooltip={false} variant="quiet" /></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <Pagination page={page} pageCount={pageCount} previous={recordsCopy.previous} next={recordsCopy.next}
+      label={recordsCopy.pages} onPageChange={setPage} />
   </div>
 }
 
@@ -264,7 +257,7 @@ function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUp
     catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
     finally { setBusy(false) }
   }
-  return <form className="panel stack" onSubmit={save}>
+  return <form className="panel stack admin-record-form" onSubmit={save}>
       <Bilingual label={admin.title} value={item.label} onChange={label => setItem({ ...item, label })} />
       <Bilingual label={admin.description} value={item.intro} long onChange={intro => setItem({ ...item, intro })} />
       <ImagesEditor fieldPrefix="image" single canUpload={canUpload} value={item.image ? [item.image] : []} change={images => setItem({ ...item, image: images.at(-1) })} />
@@ -274,7 +267,7 @@ function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUp
   </form>
 }
 
-function TaxonomyTable({ items, canUpload }: { items: TaxonomyRecord[]; canUpload: boolean }) {
+function TaxonomyTable({ items, kind }: { items: TaxonomyRecord[]; kind: 'department' | 'category' }) {
   const locale = useAdminLocale()
   const admin = useAdminLabels()
   const tr = useAdminText()
@@ -282,6 +275,7 @@ function TaxonomyTable({ items, canUpload }: { items: TaxonomyRecord[]; canUploa
   const [page, setPage] = useState(1)
   const pageSize = 10
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize))
+  const base = kind === 'department' ? '/admin/departments/' : '/admin/categories/'
   return <div className="stack">
     <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Taxonomy records')}>
       <table>
@@ -290,7 +284,8 @@ function TaxonomyTable({ items, canUpload }: { items: TaxonomyRecord[]; canUploa
         <tbody>{items.map((item, index) => <tr key={item.code} hidden={Math.floor(index / pageSize) + 1 !== page}>
           <th scope="row">{item.label[locale]}</th><td>{item.sortOrder}</td>
           <td><span className={'admin-chip ' + (item.active ? 'admin-chip-active' : '')}>{item.active ? admin.active : tr('Inactive')}</span></td>
-          <td><details><summary>{tr('Edit')}</summary><TaxonomyEditor initial={item} canUpload={canUpload} /></details></td>
+          <td><IconAction icon="edit" href={base + encodeURIComponent(item.code)}
+            label={tr('Edit') + ' ' + item.label[locale]} text={tr('Edit')} tooltip={false} variant="quiet" /></td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -298,14 +293,16 @@ function TaxonomyTable({ items, canUpload }: { items: TaxonomyRecord[]; canUploa
   </div>
 }
 
-export function AdminCatalog({ initial, assignments, brands, tree, role, area, initialEntry, isNew, template }: {
+export function AdminCatalog({ initial, assignments, brands, tree, role, area, initialEntry, isNew, template, taxonomyRecord, brandRecord, attributeCategory }: {
   initial: Saved[]; assignments: Record<string, string[]>; brands: Brand[]; tree: TaxonomyRecord[]; role: Role;
-  area: AdminArea | 'editor' | 'evidence'; initialEntry?: Entry; isNew: boolean; template?: string;
+  area: AdminArea | 'editor' | 'evidence' | 'taxonomy' | 'brand' | 'attribute'; initialEntry?: Entry; isNew: boolean; template?: string;
+  taxonomyRecord?: TaxonomyRecord; brandRecord?: Brand; attributeCategory?: string;
 }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
   const locale = useAdminLocale()
   const pageCopy = useAdminCopy().records
+  const routeCopy = useAdminCopy().routes
   const router = useRouter()
   const [options, setOptions] = useState(assignments)
   const [assignmentPage, setAssignmentPage] = useState(1)
@@ -404,16 +401,11 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   if (area === 'products' || area === 'inventory' || area === 'verification') {
     return <AdminRecords area={area} items={initial} tree={tree} />
   }
-  if (area === 'brands') return <Brands initial={brands} />
-  if (area === 'departments' || area === 'categories') return <TaxonomyTable items={tree
-    .filter(item => item.kind === (area === 'departments' ? 'department' : 'category'))} canUpload={role === 'owner'} />
-  if (area === 'attributes') {
-    const categoryKeys = Object.keys(categories)
-    const pageSize = 10
-    return <div className="stack">
+  if (area === 'brand') return <BrandForm initial={brandRecord} />
+  if (area === 'taxonomy' && taxonomyRecord) return <TaxonomyEditor initial={taxonomyRecord} canUpload={role === 'owner'} />
+  if (area === 'attribute' && attributeCategory) return <div className="stack admin-record-form">
     <p role="status">{notice}</p>
-    {categoryKeys.map((category, index) => <div key={category} hidden={Math.floor(index / pageSize) + 1 !== assignmentPage}>
-      <Checklist category={category} values={options[category] ?? []} role={role} notify={async message => {
+    <Checklist category={attributeCategory} values={options[attributeCategory] ?? []} role={role} notify={async message => {
       setNotice(message)
       if (message === admin.saved) {
         try {
@@ -421,8 +413,27 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           setOptions(config.assignments)
         } catch { setNotice(tr('Assignments were saved. Refresh this page to load the latest settings.')) }
       }
-      }} />
-    </div>)}
+    }} />
+  </div>
+  if (area === 'brands') return <Brands initial={brands} />
+  if (area === 'departments' || area === 'categories') return <TaxonomyTable items={tree
+    .filter(item => item.kind === (area === 'departments' ? 'department' : 'category'))}
+    kind={area === 'departments' ? 'department' : 'category'} />
+  if (area === 'attributes') {
+    const categoryKeys = Object.keys(categories).filter(category => categories[category].optional.length > 0)
+    const pageSize = 10
+    return <div className="stack">
+    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={routeCopy.attributes}>
+      <table>
+        <caption className="visually-hidden">{routeCopy.attributes}</caption>
+        <thead><tr><th scope="col">{admin.category}</th><th scope="col">{tr('Action')}</th></tr></thead>
+        <tbody>{categoryKeys.map((category, index) => <tr key={category} hidden={Math.floor(index / pageSize) + 1 !== assignmentPage}>
+          <th scope="row">{categories[category].label[locale]}</th>
+          <td><IconAction icon="edit" href={'/admin/attributes/' + encodeURIComponent(category)}
+            label={tr('Edit') + ' ' + categories[category].label[locale]} text={tr('Edit')} tooltip={false} variant="quiet" /></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
     <Pagination page={assignmentPage} pageCount={Math.max(1, Math.ceil(categoryKeys.length / pageSize))} previous={pageCopy.previous}
       next={pageCopy.next} label={pageCopy.pages} onPageChange={setAssignmentPage} />
   </div>
@@ -444,7 +455,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       <p>{tr(admin.auditHint)}</p>
       {entry.version > 0 && <Link href={'/admin/verification/' + encodeURIComponent(product.slug)}>{tr('Open SKU verification')}</Link>}
     </aside>}
-    <form className="admin-product-form stack" onSubmit={save} onChange={event => {
+    <form className="admin-product-form admin-record-form stack" onSubmit={save} onChange={event => {
       const target = event.target
       if (!(target instanceof HTMLElement)) return
       const path = target.dataset.fieldPath

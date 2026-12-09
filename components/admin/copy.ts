@@ -32,7 +32,7 @@ export const adminCopy = {
       inventory: 'Inventory & pricing', inventoryDescription: 'Review recorded stock and price by SKU. Open the linked variant to make changes.',
       attributes: 'Category attributes', attributesDescription: 'Configure the optional attributes offered by each category.',
       verification: 'Health & Wellness verification', verificationDescription: 'Review exact-SKU evidence before making a Health & Wellness variant available.',
-      newProduct: 'New product', back: 'Back to',
+      newProduct: 'New product', newBrand: 'New brand', create: 'Create', back: 'Back to',
     },
     records: {
       inventoryTitle: 'SKU inventory and prices', verificationTitle: 'Products requiring verification', productsTitle: 'Catalog products',
@@ -40,6 +40,8 @@ export const adminCopy = {
       publicationStatus: 'Publication status', allStatuses: 'All statuses', published: 'Published', draft: 'Draft',
       noMatches: 'No records match these filters.', noVariants: 'No variants have been recorded yet.',
       noWellness: 'No Health & Wellness products have been added yet.', noProducts: 'No products yet. Create a product or start from a template below.',
+      noBrands: 'No brands yet. Use Create to add one.',
+      noBrands: 'No brands yet. Use Create to add one.',
       product: 'Product', category: 'Category', variants: 'Variants', status: 'Status', action: 'Action', sku: 'SKU', price: 'Price', stock: 'Stock', state: 'State',
       unassigned: 'unassigned', unlimited: 'Unlimited', saved: 'saved', developmentFixture: 'Development fixture',
       reviewSkus: 'Review SKUs', edit: 'Edit', editSku: 'Edit SKU', review: 'Review',
@@ -52,7 +54,7 @@ export const adminCopy = {
       editSettings: 'Edit settings', status: 'Status', action: 'Action', governorate: 'Governorate',
       deliverySaved: 'Delivery settings saved.', deliveryInvalid: 'Check the fee and delivery window, then try again.', fee: 'Fee (EGP)', minimumDays: 'Minimum days', maximumDays: 'Maximum days', enableDelivery: 'Enable delivery', saveZone: 'Save zone',
       promotionSaved: 'Promotion saved.', promotionInvalid: 'Check the promotion values and try again.', limitBelowUses: 'The limit cannot be lower than the recorded uses.',
-      createPromotion: 'Create promotion', used: 'used', code: 'Code', discountType: 'Discount type', percentage: 'Percentage', fixed: 'Fixed (EGP)', discountValue: 'Discount value', minimumSubtotal: 'Minimum subtotal (EGP)', usageLimit: 'Usage limit', expiry: 'Expiry date and time (UTC)', enablePromotion: 'Enable promotion', savePromotion: 'Save promotion',
+      create: 'Create', createPromotion: 'Create promotion', used: 'used', code: 'Code', discountType: 'Discount type', percentage: 'Percentage', fixed: 'Fixed (EGP)', discountValue: 'Discount value', minimumSubtotal: 'Minimum subtotal (EGP)', usageLimit: 'Usage limit', expiry: 'Expiry date and time (UTC)', enablePromotion: 'Enable promotion', savePromotion: 'Save promotion',
     },
     orders: {
       title: 'Orders', description: 'Search COD orders and manage fulfillment.', numberNamePhone: 'Number, name or phone', status: 'Status', allStatuses: 'All statuses', from: 'From (Cairo time)', through: 'Through (Cairo time)',
@@ -108,7 +110,7 @@ export const adminCopy = {
       inventory: 'المخزون والأسعار', inventoryDescription: 'راجع المخزون المسجل والأسعار حسب رمز SKU. افتح وحدة التخزين المرتبطة لإجراء التغييرات.',
       attributes: 'سمات الفئات', attributesDescription: 'أعد السمات الاختيارية المتاحة لكل فئة.',
       verification: 'التحقق من منتجات الصحة والعافية', verificationDescription: 'راجع مستندات الإثبات الخاصة بكل SKU قبل إتاحة وحدة تخزين من منتجات الصحة والعافية.',
-      newProduct: 'إضافة منتج', back: 'العودة إلى',
+      newProduct: 'إضافة منتج', newBrand: 'علامة تجارية جديدة', create: 'إنشاء', back: 'العودة إلى',
     },
     records: {
       inventoryTitle: 'مخزون وحدات SKU وأسعارها', verificationTitle: 'منتجات تتطلب التحقق', productsTitle: 'منتجات الكتالوج',
@@ -116,6 +118,8 @@ export const adminCopy = {
       publicationStatus: 'حالة النشر', allStatuses: 'كل الحالات', published: 'منشور', draft: 'مسودة',
       noMatches: 'لا توجد سجلات تطابق عوامل التصفية.', noVariants: 'لم يتم تسجيل وحدات تخزين بعد.',
       noWellness: 'لم تتم إضافة منتجات صحة وعافية بعد.', noProducts: 'لا توجد منتجات بعد. أنشئ منتجاً أو ابدأ من أحد القوالب أدناه.',
+      noBrands: 'لا توجد علامات تجارية بعد. استخدم إنشاء لإضافة واحدة.',
+      noBrands: 'لا توجد علامات تجارية بعد. استخدم إنشاء لإضافة واحدة.',
       product: 'المنتج', category: 'الفئة', variants: 'وحدات التخزين', status: 'الحالة', action: 'الإجراء', sku: 'SKU', price: 'السعر', stock: 'المخزون', state: 'الحالة',
       unassigned: 'غير معيّن', unlimited: 'غير محدود', saved: 'محفوظة', developmentFixture: 'بيانات تجريبية للتطوير',
       reviewSkus: 'مراجعة وحدات SKU', edit: 'تحرير', editSku: 'تحرير SKU', review: 'مراجعة',
@@ -128,7 +132,7 @@ export const adminCopy = {
       editSettings: 'تحرير الإعدادات', status: 'الحالة', action: 'الإجراء', governorate: 'المحافظة',
       deliverySaved: 'تم حفظ إعدادات التوصيل.', deliveryInvalid: 'تحقق من الرسوم ومدة التوصيل ثم حاول مرة أخرى.', fee: 'الرسوم (جنيه)', minimumDays: 'الحد الأدنى للأيام', maximumDays: 'الحد الأقصى للأيام', enableDelivery: 'تفعيل التوصيل', saveZone: 'حفظ المنطقة',
       promotionSaved: 'تم حفظ العرض الترويجي.', promotionInvalid: 'تحقق من بيانات العرض الترويجي ثم حاول مرة أخرى.', limitBelowUses: 'لا يمكن أن يكون الحد أقل من عدد مرات الاستخدام المسجلة.',
-      createPromotion: 'إنشاء عرض ترويجي', used: 'استخدام', code: 'الرمز', discountType: 'نوع الخصم', percentage: 'نسبة مئوية', fixed: 'مبلغ ثابت (جنيه)', discountValue: 'قيمة الخصم', minimumSubtotal: 'الحد الأدنى لقيمة المنتجات (جنيه)', usageLimit: 'حد الاستخدام', expiry: 'تاريخ ووقت الانتهاء (UTC)', enablePromotion: 'تفعيل العرض', savePromotion: 'حفظ العرض الترويجي',
+      create: 'إنشاء', createPromotion: 'إنشاء عرض ترويجي', used: 'استخدام', code: 'الرمز', discountType: 'نوع الخصم', percentage: 'نسبة مئوية', fixed: 'مبلغ ثابت (جنيه)', discountValue: 'قيمة الخصم', minimumSubtotal: 'الحد الأدنى لقيمة المنتجات (جنيه)', usageLimit: 'حد الاستخدام', expiry: 'تاريخ ووقت الانتهاء (UTC)', enablePromotion: 'تفعيل العرض', savePromotion: 'حفظ العرض الترويجي',
     },
     orders: {
       title: 'الطلبات', description: 'ابحث عن طلبات الدفع عند الاستلام وأدر تنفيذها.', numberNamePhone: 'رقم الطلب أو الاسم أو الهاتف', status: 'الحالة', allStatuses: 'كل الحالات', from: 'من (توقيت القاهرة)', through: 'حتى (توقيت القاهرة)',
