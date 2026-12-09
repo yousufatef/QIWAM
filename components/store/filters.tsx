@@ -37,6 +37,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   locked: Partial<Filters>; results: number;
 }) {
   const [draft, setDraft] = useState(selection)
+  const [opened, setOpened] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const router = useRouter()
   const t = menus[locale]
@@ -58,12 +59,17 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   ] as [Facet, string, Record<string, Copy> | undefined][]
   const visible = filterCatalog(products, draft, brandNames).length
 
-  function apply() {
+  function close() {
     dialog.current?.close()
+    setOpened(false)
+  }
+
+  function apply() {
+    close()
     router.push(action + listingQuery(draft, locked), { scroll: false })
   }
   function clear() {
-    dialog.current?.close()
+    close()
     setDraft({ ...locked, q: selection.q })
     router.push(action + listingQuery({ q: selection.q }, locked), { scroll: false })
   }
@@ -91,14 +97,16 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
     </fieldset>}
     <label className="inline"><input type="checkbox" checked={!!draft.available} onChange={event => setDraft({ ...draft, available: event.target.checked })} />{ui.inStock[locale]}</label>
     {locked.sale === undefined && <label className="inline"><input type="checkbox" checked={!!draft.sale} onChange={event => setDraft({ ...draft, sale: event.target.checked })} />{ui.offers[locale]}</label>}
-    <div className="filter-commands">
-      <Button type="button" onClick={apply}>{t.view} ({visible})</Button>
-      <Button type="button" className="secondary" onClick={clear}>{ui.clear[locale]}</Button>
-    </div>
   </>
   return <>
     <div className="catalog-toolbar">
-      <Button type="button" className="filter-open secondary" onClick={() => dialog.current?.showModal()}>
+      <Button type="button" className="filter-open secondary" aria-haspopup="dialog" aria-controls="catalog-filter-dialog"
+        aria-expanded={opened} onClick={() => {
+          if (!dialog.current?.open) {
+            dialog.current?.showModal()
+            setOpened(true)
+          }
+        }}>
         <StoreIcon name="filter" />{t.filter}
       </Button>
       <span className="muted" role="status">{ui.results[locale]} · {results}</span>
@@ -109,15 +117,19 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
         </select>
       </label>
     </div>
-    <aside className="catalog-filters" aria-label={t.filter}><h2>{t.filter}</h2><div className="filter-fields">{fields}</div></aside>
-    <dialog className="filter-dialog" aria-labelledby="filter-dialog-title" ref={dialog} onClick={event => {
+    <dialog id="catalog-filter-dialog" className="responsive-sheet filter-dialog" aria-labelledby="filter-dialog-title" ref={dialog}
+      onClose={() => setOpened(false)} onClick={event => {
       if (event.target === event.currentTarget) dialog.current?.close()
     }}>
-      <div className="filter-dialog-content">
-        <div className="section-heading"><h2 id="filter-dialog-title">{t.filter}</h2>
+      <div className="filter-sheet">
+        <div className="section-heading filter-sheet-heading"><h2 id="filter-dialog-title">{t.filter}</h2>
           <IconAction icon="close" label={t.close} onClick={() => dialog.current?.close()} />
         </div>
         <div className="filter-fields">{fields}</div>
+        <div className="filter-commands">
+          <Button type="button" onClick={apply}>{t.view} ({visible})</Button>
+          <Button type="button" className="secondary" onClick={clear}>{ui.clear[locale]}</Button>
+        </div>
       </div>
     </dialog>
   </>

@@ -14,21 +14,25 @@ vi.mock('@/components/shared/button', () => import('../components/shared/button'
 
 import { SearchOverlay } from '../components/store/search-overlay'
 
-describe('Storefront inline search bar', () => {
-  it('renders a direct combobox search input inside the header without a dialog or trigger button', () => {
+describe('Storefront search sheet', () => {
+  it('renders a search trigger and combobox inside a closed dialog', () => {
     const html = renderToStaticMarkup(<SearchOverlay locale="en" />)
+    expect(html).toContain('search-trigger')
+    expect(html).toContain('q-button--secondary search-trigger')
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('aria-controls="store-search-dialog"')
+    expect(html).toContain('id="store-search-dialog"')
     expect(html).toContain('id="store-search-input"')
     expect(html).toContain('type="search"')
     expect(html).toContain('role="combobox"')
     expect(html).toContain('aria-controls="store-search-suggestions"')
     expect(html).toContain('aria-expanded="false"')
-    expect(html).not.toContain('<dialog')
-    expect(html).not.toContain('search-trigger')
+    expect(html).toContain('class="responsive-sheet search-dialog"')
   })
 
   it('localizes the placeholder and accessible label in Arabic', () => {
     const html = renderToStaticMarkup(<SearchOverlay locale="ar" />)
     expect(html).toContain('ابحث عن المنتجات والعلامات التجارية')
-    expect(html).not.toContain('<dialog')
+    expect(html).toContain('aria-label="ابحث عن المنتجات والعلامات التجارية"')
   })
 })

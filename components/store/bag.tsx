@@ -8,6 +8,7 @@ import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { createMutationQueue } from '@/lib/catalog/bag-queue'
 import type { Copy, Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
+import { Spinner } from '@/components/shared/spinner'
 import { IconAction } from './icons'
 import { DeliveryEstimate } from './delivery-estimate'
 
@@ -185,11 +186,12 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
 }) {
   const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
   const label = ui.addToBag[locale] + (productTitle ? ' · ' + productTitle : '')
+  const loadingLabel = locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…'
   return <div className={'add-control' + (iconOnly ? ' add-control--icon' : '')}>
     {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
       loading={busy} disabled={busy} onClick={add} /> :
-      <Button type="button" aria-busy={busy || undefined} onClick={add} disabled={busy}>
-        {busy ? (locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…') : ui.addToBag[locale]}
+      <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={add} disabled={busy}>
+        {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
       </Button>}
     <BagAddFeedback feedback={feedback} locale={locale} />
   </div>
@@ -223,7 +225,9 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
   }
   return <div className="stack">
     {!closeDrawer && <h1>{ui.bag[locale]}</h1>}
-    <p ref={status} tabIndex={-1} role="status" className="muted bag-status">{busy ? t.checking : notice}</p>
+    <p ref={status} tabIndex={-1} role={busy ? undefined : 'status'} className="muted bag-status">
+      {busy ? <Spinner label={t.checking} showLabel={false} /> : notice}
+    </p>
     {!lines.length ? <div className="empty-state"><p>{ui.emptyBag[locale]}</p>
       <Link className="button" href={pathFor(locale, '/products')} onNavigate={closeDrawer}>{ui.catalog[locale]}</Link></div> :
       <div className="bag-layout">

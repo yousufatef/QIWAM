@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/shared/button'
+import { Spinner } from '@/components/shared/spinner'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { type Locale } from '@/lib/catalog/types'
 import { BagAddFeedback, useBagAdd } from './bag'
@@ -58,7 +59,9 @@ export function Purchase({ locale, id, max, price, option, initialQuantity }: {
     <output>{quantity}</output>
     <IconAction icon="add" label={t.increase} disabled={busy || quantity >= max} onClick={() => setQuantity(quantity + 1)} />
   </div>
-  const addButton = <Button type="button" disabled={busy} onClick={add}>{busy ? t.adding : ui.addToBag[locale]}</Button>
+  const addButton = <Button type="button" aria-label={ui.addToBag[locale]} aria-busy={busy || undefined} disabled={busy} onClick={add}>
+    {busy ? <Spinner label={t.adding} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
+  </Button>
   return <div className="purchase-controls">
     <div ref={inline} className="product-purchase">
       {stepper}{addButton}

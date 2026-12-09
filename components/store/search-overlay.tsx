@@ -51,10 +51,10 @@ function HighlightedTitle({ text, query }: { text: string; query: string }) {
 export function SearchOverlay({ locale }: { locale: Locale }) {
   const t = copy[locale]
   const router = useRouter()
-  const container = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const suppressFocusOpen = useRef(false)
   const [opened, setOpened] = useState(false)
   const [text, setText] = useState('')
   const [composing, setComposing] = useState(false)
@@ -69,24 +69,17 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
     if (opened && query) return requestSearch(query, response => setReceived({ attempt, response }))
   }, [opened, query, attempt])
 
-  useEffect(() => {
-    if (!opened) return
-    const handlePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !container.current?.contains(event.target)) {
-        setOpened(false)
-      }
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    return () => document.removeEventListener('pointerdown', handlePointerDown)
-  }, [opened])
-
   function openPanel() {
+    if (dialog.current?.open) return
     if (!opened) setRecent(history.read())
+    dialog.current?.showModal()
     setOpened(true)
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
   }
 
   function closePanel() {
-    setOpened(false)
+    if (dialog.current?.open) dialog.current.close()
+    else setOpened(false)
   }
 
   function edit(value: string) {
@@ -99,18 +92,24 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
     return Array.from(panel.current.querySelectorAll<HTMLElement>('.search-recent-query, .search-results a'))
   }
 
-  return <div ref={container} className="global-search" data-open={opened ? 'true' : undefined}
-    onBlur={event => {
-      if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
-        closePanel()
-      }
-    }}
-    onKeyDown={event => {
+  return <div className="global-search">
+    <Button ref={trigger} type="button" variant="secondary" className="search-trigger" aria-label={ui.search[locale]}
+      aria-haspopup="dialog" aria-controls="store-search-dialog" aria-expanded={opened} onClick={openPanel}>
+      <StoreIcon name="search" /><span>{ui.search[locale]}</span>
+    </Button>
+    <dialog ref={dialog} id="store-search-dialog" className="responsive-sheet search-dialog" aria-label={t.title}
+      onClose={() => {
+        setOpened(false)
+        trigger.current?.focus({ preventScroll: true })
+      }}
+      onClick={event => {
+        if (event.target === event.currentTarget) closePanel()
+      }}
+      onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented && !composing && !event.nativeEvent.isComposing && opened) {
         event.preventDefault()
         event.stopPropagation()
         closePanel()
-        input.current?.focus({ preventScroll: true })
         return
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -131,7 +130,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
         }
       }
     }}>
-    <div className={opened ? 'search-bar search-bar--open' : 'search-bar'}>
+      <div className="search-sheet">
       <form className="search-form" role="search" onSubmit={event => {
         event.preventDefault()
         if (!query) return
@@ -144,16 +143,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
         <input ref={input} id="store-search-input" type="search" dir="auto" name="q" autoComplete="off" enterKeyHint="search"
           role="combobox" aria-autocomplete="list" aria-expanded={opened} aria-controls="store-search-suggestions"
           maxLength={searchQueryLimit} value={text} placeholder={ui.search[locale]}
-          onFocus={() => {
-            if (suppressFocusOpen.current) {
-              suppressFocusOpen.current = false
-              return
-            }
-            openPanel()
-          }}
-          onClick={openPanel}
           onChange={event => {
-            openPanel()
             edit(event.target.value)
           }}
           onCompositionStart={() => { setAttempt(previous => previous + 1); setComposing(true) }}
@@ -167,13 +157,10 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
               input.current?.focus()
             } else {
               closePanel()
-              suppressFocusOpen.current = true
-              input.current?.focus({ preventScroll: true })
             }
           }} />}
       </form>
-      {opened && <div ref={panel} id="store-search-suggestions" className="search-panel" role="region" aria-label={t.title}>
-        <div className="search-content">
+        <div ref={panel} id="store-search-suggestions" className="search-content" role="region" aria-label={t.title}>
           {!query && !composing && (recent.length ? <section aria-labelledby="recent-searches">
             <div className="search-recent-heading"><h3 id="recent-searches">{t.recent}</h3>
               <Button type="button" className="secondary" onClick={() => { input.current?.focus(); setRecent(history.clear()) }}>{t.clear}</Button></div>
@@ -217,7 +204,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
             <Link className="button secondary" href={listing} prefetch={false} onClick={() => history.remember(query)} onNavigate={closePanel}>{t.all}</Link>
           </>}
         </div>
-      </div>}
-    </div>
+      </div>
+    </dialog>
   </div>
 }

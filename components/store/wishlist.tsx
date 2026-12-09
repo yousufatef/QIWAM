@@ -10,6 +10,7 @@ import { inStock, localized } from '@/lib/catalog/rules'
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { readWishlist, toggleWishlist } from '@/lib/catalog/wishlist'
 import { Button } from '@/components/shared/button'
+import { Spinner } from '@/components/shared/spinner'
 import { IconAction } from './icons'
 
 const key = SITE.storageKey + ':wishlist'
@@ -121,7 +122,7 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
         <div role="status" className="muted wishlist-status">{notice}</div>
         {!hasItems ? <div className="empty-state"><p>{t.empty}</p>
           <Link className="button" href={pathFor(locale, '/products')} onNavigate={close}>{ui.catalog[locale]}</Link></div> :
-          results === undefined ? <p role="status">{t.loading}</p> :
+          results === undefined ? <p className="wishlist-loading"><Spinner label={t.loading} showLabel={false} /></p> :
             results === null ? <div><p role="alert">{t.error}</p>
               <Button type="button" className="secondary" onClick={() => { setResults(undefined); setAttempt(attempt + 1) }}>{t.retry}</Button></div> :
               <ul className="wishlist-lines">{slugs.map(slug => {

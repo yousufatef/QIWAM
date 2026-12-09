@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef } from 'react'
 import { SITE } from '@/config/site'
 import { departments } from '@/config/catalog'
 import { informationCopy, policySlugs, storeInformation, supportSlugs } from '@/config/store-information'
@@ -31,9 +32,14 @@ function Wordmark({ locale, variant }: { locale: Locale; variant: 'header' | 'fo
 
 export function StoreHeader({ locale }: { locale: Locale }) {
   const pathname = usePathname()
+  const nav = useRef<HTMLElement>(null)
   const other = locale === 'ar' ? 'en' : 'ar'
   const raw = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') || '/'
   const t = copy[locale]
+  useEffect(() => {
+    nav.current?.querySelector<HTMLAnchorElement>('[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [raw])
   return <>
     <a className="skip-link" href="#main-content">{t.skip}</a>
     <header className="store-header">
@@ -54,7 +60,7 @@ export function StoreHeader({ locale }: { locale: Locale }) {
           <BagLink locale={locale} />
         </nav>
       </div>
-      <div className="store-nav-wrap"><nav className="site-width store-nav" aria-label={t.nav}>
+      <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
         <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
         {Object.entries(departments).map(([code, label]) => {
           const href = '/departments/' + code
