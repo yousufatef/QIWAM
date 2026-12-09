@@ -4,7 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { IconAction } from '@/components/store/icons'
 import { Pagination } from './pagination'
-import { useAdminCopy, useAdminLocale } from './navigation'
+import { AdminRowActions, AdminTableFilter, AdminTableSearch } from './table-ui'
+import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
 
 type DashboardProduct = { slug: string; title: { en: string; ar: string }; category: { en: string; ar: string }; variants: number; active: boolean }
 export function DashboardOverview({ products, published, variants, departments, categories, brands, wellnessProducts, recentProducts }: {
@@ -12,11 +13,20 @@ export function DashboardOverview({ products, published, variants, departments, 
   recentProducts: DashboardProduct[];
 }) {
   const copy = useAdminCopy().dashboard
+  const recordsCopy = useAdminCopy().records
   const locale = useAdminLocale()
+  const tr = useAdminText()
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const pageSize = 8
-  const pageCount = Math.max(1, Math.ceil(recentProducts.length / pageSize))
-  const pageProducts = recentProducts.slice((page - 1) * pageSize, page * pageSize)
+  const search = query.trim().toLocaleLowerCase()
+  const filteredProducts = recentProducts.filter(item =>
+    (!status || item.active === (status === 'published')) &&
+    [item.title.en, item.title.ar, item.category.en, item.category.ar, item.slug]
+      .some(value => value.toLocaleLowerCase().includes(search)))
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const pageProducts = filteredProducts.slice((page - 1) * pageSize, page * pageSize)
   const metrics = [
     { label: copy.productRecords, count: products, detail: `${published} ${copy.published} · ${products - published} ${copy.draft}`, href: '/admin/products' },
     { label: copy.variantRecords, count: variants, detail: copy.inventory, href: '/admin/inventory' },
@@ -41,20 +51,32 @@ export function DashboardOverview({ products, published, variants, departments, 
     <section className="panel admin-dashboard-list">
       <header><h2>{copy.recentProducts}</h2><span className="muted">{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(products)}</span></header>
       {recentProducts.length === 0 ? <p role="status">{copy.noRecentProducts}</p> : <>
+        <div className="admin-table-toolbar">
+          <AdminTableSearch label={tr('Search records')} placeholder={tr('Search records')} value={query}
+            onChange={value => { setQuery(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+          <AdminTableFilter label={tr('Filter')} fieldLabel={recordsCopy.publicationStatus} value={status}
+            options={[{ value: '', label: recordsCopy.allStatuses }, { value: 'published', label: recordsCopy.published },
+              { value: 'draft', label: recordsCopy.draft }]}
+            onChange={value => { setStatus(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+        </div>
+        {filteredProducts.length === 0 ? <p className="panel" role="status">{recordsCopy.noMatches}</p> : <>
         <div className="admin-table" role="region" tabIndex={0} aria-label={copy.recentProducts}>
           <table>
             <caption className="visually-hidden">{copy.recentProducts}</caption>
-            <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variantCount}</th><th scope="col">{copy.status}</th><th scope="col">{copy.action}</th></tr></thead>
+            <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variantCount}</th><th scope="col">{copy.status}</th><th scope="col">{tr('More')}</th></tr></thead>
             <tbody>{pageProducts.map(item => <tr key={item.slug}>
               <th scope="row">{item.title[locale] || item.slug}</th><td>{item.category[locale]}</td>
               <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(item.variants)}</td>
               <td><span className={'admin-chip ' + (item.active ? 'admin-chip-active' : '')}>{item.active ? copy.published : copy.draft}</span></td>
-              <td><IconAction icon="edit" href={'/admin/products/' + encodeURIComponent(item.slug)} label={copy.edit + ' ' + item.title[locale]}
-                text={copy.edit} tooltip={false} variant="quiet" /></td>
+              <td><AdminRowActions label={tr('More actions')}>
+                <IconAction icon="edit" href={'/admin/products/' + encodeURIComponent(item.slug)} label={copy.edit + ' ' + item.title[locale]}
+                  text={copy.edit} tooltip={false} variant="quiet" />
+              </AdminRowActions></td>
             </tr>)}</tbody>
           </table>
         </div>
         <Pagination page={page} pageCount={pageCount} previous={copy.previous} next={copy.next} label={copy.pages} onPageChange={setPage} />
+        </>}
       </>}
     </section>
   </div>

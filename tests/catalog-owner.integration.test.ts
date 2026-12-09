@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { hash } from 'bcryptjs'
+import { eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import app from '../server/app'
 import { SITE } from '../config/site'
 import { database } from '../server/db'
-import { adminUsers } from '../server/db/schema'
+import { adminUsers, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants } from '../server/db/schema'
 import type { Product } from '../lib/catalog/types'
 
 const url = process.env.QAWAM_CATALOG_TEST_DATABASE_URL
@@ -19,6 +20,7 @@ if (url) {
 
 const run = randomBytes(5).toString('hex')
 let owner = ''
+let staff = ''
 const sku = (patch: Partial<Product['variants'][number]> = {}) => ({
   id: randomUUID(), sku: 'OWNER-' + run.toUpperCase(), pack: { amount: 250, unit: 'mL' as const },
   price: 250, compareAt: 300, stock: 6, images: [], sortOrder: 0, active: true, ...patch,
@@ -40,11 +42,17 @@ function product(slug: string, category = 'shampoo', type = 'everyday-shampoo', 
 describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
   beforeAll(async () => {
     const password = randomBytes(16).toString('hex')
-    await database().insert(adminUsers).values({ email: 'owner-' + run + '@example.test', role: 'owner', name: 'Test owner', passwordHash: await hash(password, 4) })
-    const login = await app.request('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'owner-' + run + '@example.test', password }) })
-    expect(login.status).toBe(200)
-    owner = login.headers.get('set-cookie')?.split(';')[0] ?? ''
+    const passwordHash = await hash(password, 4)
+    for (const role of ['owner', 'staff'] as const) {
+      const email = role + '-' + run + '@example.test'
+      await database().insert(adminUsers).values({ email, role, name: 'Test ' + role, passwordHash })
+      const login = await app.request('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }) })
+      expect(login.status).toBe(200)
+      const cookie = login.headers.get('set-cookie')?.split(';')[0] ?? ''
+      if (role === 'owner') owner = cookie
+      else staff = cookie
+    }
   }, 10000)
 
   it('creates and publishes a product with direct owner-entered variant pricing and inventory', async () => {
@@ -98,5 +106,78 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
     expect(await (await api('/products/' + draft.slug, 'GET', undefined, '')).json()).toMatchObject({
       slug: draft.slug, variants: [expect.objectContaining({ sku: variant.sku })],
     })
+  })
+
+  it('allows owners to delete unreferenced products and brands, but blocks staff and in-use brands', async () => {
+    const brandSlug = 'owner-delete-brand-' + run
+    const createdBrand = await api('/admin/brands', 'PUT', {
+      slug: brandSlug, name: { en: 'Delete test brand', ar: 'علامة اختبار الحذف' },
+    })
+    expect(createdBrand.status).toBe(200)
+
+    const draft = product('owner-delete-product-' + run)
+    const variant = sku({ sku: 'OWNER-DELETE-' + run.toUpperCase(), active: false })
+    const createdProduct = await api('/admin/products', 'PUT', {
+      product: { ...draft, brand: brandSlug, variants: [variant] }, version: 0,
+    })
+    expect(createdProduct.status).toBe(200)
+    expect((await api('/admin/brands/' + brandSlug, 'DELETE', undefined, staff)).status).toBe(403)
+    const blockedBrand = await api('/admin/brands/' + brandSlug, 'DELETE')
+    expect(blockedBrand.status).toBe(409)
+    expect(await blockedBrand.json()).toMatchObject({ error: { code: 'BRAND_IN_USE' } })
+    expect((await api('/admin/products/' + draft.slug, 'DELETE', undefined, staff)).status).toBe(403)
+
+    const removedProduct = await api('/admin/products/' + draft.slug, 'DELETE')
+    expect(removedProduct.status).toBe(200)
+    expect(await database().select().from(catalogProducts).where(eq(catalogProducts.id, draft.id))).toHaveLength(0)
+    expect(await database().select().from(catalogVariants).where(eq(catalogVariants.id, variant.id))).toHaveLength(0)
+    expect((await api('/admin/brands/' + brandSlug, 'DELETE')).status).toBe(200)
+  })
+
+  it('blocks clearing category attributes still in use and deactivates taxonomy without removing it', async () => {
+    const category = 'facial-cleansers'
+    const productId = randomUUID()
+    const slug = 'owner-attribute-use-' + run
+    const [priorAssignments] = await database().select().from(catalogCategories).where(eq(catalogCategories.code, category))
+    const taxonomyKey = 'category:omega-3'
+    const [priorTaxonomy] = await database().select().from(catalogTaxonomy).where(eq(catalogTaxonomy.key, taxonomyKey))
+    await database().insert(catalogProducts).values({
+      id: productId, slug, category,
+      payload: {
+        type: 'gentle-hydrating', title: { en: 'Attribute guard test', ar: 'اختبار حماية السمات' },
+        description: { en: 'Test only', ar: 'للاختبار فقط' }, images: [], goals: [], attributes: { skinType: 'dry' },
+        facts: [], featured: false, imported: false, sortOrder: 0, active: false, createdAt: new Date().toISOString(),
+      },
+    })
+
+    try {
+      const blocked = await api('/admin/categories/' + category + '/attributes', 'DELETE')
+      expect(blocked.status).toBe(409)
+      expect(await blocked.json()).toMatchObject({ error: { code: 'ATTRIBUTES_IN_USE' } })
+      expect((await api('/admin/categories/' + category + '/attributes', 'DELETE', undefined, staff)).status).toBe(403)
+
+      await database().delete(catalogProducts).where(eq(catalogProducts.id, productId))
+      const cleared = await api('/admin/categories/' + category + '/attributes', 'DELETE')
+      expect(cleared.status).toBe(200)
+      expect(await cleared.json()).toEqual([])
+
+      expect((await api('/admin/taxonomy/category/omega-3', 'DELETE', undefined, staff)).status).toBe(403)
+      const deactivated = await api('/admin/taxonomy/category/omega-3', 'DELETE')
+      expect(deactivated.status).toBe(200)
+      expect(await deactivated.json()).toMatchObject({ code: 'omega-3', active: false })
+    } finally {
+      await database().delete(catalogProducts).where(eq(catalogProducts.id, productId))
+      if (priorAssignments) {
+        await database().update(catalogCategories).set({ optionalAttributes: priorAssignments.optionalAttributes })
+          .where(eq(catalogCategories.code, category))
+      } else {
+        await database().delete(catalogCategories).where(eq(catalogCategories.code, category))
+      }
+      if (priorTaxonomy) {
+        await database().update(catalogTaxonomy).set({ payload: priorTaxonomy.payload }).where(eq(catalogTaxonomy.key, taxonomyKey))
+      } else {
+        await database().delete(catalogTaxonomy).where(eq(catalogTaxonomy.key, taxonomyKey))
+      }
+    }
   })
 })

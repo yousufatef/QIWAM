@@ -10,6 +10,7 @@ import { productTemplates } from '@/config/product-templates'
 import type { AdminArea } from '@/config/admin-areas'
 import { AdminRecords } from './records'
 import { Pagination } from './pagination'
+import { AdminConfirmAction, AdminRowActions, AdminTableSearch } from './table-ui'
 import { IconAction } from '@/components/store/icons'
 import { attributes, categories, flavorLabels, goals, productForms } from '@/config/catalog'
 import { wellness } from '@/lib/catalog/rules'
@@ -107,29 +108,55 @@ function BrandForm({ initial }: { initial?: Brand }) {
   </form>
 }
 
-function Brands({ initial }: { initial: Brand[] }) {
+function Brands({ initial, canDelete }: { initial: Brand[]; canDelete: boolean }) {
   const tr = useAdminText()
   const locale = useAdminLocale()
+  const router = useRouter()
   const recordsCopy = useAdminCopy().records
   const admin = useAdminLabels()
   const [page, setPage] = useState(1)
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('')
   const pageSize = 25
-  const pageCount = Math.max(1, Math.ceil(initial.length / pageSize))
-  const pageBrands = initial.slice((page - 1) * pageSize, page * pageSize)
+  const search = query.trim().toLocaleLowerCase()
+  const filteredBrands = initial.filter(item =>
+    [item.name.en, item.name.ar, item.slug].some(value => value.toLocaleLowerCase().includes(search)))
+  const pageCount = Math.max(1, Math.ceil(filteredBrands.length / pageSize))
+  const pageBrands = filteredBrands.slice((page - 1) * pageSize, page * pageSize)
+  async function remove(item: Brand) {
+    setNotice('')
+    try {
+      await request('/brands/' + encodeURIComponent(item.slug), 'DELETE')
+      router.refresh()
+    } catch (error) {
+      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
+    }
+  }
   if (initial.length === 0) return <p className="panel" role="status">{recordsCopy.noBrands}</p>
   return <div className="stack">
-    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Brands')}>
+    {notice && <p role="status">{notice}</p>}
+    <div className="admin-table-toolbar">
+      <AdminTableSearch label={tr('Search records')} placeholder={tr('Search records')} value={query}
+        onChange={value => { setQuery(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+    </div>
+    {filteredBrands.length === 0 ? <p className="panel" role="status">{recordsCopy.noMatches}</p> : <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Brands')}>
       <table><caption>{tr('Brands')}</caption><thead><tr><th scope="col">{admin.brandName} ({admin.english})</th>
-        <th scope="col">{admin.brandName} ({admin.arabic})</th><th scope="col">{admin.slug}</th><th scope="col">{tr('Action')}</th></tr></thead>
+        <th scope="col">{admin.brandName} ({admin.arabic})</th><th scope="col">{admin.slug}</th><th scope="col">{tr('More')}</th></tr></thead>
         <tbody>{pageBrands.map(item => <tr key={item.slug}>
           <th scope="row">{item.name.en}</th><td dir="rtl">{item.name.ar}</td><td><bdi>{item.slug}</bdi></td>
-          <td><IconAction icon="edit" href={'/admin/brands/' + encodeURIComponent(item.slug)}
-            label={tr('Edit') + ' ' + item.name[locale]} text={tr('Edit')} tooltip={false} variant="quiet" /></td>
+          <td><AdminRowActions label={tr('More actions')}>
+            <IconAction icon="edit" href={'/admin/brands/' + encodeURIComponent(item.slug)}
+              label={tr('Edit') + ' ' + item.name[locale]} text={tr('Edit')} tooltip={false} variant="quiet" />
+            {canDelete && <AdminConfirmAction label={tr('Delete')} title={tr('Delete brand?')}
+              description={tr('Brands referenced by products cannot be deleted. Reassign or remove those products first.')}
+              confirmLabel={tr('Delete')} cancelLabel={tr('Cancel')} dir={locale === 'ar' ? 'rtl' : 'ltr'}
+              onConfirm={() => remove(item)} />}
+          </AdminRowActions></td>
         </tr>)}</tbody>
       </table>
-    </div>
-    <Pagination page={page} pageCount={pageCount} previous={recordsCopy.previous} next={recordsCopy.next}
-      label={recordsCopy.pages} onPageChange={setPage} />
+    </div>}
+    {filteredBrands.length > 0 && <Pagination page={page} pageCount={pageCount} previous={recordsCopy.previous} next={recordsCopy.next}
+      label={recordsCopy.pages} onPageChange={setPage} />}
   </div>
 }
 
@@ -272,29 +299,58 @@ function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUp
   </form>
 }
 
-function TaxonomyTable({ items, kind }: { items: TaxonomyRecord[]; kind: 'department' | 'category' }) {
+function TaxonomyTable({ items, kind, canDeactivate }: {
+  items: TaxonomyRecord[]; kind: 'department' | 'category'; canDeactivate: boolean
+}) {
   const locale = useAdminLocale()
   const admin = useAdminLabels()
   const tr = useAdminText()
+  const router = useRouter()
   const records = useAdminCopy().records
   const [page, setPage] = useState(1)
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('')
   const pageSize = 10
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize))
+  const search = query.trim().toLocaleLowerCase()
+  const filteredItems = items.filter(item =>
+    [item.code, item.label.en, item.label.ar].some(value => value.toLocaleLowerCase().includes(search)))
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize))
+  const pageItems = filteredItems.slice((page - 1) * pageSize, page * pageSize)
   const base = kind === 'department' ? '/admin/departments/' : '/admin/categories/'
+  async function deactivate(item: TaxonomyRecord) {
+    setNotice('')
+    try {
+      await request('/taxonomy/' + kind + '/' + encodeURIComponent(item.code), 'DELETE')
+      router.refresh()
+    } catch (error) {
+      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
+    }
+  }
   return <div className="stack">
-    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Taxonomy records')}>
+    {notice && <p role="status">{notice}</p>}
+    <div className="admin-table-toolbar">
+      <AdminTableSearch label={tr('Search records')} placeholder={tr('Search records')} value={query}
+        onChange={value => { setQuery(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+    </div>
+    {filteredItems.length === 0 ? <p className="panel" role="status">{records.noMatches}</p> : <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={tr('Taxonomy records')}>
       <table>
         <caption className="visually-hidden">{tr('Taxonomy records')}</caption>
-        <thead><tr><th scope="col">{admin.title}</th><th scope="col">{admin.order}</th><th scope="col">{tr('Status')}</th><th scope="col">{tr('Action')}</th></tr></thead>
-        <tbody>{items.map((item, index) => <tr key={item.code} hidden={Math.floor(index / pageSize) + 1 !== page}>
+        <thead><tr><th scope="col">{admin.title}</th><th scope="col">{admin.order}</th><th scope="col">{tr('Status')}</th><th scope="col">{tr('More')}</th></tr></thead>
+        <tbody>{pageItems.map(item => <tr key={item.code}>
           <th scope="row">{item.label[locale]}</th><td>{item.sortOrder}</td>
           <td><span className={'admin-chip ' + (item.active ? 'admin-chip-active' : '')}>{item.active ? admin.active : tr('Inactive')}</span></td>
-          <td><IconAction icon="edit" href={base + encodeURIComponent(item.code)}
-            label={tr('Edit') + ' ' + item.label[locale]} text={tr('Edit')} tooltip={false} variant="quiet" /></td>
+          <td><AdminRowActions label={tr('More actions')}>
+            <IconAction icon="edit" href={base + encodeURIComponent(item.code)}
+              label={tr('Edit') + ' ' + item.label[locale]} text={tr('Edit')} tooltip={false} variant="quiet" />
+            {canDeactivate && item.active && <AdminConfirmAction label={tr('Deactivate')} title={tr('Deactivate this record?')}
+              description={tr('This keeps the record but hides it from the storefront. You can reactivate it later.')}
+              confirmLabel={tr('Deactivate')} cancelLabel={tr('Cancel')} dir={locale === 'ar' ? 'rtl' : 'ltr'}
+              icon="minus" onConfirm={() => deactivate(item)} />}
+          </AdminRowActions></td>
         </tr>)}</tbody>
       </table>
-    </div>
-    <Pagination page={page} pageCount={pageCount} previous={records.previous} next={records.next} label={records.pages} onPageChange={setPage} />
+    </div>}
+    {filteredItems.length > 0 && <Pagination page={page} pageCount={pageCount} previous={records.previous} next={records.next} label={records.pages} onPageChange={setPage} />}
   </div>
 }
 
@@ -311,6 +367,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   const router = useRouter()
   const [options, setOptions] = useState(assignments)
   const [assignmentPage, setAssignmentPage] = useState(1)
+  const [assignmentQuery, setAssignmentQuery] = useState('')
   const [entry, setEntry] = useState<EditEntry | undefined>(() => initialEntry ?? (isNew ? draft(productTemplates.find(item => item.type === template)) : undefined))
   const [persisted, setPersisted] = useState(initialEntry)
   const [notice, setNotice] = useState('')
@@ -404,7 +461,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   const localizedFields = ['title', 'description', 'subtitle', 'badge', 'ingredients', 'directions', 'warnings'] as const
 
   if (area === 'products' || area === 'inventory' || area === 'verification') {
-    return <AdminRecords area={area} items={initial} tree={tree} />
+    return <AdminRecords area={area} items={initial} tree={tree} role={role} />
   }
   if (area === 'brand') return <BrandForm initial={brandRecord} />
   if (area === 'taxonomy' && taxonomyRecord) return <TaxonomyEditor initial={taxonomyRecord} canUpload={role === 'owner'} />
@@ -420,28 +477,57 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
       }
     }} />
   </div>
-  if (area === 'brands') return <Brands initial={brands} />
+  if (area === 'brands') return <Brands initial={brands} canDelete={role === 'owner'} />
   if (area === 'departments' || area === 'categories') return <TaxonomyTable items={tree
     .filter(item => item.kind === (area === 'departments' ? 'department' : 'category'))}
-    kind={area === 'departments' ? 'department' : 'category'} />
+    kind={area === 'departments' ? 'department' : 'category'} canDeactivate={role === 'owner'} />
   if (area === 'attributes') {
-    const categoryKeys = Object.keys(categories).filter(category => categories[category].optional.length > 0)
+    const categoryKeys = Object.keys(categories).filter(category => categories[category].optional.length > 0 &&
+      tree.some(item => item.kind === 'category' && item.code === category))
+    async function clearCategoryAssignments(category: string) {
+      setNotice('')
+      try {
+        await request('/categories/' + encodeURIComponent(category) + '/attributes', 'DELETE')
+        setOptions(current => ({ ...current, [category]: [] }))
+        setNotice(admin.saved)
+      } catch (error) {
+        setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
+      }
+    }
     const pageSize = 10
+    const search = assignmentQuery.trim().toLocaleLowerCase()
+    const filteredKeys = categoryKeys.filter(category =>
+      [category, categories[category].label.en, categories[category].label.ar]
+        .some(value => value.toLocaleLowerCase().includes(search)))
+    const pageCount = Math.max(1, Math.ceil(filteredKeys.length / pageSize))
+    const pageKeys = filteredKeys.slice((assignmentPage - 1) * pageSize, assignmentPage * pageSize)
     return <div className="stack">
-    <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={routeCopy.attributes}>
+    {notice && <p role="status">{notice}</p>}
+    <div className="admin-table-toolbar">
+      <AdminTableSearch label={tr('Search records')} placeholder={tr('Search records')} value={assignmentQuery}
+        onChange={value => { setAssignmentQuery(value); setAssignmentPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+    </div>
+    {filteredKeys.length === 0 ? <p className="panel" role="status">{pageCopy.noMatches}</p> : <div className="panel scroll admin-table" role="region" tabIndex={0} aria-label={routeCopy.attributes}>
       <table>
         <caption className="visually-hidden">{routeCopy.attributes}</caption>
-        <thead><tr><th scope="col">{admin.category}</th><th scope="col">{tr('Action')}</th></tr></thead>
-        <tbody>{categoryKeys.map((category, index) => <tr key={category} hidden={Math.floor(index / pageSize) + 1 !== assignmentPage}>
+        <thead><tr><th scope="col">{admin.category}</th><th scope="col">{tr('More')}</th></tr></thead>
+        <tbody>{pageKeys.map(category => <tr key={category}>
           <th scope="row">{categories[category].label[locale]}</th>
-          <td><IconAction icon="edit" href={'/admin/attributes/' + encodeURIComponent(category)}
-            label={tr('Edit') + ' ' + categories[category].label[locale]} text={tr('Edit')} tooltip={false} variant="quiet" /></td>
+          <td><AdminRowActions label={tr('More actions')}>
+            <IconAction icon="edit" href={'/admin/attributes/' + encodeURIComponent(category)}
+              label={tr('Edit') + ' ' + categories[category].label[locale]} text={tr('Edit')} tooltip={false} variant="quiet" />
+            {(options[category] ?? []).length > 0 && <AdminConfirmAction label={tr('Clear assignments')}
+              title={tr('Clear category attributes?')}
+              description={tr('Assignments cannot be cleared while products use these attributes.')}
+              confirmLabel={tr('Clear assignments')} cancelLabel={tr('Cancel')} dir={locale === 'ar' ? 'rtl' : 'ltr'}
+              onConfirm={() => clearCategoryAssignments(category)} />}
+          </AdminRowActions></td>
         </tr>)}</tbody>
       </table>
+    </div>}
+    {filteredKeys.length > 0 && <Pagination page={assignmentPage} pageCount={pageCount} previous={pageCopy.previous}
+      next={pageCopy.next} label={pageCopy.pages} onPageChange={setAssignmentPage} />}
     </div>
-    <Pagination page={assignmentPage} pageCount={Math.max(1, Math.ceil(categoryKeys.length / pageSize))} previous={pageCopy.previous}
-      next={pageCopy.next} label={pageCopy.pages} onPageChange={setAssignmentPage} />
-  </div>
   }
   if (!entry || !product || !definition) return null
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))

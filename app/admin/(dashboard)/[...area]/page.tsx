@@ -36,12 +36,13 @@ export default async function AdminAreaPage({ params, searchParams }: {
     !slug && (area === 'products' || area === 'inventory' || area === 'verification') ? adminCatalog() : [],
     isEditor || area === 'attributes' ? categoryAssignments() : {},
     area === 'brands' || isEditor ? listBrands() : [],
-    area === 'departments' || area === 'categories' || (area === 'products' && !slug) ? taxonomy() : [],
+    area === 'departments' || area === 'categories' || area === 'attributes' || (area === 'products' && !slug) ? taxonomy() : [],
     (isProductEditor || isVerification) && slug ? adminProduct(slug).catch((error: unknown) => {
       if (error instanceof CatalogError && error.status === 404) notFound()
       throw error
     }) : undefined,
   ])
+  if (isAttributeEditor && !tree.some(item => item.kind === 'category' && item.code === slug)) notFound()
   if (isVerification && (!entry || !wellness(entry.product))) notFound()
   const taxonomyRecord = isTaxonomyEditor ? tree.find(item => item.kind === (area === 'departments' ? 'department' : 'category') && item.code === slug) : undefined
   if (isTaxonomyEditor && !taxonomyRecord) notFound()

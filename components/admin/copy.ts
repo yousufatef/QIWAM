@@ -9,6 +9,7 @@ export const adminCopy = {
       navigation: 'Admin navigation', skip: 'Skip to content', overview: 'Overview', orders: 'Orders', departments: 'Departments',
       categories: 'Categories', brands: 'Brands', products: 'Products', inventory: 'Inventory & pricing', attributes: 'Category attributes',
       verification: 'Health & Wellness verification', delivery: 'Delivery zones', promos: 'Promotions', owner: 'Owner', staff: 'Staff',
+      openNavigation: 'Open navigation', closeNavigation: 'Close navigation',
       store: 'View store', signOut: 'Log out', signingOut: 'Logging out…', language: 'العربية', languageLabel: 'Switch Admin language to Arabic',
       failed: 'The request failed.', loading: 'Loading…',
     },
@@ -86,6 +87,7 @@ export const adminCopy = {
       navigation: 'قائمة الإدارة', skip: 'انتقل إلى المحتوى', overview: 'نظرة عامة', orders: 'الطلبات', departments: 'الأقسام',
       categories: 'الفئات', brands: 'العلامات التجارية', products: 'المنتجات', inventory: 'المخزون والأسعار', attributes: 'سمات الفئات',
       verification: 'التحقق من منتجات الصحة والعافية', delivery: 'مناطق التوصيل', promos: 'العروض الترويجية', owner: 'المالك', staff: 'الموظف',
+      openNavigation: 'فتح قائمة التنقل', closeNavigation: 'إغلاق قائمة التنقل',
       store: 'عرض المتجر', signOut: 'تسجيل الخروج', signingOut: 'جارٍ تسجيل الخروج…', language: 'English', languageLabel: 'تغيير لغة الإدارة إلى الإنجليزية',
       failed: 'تعذر إكمال الطلب.', loading: 'جارٍ التحميل…',
     },
@@ -160,7 +162,26 @@ export const adminCopy = {
 const uiTextAr: Record<string, string> = {
   Status: 'الحالة',
   Action: 'الإجراء',
+  More: 'المزيد',
+  'More actions': 'إجراءات إضافية',
+  Filter: 'تصفية',
+  'Search records': 'البحث في السجلات',
   Cancel: 'إلغاء',
+  Delete: 'حذف',
+  Deactivate: 'إيقاف',
+  'Clear assignments': 'مسح التعيينات',
+  'Delete product?': 'حذف المنتج؟',
+  'This permanently deletes the product and its variants. Products with order history cannot be deleted.': 'سيؤدي ذلك إلى حذف المنتج ووحدات التخزين نهائياً. لا يمكن حذف المنتجات المرتبطة بسجل طلبات.',
+  'Delete brand?': 'حذف العلامة التجارية؟',
+  'Brands referenced by products cannot be deleted. Reassign or remove those products first.': 'لا يمكن حذف العلامات التجارية المرتبطة بمنتجات. أعد تعيين هذه المنتجات أو احذفها أولاً.',
+  'Deactivate this record?': 'إيقاف هذا السجل؟',
+  'This keeps the record but hides it from the storefront. You can reactivate it later.': 'سيبقى السجل محفوظاً لكنه سيختفي من المتجر. يمكنك إعادة تفعيله لاحقاً.',
+  'Clear category attributes?': 'مسح سمات الفئة؟',
+  'Assignments cannot be cleared while products use these attributes.': 'لا يمكن مسح التعيينات ما دامت المنتجات تستخدم هذه السمات.',
+  'Deactivate delivery zone?': 'إيقاف منطقة التوصيل؟',
+  'Existing orders keep their saved delivery details.': 'ستحتفظ الطلبات الحالية بتفاصيل التوصيل المحفوظة.',
+  'Delete promotion?': 'حذف العرض الترويجي؟',
+  'Promotions with uses or order history cannot be deleted.': 'لا يمكن حذف العروض التي استُخدمت أو ارتبطت بسجل طلبات.',
   Inactive: 'غير نشط',
   Brands: 'العلامات التجارية',
   'Taxonomy records': 'سجلات التصنيفات',
@@ -221,6 +242,33 @@ const mediaErrors: Record<string, { en: string; ar: string }> = {
   MEDIA_ASSET_UNAVAILABLE: { en: 'This image is no longer available. Upload it again.', ar: 'لم تعد هذه الصورة متاحة. أعد رفعها.' },
 }
 
+const recordErrors: Record<string, { en: string; ar: string }> = {
+  PRODUCT_IN_USE: {
+    en: 'This product has order history and cannot be deleted.',
+    ar: 'يرتبط هذا المنتج بسجل طلبات ولا يمكن حذفه.',
+  },
+  BRAND_IN_USE: {
+    en: 'This brand is assigned to products and cannot be deleted.',
+    ar: 'هذه العلامة التجارية مرتبطة بمنتجات ولا يمكن حذفها.',
+  },
+  ATTRIBUTES_IN_USE: {
+    en: 'Products still use one or more of these attributes.',
+    ar: 'لا تزال بعض المنتجات تستخدم سمة واحدة أو أكثر من هذه السمات.',
+  },
+  PROMOTION_IN_USE: {
+    en: 'This promotion has usage or order history and cannot be deleted.',
+    ar: 'للعرض الترويجي استخدام أو سجل طلبات ولا يمكن حذفه.',
+  },
+  RECORD_IN_USE: {
+    en: 'This record is still referenced and cannot be deleted.',
+    ar: 'لا يزال هذا السجل مرتبطاً بسجلات أخرى ولا يمكن حذفه.',
+  },
+  DEMO_CATALOG_FIXTURE_READ_ONLY: {
+    en: 'Development fixtures are read-only and cannot be deleted.',
+    ar: 'بيانات التطوير للقراءة فقط ولا يمكن حذفها.',
+  },
+}
+
 export function translateAdmin(locale: AdminLocale, value: string): string {
   if (locale === 'en') return value
   const extra = adminExtraAr[value]
@@ -237,8 +285,11 @@ export function translateAdmin(locale: AdminLocale, value: string): string {
 
 export function translateAdminError(locale: AdminLocale, value: string): string {
   const code = value.match(/^[A-Z_]+/)?.[0] ?? value
+  const detail = value.includes(' · ') ? value.slice(value.indexOf(' · ') + 3) : ''
   const mediaError = mediaErrors[code]
   if (mediaError) return mediaError[locale]
+  const recordError = recordErrors[code]
+  if (recordError) return [recordError[locale], detail].filter(Boolean).join(' · ')
   if (locale === 'en') return value
   const translated = translateAdmin(locale, value)
   if (translated !== value) return translated

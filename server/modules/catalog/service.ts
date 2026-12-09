@@ -6,6 +6,7 @@ import { publicationReadiness } from '../../../lib/catalog/readiness'
 import type { Actor, Product, PublicProduct, TaxonomyRecord, Variant, Verification } from '../../../lib/catalog/types'
 import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
+import { commerceOrderItems } from '../../db/commerce-schema'
 import { CatalogError } from '../../shared/errors'
 import { attachManagedMedia, collectPublicIds, markRemovedMediaForDeletion } from '../media/references'
 import { lockCatalog, type Transaction } from './lock'
@@ -77,16 +78,34 @@ export async function saveTaxonomy(record: TaxonomyRecord) {
   if (!defaultTaxonomy().some(item => taxonomyKey(item) === key)) throw new CatalogError(404, 'TAXONOMY_NOT_FOUND')
   await database().transaction(async tx => {
     await lockCatalog(tx)
-    const [current] = await tx.select().from(catalogTaxonomy).where(eq(catalogTaxonomy.key, key))
-    await tx.insert(catalogTaxonomy).values({ key, kind: record.kind, payload: record }).onConflictDoUpdate({
-      target: catalogTaxonomy.key, set: { payload: record },
-    })
-    const oldIds = collectPublicIds(current?.payload.image ? [current.payload.image] : [])
-    const newImages = record.image ? [record.image] : []
-    await attachManagedMedia(tx, newImages)
-    await markRemovedMediaForDeletion(tx, oldIds.filter(id => !collectPublicIds(newImages).includes(id)))
+    await saveTaxonomyRecord(tx, record)
   })
   return record
+}
+
+async function saveTaxonomyRecord(tx: Transaction, record: TaxonomyRecord) {
+  const key = taxonomyKey(record)
+  const [current] = await tx.select().from(catalogTaxonomy).where(eq(catalogTaxonomy.key, key))
+  await tx.insert(catalogTaxonomy).values({ key, kind: record.kind, payload: record }).onConflictDoUpdate({
+    target: catalogTaxonomy.key, set: { payload: record },
+  })
+  const oldIds = collectPublicIds(current?.payload.image ? [current.payload.image] : [])
+  const newImages = record.image ? [record.image] : []
+  await attachManagedMedia(tx, newImages)
+  await markRemovedMediaForDeletion(tx, oldIds.filter(id => !collectPublicIds(newImages).includes(id)))
+}
+
+export async function deactivateTaxonomy(actor: Actor, kind: TaxonomyRecord['kind'], code: string) {
+  owner(actor)
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const record = (await taxonomy(tx)).find(item => item.kind === kind && item.code === code)
+    if (!record) throw new CatalogError(404, 'TAXONOMY_NOT_FOUND')
+    if (!record.active) return record
+    const inactive = { ...record, active: false }
+    await saveTaxonomyRecord(tx, inactive)
+    return inactive
+  })
 }
 
 export async function publicCatalog(slug?: string): Promise<PublicProduct[]> {
@@ -168,8 +187,49 @@ export async function saveBrand(value: typeof catalogBrands.$inferInsert) {
   }).returning()
 }
 
+export async function deleteBrand(slug: string, actor: Actor) {
+  owner(actor)
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const [brand] = await tx.select({ slug: catalogBrands.slug }).from(catalogBrands)
+      .where(eq(catalogBrands.slug, slug))
+    if (!brand) throw new CatalogError(404, 'BRAND_NOT_FOUND')
+    const [product] = await tx.select({ id: catalogProducts.id }).from(catalogProducts)
+      .where(eq(catalogProducts.brand, slug)).limit(1)
+    if (product) throw new CatalogError(409, 'BRAND_IN_USE')
+    await tx.delete(catalogBrands).where(eq(catalogBrands.slug, slug))
+    return { ok: true }
+  })
+}
+
 export async function adminCatalog() {
   return records(database())
+}
+
+export async function deleteProduct(slug: string, actor: Actor) {
+  owner(actor)
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const [product] = await tx.select().from(catalogProducts).where(eq(catalogProducts.slug, slug)).for('update')
+    if (!product) throw new CatalogError(404, 'PRODUCT_NOT_FOUND')
+    if (product.payload.demoFixture) throw new CatalogError(422, 'DEMO_CATALOG_FIXTURE_READ_ONLY')
+    const variants = await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)).for('update')
+    const variantIds = variants.map(variant => variant.id)
+    if (variantIds.length) {
+      const [orderItem] = await tx.select({ id: commerceOrderItems.id }).from(commerceOrderItems)
+        .where(inArray(commerceOrderItems.variantId, variantIds)).limit(1)
+      if (orderItem) throw new CatalogError(409, 'PRODUCT_IN_USE')
+      await tx.delete(catalogVerifications).where(inArray(catalogVerifications.variantId, variantIds))
+      await tx.delete(catalogVariants).where(inArray(catalogVariants.id, variantIds))
+    }
+    const images = [
+      ...product.payload.images,
+      ...variants.flatMap(variant => variant.payload.images),
+    ]
+    await tx.delete(catalogProducts).where(eq(catalogProducts.id, product.id))
+    await markRemovedMediaForDeletion(tx, collectPublicIds(images))
+    return { ok: true }
+  })
 }
 
 export async function adminProduct(slug: string) {
@@ -238,6 +298,10 @@ export async function saveAssignments(actor: Actor, code: string, optionalAttrib
     })
     return optionalAttributes
   })
+}
+
+export async function clearAssignments(actor: Actor, code: string) {
+  return saveAssignments(actor, code, [])
 }
 
 async function saveInTransaction(tx: Transaction, product: Product, version: number, actor: Actor) {

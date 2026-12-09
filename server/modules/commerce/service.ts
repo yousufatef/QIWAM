@@ -256,6 +256,16 @@ export async function saveDelivery(values: z.infer<typeof zoneInput>, actor: Act
   requireOwner(actor)
   return (await database().insert(deliveryZones).values(values).onConflictDoUpdate({ target: deliveryZones.code, set: values }).returning())[0]
 }
+export async function deactivateDelivery(code: z.infer<typeof zoneInput>['code'], actor: Actor) {
+  requireOwner(actor)
+  return database().transaction(async tx => {
+    await lockCatalog(tx)
+    const [zone] = await tx.update(deliveryZones).set({ active: false })
+      .where(eq(deliveryZones.code, code)).returning()
+    if (!zone) throw new CatalogError(404, 'DELIVERY_ZONE_NOT_FOUND')
+    return zone
+  })
+}
 export async function promotionSettings(actor: Actor) {
   requireOwner(actor)
   return database().select().from(commercePromos).orderBy(asc(commercePromos.code))
@@ -267,6 +277,18 @@ export async function savePromotion(input: z.infer<typeof promoInput>, actor: Ac
     if (current && input.usageLimit !== null && input.usageLimit < current.usedCount) throw new CatalogError(422, 'PROMO_LIMIT_BELOW_USAGE')
     const values = { ...input, expiresAt: input.expiresAt ? new Date(input.expiresAt) : null }
     return (await tx.insert(commercePromos).values(values).onConflictDoUpdate({ target: commercePromos.code, set: values }).returning())[0]
+  })
+}
+export async function deletePromotion(code: string, actor: Actor) {
+  requireOwner(actor)
+  return database().transaction(async tx => {
+    const [promotion] = await tx.select().from(commercePromos).where(eq(commercePromos.code, code)).for('update')
+    if (!promotion) throw new CatalogError(404, 'PROMOTION_NOT_FOUND')
+    const [order] = await tx.select({ id: commerceOrders.id }).from(commerceOrders)
+      .where(eq(commerceOrders.promoCode, code)).limit(1)
+    if (promotion.usedCount > 0 || order) throw new CatalogError(409, 'PROMOTION_IN_USE')
+    await tx.delete(commercePromos).where(eq(commercePromos.code, code))
+    return { ok: true }
   })
 }
 

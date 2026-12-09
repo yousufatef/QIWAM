@@ -1,8 +1,9 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { adminAreas } from '@/config/admin-areas'
 import type { Role } from '@/lib/catalog/types'
 import { adminCopy, translateAdmin, type AdminLocale } from './copy'
@@ -51,29 +52,89 @@ export function useAdminLabels() {
   return Object.fromEntries(Object.entries(englishAdmin).map(([key, value]) => [key, translateAdmin(locale, value)])) as typeof englishAdmin
 }
 
-export function AdminNavigation({ role }: { role: Role }) {
+export function AdminNavigation({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const pathname = usePathname()
   const { locale } = useContext(AdminLocaleContext)
   const copy = adminCopy[locale].shell
   return <nav aria-label={copy.navigation}>
-    <Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>{copy.overview}</Link>
-    <Link href="/admin/orders" aria-current={pathname === '/admin/orders' || pathname.startsWith('/admin/orders/') ? 'page' : undefined}>{copy.orders}</Link>
+    <Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined} onClick={onNavigate}>{copy.overview}</Link>
+    <Link href="/admin/orders" aria-current={pathname === '/admin/orders' || pathname.startsWith('/admin/orders/') ? 'page' : undefined}
+      onClick={onNavigate}>{copy.orders}</Link>
     {Object.entries(adminAreas).filter(([key]) => key !== 'attributes' || role === 'owner').map(([key, [label]]) => {
       const href = '/admin/' + key
       const translated = copy[key as keyof typeof copy]
-      return <Link key={key} href={href} aria-current={pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined}>{typeof translated === 'string' ? translated : label}</Link>
+      return <Link key={key} href={href} aria-current={pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined}
+        onClick={onNavigate}>{typeof translated === 'string' ? translated : label}</Link>
     })}
     {role === 'owner' && <>
-      <Link href="/admin/delivery" aria-current={pathname === '/admin/delivery' || pathname.startsWith('/admin/delivery/') ? 'page' : undefined}>{copy.delivery}</Link>
-      <Link href="/admin/promos" aria-current={pathname === '/admin/promos' || pathname.startsWith('/admin/promos/') ? 'page' : undefined}>{copy.promos}</Link>
+      <Link href="/admin/delivery" aria-current={pathname === '/admin/delivery' || pathname.startsWith('/admin/delivery/') ? 'page' : undefined}
+        onClick={onNavigate}>{copy.delivery}</Link>
+      <Link href="/admin/promos" aria-current={pathname === '/admin/promos' || pathname.startsWith('/admin/promos/') ? 'page' : undefined}
+        onClick={onNavigate}>{copy.promos}</Link>
     </>}
   </nav>
+}
+
+export function AdminSidebar({ role, mobile = false, onNavigate }: {
+  role: Role; mobile?: boolean; onNavigate?: () => void
+}) {
+  const copy = useContext(AdminLocaleContext).locale === 'ar' ? adminCopy.ar.shell : adminCopy.en.shell
+  return <aside className={mobile ? 'admin-sidebar admin-sidebar--mobile' : 'admin-sidebar admin-desktop-sidebar'}>
+    <div className={mobile ? 'admin-sidebar-header admin-mobile-sidebar-header' : 'admin-sidebar-header'}>
+      <Link className="admin-wordmark" href="/admin" aria-label={copy.overview} onClick={onNavigate}>
+        <Image src="/brand/Qiwam-English-Light.svg" alt="" width={144} height={48} />
+      </Link>
+      {mobile && <Button type="button" variant="secondary" className="admin-mobile-sidebar-close"
+        aria-label={copy.closeNavigation} onClick={onNavigate}><StoreIcon name="close" /></Button>}
+    </div>
+    <div className="admin-sidebar-scroll"><AdminNavigation role={role} onNavigate={onNavigate} /></div>
+    <AdminSession role={role} />
+  </aside>
+}
+
+export function AdminMobileNavigation({ role }: { role: Role }) {
+  const pathname = usePathname()
+  const locale = useAdminLocale()
+  const copy = adminCopy[locale].shell
+  const id = useId()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (open && !element.open) element.showModal()
+    else if (!open && element.open) element.close()
+  }, [open])
+
+  useEffect(() => {
+    if (dialog.current?.open) dialog.current.close()
+  }, [pathname])
+
+  return <>
+    <header className="admin-mobile-navigation">
+      <Button type="button" variant="secondary" className="admin-mobile-navigation-trigger"
+        aria-label={copy.openNavigation} aria-haspopup="dialog" aria-expanded={open} aria-controls={id}
+        onClick={() => setOpen(true)}>
+        <StoreIcon name="menu" />
+      </Button>
+      <Link className="admin-mobile-wordmark" href="/admin" aria-label={copy.overview}>
+        <Image src="/brand/Qiwam-English-Dark.svg" alt="" width={144} height={48} />
+      </Link>
+    </header>
+    <dialog id={id} ref={dialog} className="admin-mobile-sidebar-dialog" aria-label={copy.navigation}
+      onCancel={() => setOpen(false)} onClose={() => setOpen(false)}
+      onClick={event => { if (event.target === event.currentTarget) setOpen(false) }}>
+      <AdminSidebar role={role} mobile onNavigate={() => setOpen(false)} />
+    </dialog>
+  </>
 }
 
 export function AdminSession({ role }: { role: Role }) {
   const router = useRouter()
   const { locale, setLocale } = useContext(AdminLocaleContext)
   const copy = adminCopy[locale].shell
+  const id = useId()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const accountMenu = useRef<HTMLDetailsElement>(null)
@@ -142,13 +203,13 @@ export function AdminSession({ role }: { role: Role }) {
         </Button>
       </div>
     </details>
-    <dialog className="admin-logout-dialog" ref={logoutDialog} aria-labelledby="admin-logout-title" aria-describedby="admin-logout-description">
+    <dialog className="admin-logout-dialog" ref={logoutDialog} aria-labelledby={`${id}-logout-title`} aria-describedby={`${id}-logout-description`}>
       <div className="admin-logout-heading">
-        <h2 id="admin-logout-title">{copy.logoutTitle}</h2>
+        <h2 id={`${id}-logout-title`}>{copy.logoutTitle}</h2>
         <Button type="button" className="admin-logout-close" aria-label={copy.closeLogout}
           onClick={() => logoutDialog.current?.close()}>×</Button>
       </div>
-      <p id="admin-logout-description">{copy.logoutDescription}</p>
+      <p id={`${id}-logout-description`}>{copy.logoutDescription}</p>
       {message && <p className="admin-session-message" role="alert">{message}</p>}
       <div className="admin-logout-actions">
         <Button type="button" variant="secondary" disabled={busy} onClick={() => logoutDialog.current?.close()}>{copy.cancel}</Button>

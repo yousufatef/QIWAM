@@ -1,24 +1,34 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { productTemplates } from '@/config/product-templates'
 import { categories, departments } from '@/config/catalog'
 import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
+import type { Role } from '@/lib/catalog/types'
 import { IconAction } from '@/components/store/icons'
 import { CatalogCsv } from './catalog-csv'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
 import type { Saved } from './catalog'
 import { localized } from '@/lib/catalog/rules'
-import { useAdminCopy, useAdminLocale } from './navigation'
+import { AdminConfirmAction, AdminRowActions, AdminTableFilter, AdminTableSearch } from './table-ui'
+import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
 import { Pagination } from './pagination'
+import { request } from './shared'
+import { translateAdminError } from './copy'
 
-export function AdminRecords({ area, items, tree }: { area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[] }) {
+export function AdminRecords({ area, items, tree, role }: {
+  area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[]; role: Role
+}) {
   const copy = useAdminCopy().records
   const locale = useAdminLocale()
+  const tr = useAdminText()
+  const router = useRouter()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
+  const [notice, setNotice] = useState('')
   const pageSize = 25
   const search = query.trim().toLocaleLowerCase()
   const visible = items.filter(({ product }) => {
@@ -39,13 +49,24 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
   const title = area === 'inventory' ? copy.inventoryTitle : area === 'verification' ? copy.verificationTitle : copy.productsTitle
   const productName = (product: Saved['product']) => localized(product.title, locale) || product.slug
   const categoryName = (code: string) => localized(tree.find(item => item.kind === 'category' && item.code === code)?.label ?? categories[code]?.label, locale) || code
+  async function removeProduct(slug: string) {
+    setNotice('')
+    try {
+      await request('/products/' + encodeURIComponent(slug), 'DELETE')
+      router.refresh()
+    } catch (error) {
+      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : tr('The request failed.'))
+    }
+  }
   return <div className="stack">
+    {notice && <p role="status">{notice}</p>}
     {area === 'products' && <CatalogCsv />}
-    <div className="admin-list-controls">
-      <label>{area === 'inventory' ? copy.searchInventory : copy.searchProducts}<input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} placeholder={copy.searchPlaceholder} /></label>
-      {area === 'products' && <label>{copy.publicationStatus}<select value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
-        <option value="">{copy.allStatuses}</option><option value="published">{copy.published}</option><option value="draft">{copy.draft}</option>
-      </select></label>}
+    <div className="admin-table-toolbar">
+      <AdminTableSearch label={area === 'inventory' ? copy.searchInventory : copy.searchProducts} placeholder={copy.searchPlaceholder}
+        value={query} onChange={value => { setQuery(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+      {area === 'products' && <AdminTableFilter label={tr('Filter')} fieldLabel={copy.publicationStatus} value={status}
+        options={[{ value: '', label: copy.allStatuses }, { value: 'published', label: copy.published }, { value: 'draft', label: copy.draft }]}
+        onChange={value => { setStatus(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />}
     </div>
     {(area === 'inventory' ? variants.length === 0 : visible.length === 0) ? <p className="panel" role="status">
       {search || status ? copy.noMatches : area === 'inventory' ? copy.noVariants : area === 'verification' ? copy.noWellness : copy.noProducts}
@@ -53,25 +74,36 @@ export function AdminRecords({ area, items, tree }: { area: 'products' | 'invent
       <table>
         <caption>{title}</caption>
         {area === 'inventory' ? <>
-          <thead><tr><th scope="col">{copy.sku}</th><th scope="col">{copy.product}</th><th scope="col">{copy.price}</th><th scope="col">{copy.stock}</th><th scope="col">{copy.state}</th></tr></thead>
+          <thead><tr><th scope="col">{copy.sku}</th><th scope="col">{copy.product}</th><th scope="col">{copy.price}</th><th scope="col">{copy.stock}</th><th scope="col">{copy.state}</th><th scope="col">{tr('More')}</th></tr></thead>
           <tbody>{pagedVariants.map(({ product, variant }) => <tr key={variant.id}>
-            <th scope="row"><IconAction icon="edit" href={editPath(product.slug) + '#' + variant.id}
-              label={copy.editSku + ' ' + (variant.sku || copy.unassigned)} text={variant.sku || copy.unassigned} tooltip={false} variant="quiet" /></th>
+            <th scope="row"><bdi>{variant.sku || copy.unassigned}</bdi></th>
             <td>{productName(product)}</td><td>{money(variant.price, locale)}</td>
             <td>{variant.stock ?? copy.unlimited}</td><td>{variant.active ? copy.published : copy.draft}</td>
+            <td><AdminRowActions label={tr('More actions')}>
+              <IconAction icon="edit" href={editPath(product.slug) + '#' + variant.id}
+                label={copy.editSku + ' ' + (variant.sku || copy.unassigned)} text={copy.editSku} tooltip={false} variant="quiet" />
+            </AdminRowActions></td>
           </tr>)}</tbody>
         </> : <>
-          <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variants}</th><th scope="col">{copy.status}</th><th scope="col">{copy.action}</th></tr></thead>
+          <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variants}</th><th scope="col">{copy.status}</th><th scope="col">{tr('More')}</th></tr></thead>
           <tbody>{pagedProducts.map(({ product }) => <tr key={product.id}>
             <th scope="row">{productName(product)}</th>
             <td>{categoryName(product.category)}</td>
             <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(product.variants.length)} {copy.saved}</td>
             <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? copy.published : copy.draft}</span>
               {product.demoFixture && <><br /><small>{copy.developmentFixture}</small></>}</td>
-            <td>{area === 'verification' ? <IconAction icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
-              label={copy.review + ' ' + productName(product)} text={copy.reviewSkus} tooltip={false} variant="quiet" /> :
-              <IconAction icon="edit" href={editPath(product.slug)} label={copy.edit + ' ' + productName(product)}
-                text={copy.edit} tooltip={false} variant="quiet" />}</td>
+            <td><AdminRowActions label={tr('More actions')}>
+              {area === 'verification' ? <IconAction icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
+                label={copy.review + ' ' + productName(product)} text={copy.reviewSkus} tooltip={false} variant="quiet" /> :
+                <>
+                  <IconAction icon="edit" href={editPath(product.slug)} label={copy.edit + ' ' + productName(product)}
+                    text={copy.edit} tooltip={false} variant="quiet" />
+                  {role === 'owner' && !product.demoFixture && <AdminConfirmAction label={tr('Delete')} title={tr('Delete product?')}
+                    description={tr('This permanently deletes the product and its variants. Products with order history cannot be deleted.')}
+                    confirmLabel={tr('Delete')} cancelLabel={tr('Cancel')} dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                    onConfirm={() => removeProduct(product.slug)} />}
+                </>}
+            </AdminRowActions></td>
           </tr>)}</tbody>
         </>}
       </table>

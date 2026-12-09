@@ -17,7 +17,7 @@ import { DeliveryForm, DeliveryList, PromotionForm, PromotionList } from '../com
 import { AdminPreferencesProvider } from '../components/admin/navigation'
 
 describe('Admin commerce forms and navigation links', () => {
-  it('links delivery zones to dedicated edit pages instead of inline details', () => {
+  it('places delivery edit links in the shared row action menu', () => {
     const html = renderToStaticMarkup(
       <AdminPreferencesProvider initialLocale="en">
         <DeliveryList
@@ -27,7 +27,8 @@ describe('Admin commerce forms and navigation links', () => {
       </AdminPreferencesProvider>,
     )
     expect(html).toContain('href="/admin/delivery/cairo"')
-    expect(html).not.toContain('<details')
+    expect(html).toContain('class="admin-row-actions"')
+    expect(html).toContain('Deactivate delivery zone?')
   })
 
   it('links promotions to dedicated edit pages and shows empty notice when none exist', () => {
@@ -40,11 +41,15 @@ describe('Admin commerce forms and navigation links', () => {
 
     const listHtml = renderToStaticMarkup(
       <AdminPreferencesProvider initialLocale="en">
-        <PromotionList promos={[{ code: 'SAVE10', kind: 'percent', value: 10, minSubtotal: 0, usageLimit: null, usedCount: 2, expiresAt: null, active: true }]} />
+        <PromotionList promos={[
+          { code: 'SAVE10', kind: 'percent', value: 10, minSubtotal: 0, usageLimit: null, usedCount: 2, expiresAt: null, active: true },
+          { code: 'UNUSED', kind: 'fixed', value: 25, minSubtotal: 0, usageLimit: null, usedCount: 0, expiresAt: null, active: false },
+        ]} />
       </AdminPreferencesProvider>,
     )
     expect(listHtml).toContain('href="/admin/promos/SAVE10"')
-    expect(listHtml).not.toContain('<details')
+    expect(listHtml).toContain('class="admin-row-actions"')
+    expect(listHtml).toContain('Delete promotion?')
   })
 
   it('renders DeliveryForm and PromotionForm as standalone full-screen record forms', () => {

@@ -42,16 +42,17 @@ async function api(path: string, data?: unknown, options: { key?: string; method
 async function seed(stock: number | null, price = 1000, wellness = false) {
   const productId = randomUUID()
   const id = verificationId()
+  const slug = 'commerce-' + id
   const name = wellness ? 'Unapproved omega' : 'Fixture whey'
   await database().insert(catalogProducts).values({
-    id: productId, slug: 'commerce-' + id, category: wellness ? 'omega-3' : 'protein-powders',
+    id: productId, slug, category: wellness ? 'omega-3' : 'protein-powders',
     payload: { type: wellness ? 'fish-oil' : 'whey-isolate', title: { en: name, ar: 'منتج تجريبي' },
       description: { en: 'Test only', ar: 'للاختبار فقط' }, attributes: {}, facts: [], images: [], goals: [], featured: false,
       imported: false, sortOrder: 0, active: true, createdAt: new Date().toISOString() },
   })
   await database().insert(catalogVariants).values({ id, productId, sku: 'TEST-' + id,
     payload: { pack: { amount: 900, unit: 'g' }, stock, price, images: [], sortOrder: 0, active: true } })
-  return { id, productId }
+  return { id, productId, slug }
 }
 
 function orderInput(id: string, qty = 1, promo?: string) {
@@ -91,7 +92,7 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
   }, 10000)
 
   it('places a bilingual COD order, replays concurrent duplicate submissions, snapshots prices, protects tracking, and restores once', async () => {
-    const { id, productId } = await seed(2, 1500)
+    const { id, productId, slug } = await seed(2, 1500)
     const { quote, body } = await quoted(id, 1, code)
     expect(quote.total).toBe(1415)
     const key = randomUUID()
@@ -105,6 +106,12 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect((await database().select().from(catalogProducts).where(eq(catalogProducts.id, productId)))[0].version).toBe(2)
     expect((await database().select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key)))).toHaveLength(1)
     expect((await database().select().from(commercePromos).where(eq(commercePromos.code, code)))[0].usedCount).toBe(1)
+    const blockedProduct = await api('/admin/products/' + slug, undefined, { method: 'DELETE', cookie: ownerCookie, csrf: true })
+    expect(blockedProduct.status).toBe(409)
+    expect(await blockedProduct.json()).toMatchObject({ error: { code: 'PRODUCT_IN_USE' } })
+    const blockedPromotion = await api('/admin/promos/' + code, undefined, { method: 'DELETE', cookie: ownerCookie, csrf: true })
+    expect(blockedPromotion.status).toBe(409)
+    expect(await blockedPromotion.json()).toMatchObject({ error: { code: 'PROMOTION_IN_USE' } })
     const [variant] = await database().select().from(catalogVariants).where(eq(catalogVariants.id, id))
     await database().update(catalogVariants).set({ payload: { ...variant.payload, price: 1800 } }).where(eq(catalogVariants.id, id))
     expect((await api('/orders/track', { number: first.number, phone: '01212345678' })).status).toBe(404)
@@ -133,6 +140,7 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     const adminDetail = await api('/admin/orders/' + first.number, undefined, { cookie: ownerCookie })
     expect(await adminDetail.json()).toMatchObject({ items: [{ deducted: 1, restored: 1, unitPrice: 1500 }], order: { status: 'cancelled' } })
     expect((await database().select().from(commercePromos).where(eq(commercePromos.code, code)))[0].usedCount).toBe(0)
+    expect((await api('/admin/promos/' + code, undefined, { method: 'DELETE', cookie: ownerCookie, csrf: true })).status).toBe(409)
   }, 15000)
 
   it('rejects stale prices, invalid input, stock shortages, and unapproved wellness SKUs', async () => {
@@ -173,15 +181,42 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect((await Promise.all(variants.map(variant => stock(variant.id)))).sort()).toEqual([0, 1])
   })
 
+  it('lets owners delete unused promotions and blocks staff', async () => {
+    const unusedCode = 'UNUSED-' + run.toUpperCase()
+    const promotion = { code: unusedCode, kind: 'fixed', value: 25, active: false, usageLimit: null, minSubtotal: 0, expiresAt: null }
+    expect((await api('/admin/promos', promotion, { method: 'PUT', cookie: ownerCookie, csrf: true })).status).toBe(200)
+    expect((await api('/admin/promos/' + unusedCode, undefined, { method: 'DELETE', cookie: staffCookie, csrf: true })).status).toBe(403)
+    expect((await api('/admin/promos/' + unusedCode, undefined, { method: 'DELETE', cookie: ownerCookie, csrf: true })).status).toBe(200)
+    expect(await database().select().from(commercePromos).where(eq(commercePromos.code, unusedCode))).toHaveLength(0)
+  })
+
   it('lets owners configure delivery and rejects incomplete rate settings', async () => {
     const request = { code: 'aswan', fee: 80, daysMin: 3, daysMax: 5, active: true }
     const options = { method: 'PUT', cookie: ownerCookie, csrf: true }
-    expect((await api('/admin/delivery', { ...request, fee: null }, options)).status).toBe(400)
-    expect((await api('/admin/delivery', request, { ...options, cookie: staffCookie })).status).toBe(403)
-    expect((await api('/admin/delivery', request, options)).status).toBe(200)
-    expect(await (await api('/delivery-zones')).json()).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: 'aswan', fee: 80, daysMin: 3, daysMax: 5 }),
-    ]))
+    const [prior] = await database().select().from(deliveryZones).where(eq(deliveryZones.code, 'aswan'))
+    try {
+      expect((await api('/admin/delivery', { ...request, fee: null }, options)).status).toBe(400)
+      expect((await api('/admin/delivery', request, { ...options, cookie: staffCookie })).status).toBe(403)
+      expect((await api('/admin/delivery', request, options)).status).toBe(200)
+      expect(await (await api('/delivery-zones')).json()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: 'aswan', fee: 80, daysMin: 3, daysMax: 5 }),
+      ]))
+      expect((await api('/admin/delivery/aswan', undefined, { method: 'DELETE', cookie: staffCookie, csrf: true })).status).toBe(403)
+      const deactivated = await api('/admin/delivery/aswan', undefined, { method: 'DELETE', cookie: ownerCookie, csrf: true })
+      expect(deactivated.status).toBe(200)
+      expect(await deactivated.json()).toMatchObject({ code: 'aswan', active: false })
+      expect(await (await api('/delivery-zones')).json()).not.toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: 'aswan' }),
+      ]))
+    } finally {
+      if (prior) {
+        await database().update(deliveryZones).set({
+          active: prior.active, fee: prior.fee, daysMin: prior.daysMin, daysMax: prior.daysMax,
+        }).where(eq(deliveryZones.code, 'aswan'))
+      } else {
+        await database().delete(deliveryZones).where(eq(deliveryZones.code, 'aswan'))
+      }
+    }
   })
 
   it('requires returned stock after dispatch and keeps unlimited inventory unchanged', async () => {

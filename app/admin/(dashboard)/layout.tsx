@@ -1,7 +1,5 @@
-import Image from 'next/image'
-import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { AdminNavigation, AdminPreferencesProvider, AdminSession } from '@/components/admin/navigation'
+import { AdminMobileNavigation, AdminPreferencesProvider, AdminSidebar } from '@/components/admin/navigation'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { cookies } from 'next/headers'
 
@@ -13,15 +11,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const copy = locale === 'ar' ? 'انتقل إلى المحتوى' : 'Skip to content'
   return <AdminPreferencesProvider initialLocale={locale}><div className="admin-shell">
     <a href="#admin-content" className="skip-link">{copy}</a>
-    <aside className="admin-sidebar">
-      <div className="admin-sidebar-header">
-        <Link className="admin-wordmark" href="/admin" aria-label="Qawam Admin">
-          <Image src="/brand/Qiwam-English-Light.svg" alt="" width={144} height={48} />
-        </Link>
-      </div>
-      <div className="admin-sidebar-scroll"><AdminNavigation role={actor.role} /></div>
-      <AdminSession role={actor.role} />
-    </aside>
+    <AdminMobileNavigation role={actor.role} />
+    <AdminSidebar role={actor.role} />
     <div className="admin-workspace">
       <main id="admin-content" tabIndex={-1}>{children}</main>
     </div>

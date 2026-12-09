@@ -6,6 +6,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { SITE } from '../config/site'
 import { neonDemoEnabled } from '../config/demo'
+import { zoneCodes } from '../config/delivery'
 import { attributes, categories, departments, goals } from '../config/catalog'
 import { productTemplates } from '../config/product-templates'
 import { filterCatalog, compareCatalog, type Filters } from '../lib/catalog/discovery'
@@ -14,11 +15,11 @@ import { isProductForm } from '../lib/catalog/listing'
 import type { Actor, ProductForm } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
-import { adminCatalog, adminProduct, categoryAssignments, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
+import { adminCatalog, adminProduct, categoryAssignments, clearAssignments, deactivateTaxonomy, deleteBrand, deleteProduct, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
 import { assignmentsInput, brandInput, importInput, productInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
-import { activeZones, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
+import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 import { database } from './db'
 import { catalogMediaAssets } from './db/schema'
@@ -60,6 +61,9 @@ app.onError((error, c) => {
   const cause = error.cause
   if (cause && typeof cause === 'object' && 'code' in cause && cause.code === '23505') {
     return c.json({ error: { code: 'DUPLICATE_IDENTITY', message: 'DUPLICATE_IDENTITY' } }, 409)
+  }
+  if (cause && typeof cause === 'object' && 'code' in cause && cause.code === '23503') {
+    return c.json({ error: { code: 'RECORD_IN_USE', message: 'RECORD_IN_USE' } }, 409)
   }
   console.error(error.name, 'Qawam API request failed')
   return c.json({ error: { code: 'INTERNAL_ERROR', message: 'INTERNAL_ERROR' } }, 500)
@@ -160,6 +164,11 @@ app.post('/admin/logout-all', async c => {
   return c.json({ ok: true })
 })
 const orderPath = z.object({ number: z.string().regex(orderNumber) })
+const slugPath = z.object({ slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) })
+const taxonomyPath = z.object({ kind: z.enum(['department', 'category']), code: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) })
+const categoryPath = z.object({ category: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) })
+const deliveryPath = z.object({ code: z.enum(zoneCodes) })
+const promotionPath = z.object({ code: z.string().regex(/^[A-Z0-9-]{1,32}$/) })
 app.get('/admin/orders', validate('query', orderQuery), async c => c.json(await listOrders(c.req.valid('query'))))
 app.get('/admin/orders/:number', validate('param', orderPath), async c => c.json(await orderDetail(c.req.valid('param').number)))
 app.post('/admin/orders/:number/status', validate('param', orderPath), validate('json', transitionInput), async c => {
@@ -171,14 +180,23 @@ app.put('/admin/orders/:number/fulfillment', validate('param', orderPath), valid
   c.json(await fulfillOrder(c.req.valid('param').number, c.req.valid('json'))))
 app.get('/admin/delivery', async c => c.json(await deliverySettings(c.get('actor'))))
 app.put('/admin/delivery', validate('json', zoneInput), async c => c.json(await saveDelivery(c.req.valid('json'), c.get('actor'))))
+app.delete('/admin/delivery/:code', validate('param', deliveryPath), async c =>
+  c.json(await deactivateDelivery(c.req.valid('param').code, c.get('actor'))))
 app.get('/admin/promos', async c => c.json(await promotionSettings(c.get('actor'))))
 app.put('/admin/promos', validate('json', promoInput), async c => c.json(await savePromotion(c.req.valid('json'), c.get('actor'))))
+app.delete('/admin/promos/:code', validate('param', promotionPath), async c =>
+  c.json(await deletePromotion(c.req.valid('param').code, c.get('actor'))))
 app.get('/admin/catalog', async c => c.json({ attributes, categories, productTemplates, assignments: await categoryAssignments(), brands: await listBrands(), taxonomy: await taxonomy() }))
 app.get('/admin/products', async c => {
   const items = await adminCatalog()
   return c.json({ items, total: items.length })
 })
 app.get('/admin/products/:slug', async c => c.json(await adminProduct(c.req.param('slug'))))
+app.delete('/admin/products/:slug', validate('param', slugPath), async c => {
+  const result = await deleteProduct(c.req.valid('param').slug, c.get('actor'))
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
 const vitaminCReviewInput = z.object({ version: z.number().int().positive(), approved: z.boolean() })
 app.post('/admin/products/:slug/variants/:variant/vitamin-c-review', validate('json', vitaminCReviewInput), async c => {
   const id = z.uuid().safeParse(c.req.param('variant'))
@@ -218,14 +236,20 @@ app.post('/admin/products/import', validate('json', importInput), async c => {
   return c.json(await importCatalog(items, dryRun, c.get('actor')))
 })
 app.put('/admin/brands', validate('json', brandInput), async c => c.json(await saveBrand(c.req.valid('json'))))
+app.delete('/admin/brands/:slug', validate('param', slugPath), async c =>
+  c.json(await deleteBrand(c.req.valid('param').slug, c.get('actor'))))
 app.put('/admin/taxonomy', validate('json', taxonomyInput), async c => {
   const result = await saveTaxonomy(c.req.valid('json'))
   after(() => cleanupMediaAssets())
   return c.json(result)
 })
+app.delete('/admin/taxonomy/:kind/:code', validate('param', taxonomyPath), async c =>
+  c.json(await deactivateTaxonomy(c.get('actor'), c.req.valid('param').kind, c.req.valid('param').code)))
 app.put('/admin/categories/:category/attributes', validate('json', assignmentsInput), async c =>
   c.json(await saveAssignments(c.get('actor'), c.req.param('category'), c.req.valid('json').optionalAttributes)),
 )
+app.delete('/admin/categories/:category/attributes', validate('param', categoryPath), async c =>
+  c.json(await clearAssignments(c.get('actor'), c.req.valid('param').category)))
 app.post('/admin/media/upload', async c => {
   if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
   if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
