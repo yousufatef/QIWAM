@@ -52,14 +52,16 @@ export function Purchase({ locale, id, max, price, option, initialQuantity }: {
     window.history.replaceState(null, '', url)
   }
   async function buy() {
-    if (await add()) router.push(pathFor(locale, '/checkout'))
+    const outcome = await add()
+    if (outcome?.accepted && !outcome.adjusted) router.push(pathFor(locale, '/checkout'))
   }
   const stepper = <div className="quantity" role="group" aria-label={t.quantity}>
     <IconAction icon="minus" label={t.decrease} disabled={busy || quantity <= 1} onClick={() => setQuantity(quantity - 1)} />
     <output>{quantity}</output>
     <IconAction icon="add" label={t.increase} disabled={busy || quantity >= max} onClick={() => setQuantity(quantity + 1)} />
   </div>
-  const addButton = <Button type="button" aria-label={ui.addToBag[locale]} aria-busy={busy || undefined} disabled={busy} onClick={add}>
+  const addButton = <Button type="button" aria-label={ui.addToBag[locale]} aria-busy={busy || undefined} disabled={busy}
+    onClick={() => { void add() }}>
     {busy ? <Spinner label={t.adding} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
   </Button>
   return <div className="purchase-controls">

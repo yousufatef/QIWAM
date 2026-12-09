@@ -4,7 +4,7 @@ import { Spinner } from '../shared/spinner'
 
 export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
   'search' | 'filter' | 'account' | 'globe' | 'logout' | 'menu' | 'minus' | 'chevron-left' | 'chevron-right' |
-  'chevron-down' | 'more'
+  'chevron-down' | 'more' | 'check'
 
 export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -35,6 +35,7 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {name === 'chevron-left' && <path d="m15 18-6-6 6-6" />}
     {name === 'chevron-right' && <path d="m9 18 6-6-6-6" />}
     {name === 'chevron-down' && <path d="m6 9 6 6 6-6" />}
+    {name === 'check' && <path d="m5 12 4 4L19 6" />}
     {name === 'more' && <g fill="currentColor" stroke="none">
       <circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" />
     </g>}
@@ -49,6 +50,7 @@ type IconActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label
   variant?: 'primary' | 'secondary' | 'quiet' | 'destructive'
   href?: string
   pressed?: boolean
+  success?: boolean
   loading?: boolean
   badge?: ReactNode
   badgeClassName?: string
@@ -57,13 +59,13 @@ type IconActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label
 }
 
 /** Named action control for compact icon-only actions or icon-and-text actions. A supplied href renders as a link. */
-export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secondary', href, pressed,
+export function IconAction({ icon, label, tooltip, size = 'md', variant = 'secondary', href, pressed, success = false,
   loading, badge, badgeClassName, text, className = '', type = 'button', ref, disabled, ...buttonProps }: IconActionProps) {
   const classes = ['icon-action', `icon-action--${size}`, `icon-action--${variant}`, text ? 'icon-action--labeled' : '', className].filter(Boolean).join(' ')
   const title = tooltip === false ? undefined : tooltip ?? label
   const content = <>
-    {loading && <Spinner className="q-spinner--button" />}
-    <StoreIcon name={icon} filled={icon === 'heart' && pressed === true} />
+    {loading ? <Spinner className="q-spinner--button" /> :
+      <StoreIcon name={success ? 'check' : icon} filled={!success && icon === 'heart' && pressed === true} />}
     {text && <span className="icon-action-text">{text}</span>}
     {badge !== undefined && <span aria-hidden="true" className={['icon-action-badge', badgeClassName].filter(Boolean).join(' ')}>{badge}</span>}
   </>

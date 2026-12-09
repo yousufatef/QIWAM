@@ -51,6 +51,19 @@ describe('shared Button', () => {
 })
 
 describe('shared IconAction', () => {
+  it('replaces its icon with a centered spinner while loading', () => {
+    const html = renderToStaticMarkup(<IconAction icon="add" label="Add item" loading onClick={() => undefined} />)
+    expect(html).toContain('class="q-spinner-wrap q-spinner--button"')
+    expect(html).not.toContain('class="store-icon"')
+  })
+
+  it('shows a success check instead of the original action icon', () => {
+    const html = renderToStaticMarkup(<IconAction icon="heart" label="Save item" pressed success onClick={() => undefined} />)
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('d="m5 12 4 4L19 6"')
+    expect(html).not.toContain('d="M20.8 8.6')
+  })
+
   it('disables a busy button while retaining its accessible name', () => {
     const html = renderToStaticMarkup(<IconAction icon="add" label="Add item" loading onClick={() => undefined} />)
     expect(html).toContain('disabled=""')

@@ -72,10 +72,26 @@
 .product-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin-top: auto; padding-top: .6rem; width: 100%; }
 .product-actions > .add-control--icon { display: contents; }
 .product-actions .add-control--icon > button, .product-actions > .compare-toggle, .product-actions > .wishlist-toggle { order: 0; }
-.product-actions .icon-action { inline-size: 2.75rem; block-size: 2.75rem; min-inline-size: 2.75rem; padding: 0; flex: 0 0 2.75rem; }
-.product-actions .purchase-feedback { order: 1; flex: 1 0 100%; }
-.product-actions .purchase-feedback:has(> span:empty):not(:has(a, button)) { flex: 0 0 0; margin: 0; overflow: hidden; }
-.product-actions [role=status] { font-size: .78rem; }
+.product-actions .icon-action { inline-size: var(--control-target); block-size: var(--control-target); min-inline-size: var(--control-target); padding: 0; flex: 0 0 var(--control-target); border-radius: var(--radius-action); transition: background-color var(--motion-duration-fast) var(--motion-easing-standard), border-color var(--motion-duration-fast) var(--motion-easing-standard), color var(--motion-duration-fast) var(--motion-easing-standard), transform var(--motion-duration-fast) var(--motion-easing-standard), box-shadow var(--motion-duration-fast) var(--motion-easing-standard); }
+.product-actions .icon-action .store-icon { inline-size: 1.2rem; block-size: 1.2rem; transition: transform var(--motion-duration-fast) var(--motion-easing-standard), fill var(--motion-duration-fast) var(--motion-easing-standard); }
+.product-actions .icon-action:not(:disabled):hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.product-actions .icon-action:active:not(:disabled) { transform: scale(.96); }
+.product-actions .wishlist-toggle .store-icon { transition: transform var(--motion-duration-fast) var(--motion-easing-standard), fill var(--motion-duration-fast) var(--motion-easing-standard); }
+.product-actions .wishlist-toggle[aria-pressed="true"] .store-icon { transform: scale(1.06); }
+.product-actions .icon-action .q-spinner { inline-size: 1.05rem; block-size: 1.05rem; }
+.store-action-toasts { position: fixed; z-index: 1000; inset-block-start: 1rem; inset-inline-end: 1rem; display: grid; inline-size: min(23rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); gap: .55rem; overflow-y: auto; pointer-events: none; }
+.store-action-toast { display: flex; min-inline-size: 0; align-items: center; gap: .65rem; padding: .75rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-raised); animation: store-toast-enter .2s ease-out both; }
+.store-action-toast .store-icon { inline-size: 1.1rem; block-size: 1.1rem; flex: none; }
+.store-action-toast span { min-inline-size: 0; overflow-wrap: anywhere; }
+.store-action-toast--success .store-icon { color: var(--accent); }
+.store-action-toast--error .store-icon { color: var(--error); }
+.store-action-toast[data-exiting] { animation: store-toast-exit .2s ease-in both; }
+@keyframes store-toast-enter { from { opacity: 0; transform: translateY(-.35rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes store-toast-exit { to { opacity: 0; transform: translateY(-.25rem); } }
+@media (prefers-reduced-motion: reduce) {
+  .product-actions .icon-action, .product-actions .icon-action .store-icon { transition: none; }
+  .store-action-toast, .store-action-toast[data-exiting] { animation: none; }
+}
 @media (max-width: tokens.$breakpoint-grid) { .product-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media (max-width: tokens.$breakpoint-mobile) {
   .home-hero { grid-template-columns: minmax(0,1fr); }

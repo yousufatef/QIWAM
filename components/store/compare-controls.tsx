@@ -10,15 +10,18 @@ import type { Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
+import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
 const key = SITE.storageKey + ':compare'
 const changed = key + ':change'
 const empty = '[]'
 const copy = {
-  en: { replace: 'Replace product', cancel: 'Cancel', close: 'Close comparison chooser', choose: 'Compare with…', title: 'Choose a product to compare',
+  en: { added: 'Added to comparison.', removed: 'Removed from comparison.', error: 'Could not update comparison. Try again.',
+    replace: 'Replace product', cancel: 'Cancel', close: 'Close comparison chooser', choose: 'Compare with…', title: 'Choose a product to compare',
     sameCategory: 'Products in the same category', empty: 'No other products in this category are available for comparison.',
     noResults: 'No products match your search.', allCategories: 'Choose from all categories' },
-  ar: { replace: 'استبدل المنتج', cancel: 'إلغاء', close: 'أغلق نافذة المقارنة', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
+  ar: { added: 'تمت الإضافة إلى المقارنة.', removed: 'تمت الإزالة من المقارنة.', error: 'تعذّر تحديث المقارنة. حاول مرة أخرى.',
+    replace: 'استبدل المنتج', cancel: 'إلغاء', close: 'أغلق نافذة المقارنة', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
     sameCategory: 'منتجات من الفئة نفسها', empty: 'لا توجد منتجات أخرى من هذه الفئة متاحة للمقارنة.',
     noResults: 'لا توجد منتجات مطابقة لبحثك.', allCategories: 'اختر من جميع الفئات' },
 }
@@ -44,7 +47,10 @@ function save(list: string[]) {
   try {
     localStorage.setItem(key, JSON.stringify(list))
     window.dispatchEvent(new Event(changed))
-  } catch { /* Browser storage is unavailable. */ }
+    return true
+  } catch {
+    return false
+  }
 }
 export function CompareLink({ locale }: { locale: Locale }) {
   const label = ui.compare[locale]
@@ -65,21 +71,37 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
   const selected = useSelection().includes(slug)
   const dialog = useRef<HTMLDialogElement>(null)
   const t = copy[locale]
+  const notify = useStoreActionToast()
+  const { success, showSuccess } = useTransientSuccess()
   const label = ui[selected ? 'removeCompare' : 'addCompare'][locale]
   const actionLabel = productTitle ? label + ' · ' + productTitle : label
+  function report(saved: boolean, message: string, successState: boolean) {
+    if (!saved) {
+      notify(t.error, 'error')
+      return
+    }
+    if (successState) showSuccess()
+    notify(message)
+  }
   function toggle() {
     const list = parse(snapshot())
-    if (list.includes(slug)) save(list.filter(item => item !== slug))
-    else if (list.length < 2) save([...list, slug])
+    if (list.includes(slug)) report(save(list.filter(item => item !== slug)), t.removed, true)
+    else if (list.length < 2) report(save([...list, slug]), t.added, true)
     else dialog.current?.showModal()
   }
   function replace() {
     const list = parse(snapshot())
-    if (!list.includes(slug)) save([...list.slice(-1), slug])
-    dialog.current?.close()
+    if (list.includes(slug)) {
+      dialog.current?.close()
+      return
+    }
+    const saved = save([...list.slice(-1), slug])
+    report(saved, t.added, true)
+    if (saved) dialog.current?.close()
   }
   return <>
-    {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} className="compare-toggle" onClick={toggle} /> :
+    {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} success={success} disabled={success}
+      className="compare-toggle" onClick={toggle} /> :
       <Button type="button" className="secondary compare-toggle" aria-pressed={selected} onClick={toggle}>{label}</Button>}
     <dialog ref={dialog} className="confirm-dialog" aria-label={t.replace}>
       <p>{ui.replace[locale]}</p>

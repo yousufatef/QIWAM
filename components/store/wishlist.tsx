@@ -12,6 +12,7 @@ import { readWishlist, toggleWishlist } from '@/lib/catalog/wishlist'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '@/components/shared/spinner'
 import { IconAction } from './icons'
+import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
 const key = SITE.storageKey + ':wishlist'
 const changed = key + ':change'
@@ -20,13 +21,15 @@ let temporary: string | undefined
 type ListedProduct = { product: PublicProduct; variant: Variant }
 const copy = {
   en: {
-    title: 'Wishlist', add: 'Save to wishlist', remove: 'Remove from wishlist', close: 'Close wishlist',
+    title: 'Wishlist', add: 'Save to wishlist', remove: 'Remove from wishlist', added: 'Added to your wishlist.',
+    updateError: 'Could not update your wishlist. Try again.', close: 'Close wishlist',
     empty: 'Your wishlist is empty.', loading: 'Loading saved products…', error: 'Could not load saved products.',
     retry: 'Try again', unavailable: 'A saved product is no longer listed.', removed: 'Removed from your wishlist.',
     preview: 'Preview only',
   },
   ar: {
-    title: 'المفضلة', add: 'احفظ في المفضلة', remove: 'أزل من المفضلة', close: 'أغلق المفضلة',
+    title: 'المفضلة', add: 'احفظ في المفضلة', remove: 'أزل من المفضلة', added: 'تمت الإضافة إلى المفضلة.',
+    updateError: 'تعذّر تحديث المفضلة. حاول مرة أخرى.', close: 'أغلق المفضلة',
     empty: 'قائمة المفضلة فارغة.', loading: 'جارٍ تحميل المنتجات المحفوظة…', error: 'تعذّر تحميل المنتجات المحفوظة.',
     retry: 'حاول مرة أخرى', unavailable: 'أحد المنتجات المحفوظة لم يعد معروضًا.', removed: 'تمت الإزالة من المفضلة.',
     preview: 'للمعاينة فقط',
@@ -60,12 +63,25 @@ function toggle(slug: string) {
     temporary = next
   }
   window.dispatchEvent(new Event(changed))
+  return readWishlist(next).includes(slug)
 }
 
 export function WishlistToggle({ slug, title, locale }: { slug: string; title: string; locale: Locale }) {
   const saved = useWishlist().includes(slug)
+  const notify = useStoreActionToast()
+  const { success, showSuccess } = useTransientSuccess()
   const label = (saved ? copy[locale].remove : copy[locale].add) + ' · ' + title
-  return <IconAction icon="heart" label={label} pressed={saved} className="wishlist-toggle" onClick={() => toggle(slug)} />
+  function onToggle() {
+    try {
+      const added = toggle(slug)
+      showSuccess()
+      notify(added ? copy[locale].added : copy[locale].removed)
+    } catch {
+      notify(copy[locale].updateError, 'error')
+    }
+  }
+  return <IconAction icon="heart" label={label} pressed={saved} success={success} disabled={success}
+    className="wishlist-toggle" onClick={onToggle} />
 }
 export function WishlistDrawer({ locale }: { locale: Locale }) {
   const slugs = useWishlist()

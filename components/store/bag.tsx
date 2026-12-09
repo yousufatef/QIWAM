@@ -11,6 +11,7 @@ import { Button } from '@/components/shared/button'
 import { Spinner } from '@/components/shared/spinner'
 import { IconAction } from './icons'
 import { DeliveryEstimate } from './delivery-estimate'
+import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
 type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number; option?: Copy }
 type Selection = Pick<Line, 'id' | 'qty' | 'kind'>
@@ -151,18 +152,19 @@ export function useBagAdd(locale: Locale, variantId: string, price: number, quan
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   async function add() {
-    if (pending.current) return false
+    if (pending.current) return undefined
     pending.current = true
     setBusy(true)
     setFeedback(undefined)
     try {
       const result = await mutate({ type: 'add', id: variantId, quantity, expectedPrice: price })
-      setFeedback({ added: result.accepted,
-        message: !result.accepted ? ui.unavailableQty[locale] : result.adjusted ? copy[locale].changed : ui.added[locale] })
-      return result.accepted && !result.adjusted
+      const message = !result.accepted ? ui.unavailableQty[locale] : result.adjusted ? copy[locale].changed : ui.added[locale]
+      setFeedback({ added: result.accepted, message })
+      return { accepted: result.accepted, adjusted: result.adjusted, message }
     } catch {
-      setFeedback({ added: false, message: ui.cartError[locale] })
-      return false
+      const message = ui.cartError[locale]
+      setFeedback({ added: false, message })
+      return { accepted: false, adjusted: false, message }
     } finally {
       pending.current = false
       setBusy(false)
@@ -185,15 +187,27 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
   locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string;
 }) {
   const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
+  const notify = useStoreActionToast()
+  const { success, showSuccess, reset } = useTransientSuccess()
   const label = ui.addToBag[locale] + (productTitle ? ' · ' + productTitle : '')
   const loadingLabel = locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…'
+  async function addToBag() {
+    if (busy) return
+    reset()
+    const outcome = await add()
+    if (!iconOnly || !outcome) return
+    if (outcome.accepted) {
+      showSuccess()
+      notify(outcome.message)
+    } else notify(outcome.message, 'error')
+  }
   return <div className={'add-control' + (iconOnly ? ' add-control--icon' : '')}>
     {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
-      loading={busy} disabled={busy} onClick={add} /> :
-      <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={add} disabled={busy}>
+      loading={busy} success={success} disabled={busy || success} onClick={() => { void addToBag() }} /> :
+      <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={() => { void addToBag() }} disabled={busy}>
         {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
       </Button>}
-    <BagAddFeedback feedback={feedback} locale={locale} />
+    {!iconOnly && <BagAddFeedback feedback={feedback} locale={locale} />}
   </div>
 }
 export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () => void }) {
