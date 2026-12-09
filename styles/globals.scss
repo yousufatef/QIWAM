@@ -45,6 +45,8 @@ button, .button, .q-button { display: inline-flex; align-items: center; justify-
 button:disabled { cursor: default; opacity: .55; }
 .secondary, .q-button--secondary { color: var(--color-action-primary); background: var(--color-surface); }
 .secondary:hover:not(:disabled), .q-button--secondary:hover:not(:disabled) { color: var(--on-accent); }
+.q-button--destructive { border-color: var(--color-error); background: var(--color-error); color: var(--color-on-action); }
+.q-button--destructive:hover:not(:disabled) { border-color: var(--color-error); background: var(--color-error); }
 .store-icon { display: block; inline-size: 1.25rem; block-size: 1.25rem; flex: none; }
 .header-icon-action { position: relative; display: inline-grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem;
   min-inline-size: var(--control-target); padding: 0; border: 1px solid transparent; border-radius: var(--radius-action); background: transparent;

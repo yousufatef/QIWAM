@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/shared/button'
+import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { FormControl, FormField } from '@/components/shared/form-field'
 import { productTemplates } from '@/config/product-templates'
 import type { AdminArea } from '@/config/admin-areas'
@@ -239,8 +240,12 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       </Button>}
     </fieldset>}
     <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} change={images => patch({ images })} />
-    {remove && <IconAction icon="remove" label={`${admin.remove} ${admin.variant} ${variant.sku}`.trim()}
-      text={admin.remove} tooltip={false} variant="destructive" onClick={remove} />}
+    {remove && <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      title={tr('Remove this unsaved variant from the product?')} confirmLabel={admin.remove}
+      cancelLabel={tr('Cancel')} onConfirm={remove}>
+      {open => <IconAction icon="remove" label={`${admin.remove} ${admin.variant} ${variant.sku}`.trim()}
+        text={admin.remove} tooltip={false} variant="destructive" onClick={open} />}
+    </ConfirmDialog>}
   </fieldset>
 }
 
@@ -550,9 +555,8 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           change={value => update({ variants: product.variants.map(item => item.id === variant.id ? value : item) })}
           reviewBlocked={busy || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
           reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined}
-          remove={persisted?.product.variants.some(item => item.id === variant.id) ? undefined : () => {
-            if (window.confirm(tr('Remove this unsaved variant from the product?'))) update({ variants: product.variants.filter(item => item.id !== variant.id) })
-          }} /></div>)}
+          remove={persisted?.product.variants.some(item => item.id === variant.id) ? undefined : () =>
+            update({ variants: product.variants.filter(item => item.id !== variant.id) })} /></div>)}
       <div className="admin-save">
         <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? tr('Unsaved changes') : '')}</p>
         <div className="row">

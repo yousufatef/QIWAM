@@ -7,6 +7,7 @@ import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
+import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { admin, request } from './shared'
 import { IconAction } from '@/components/store/icons'
 import { useAdminLabels, useAdminLocale } from './navigation'
@@ -79,9 +80,12 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
       <label>{translateAdmin(locale, admin.unit)}<select data-field-path={fieldPrefix ? `${fieldPrefix}.${index}.unit` : undefined} value={fact.unit} onChange={event => update(index, { ...fact, unit: event.target.value as Unit })}>
         {factDefinitions[fact.code]?.units.map(unit => <option value={unit} key={unit}>{unit}</option>)}
       </select></label>
-      <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove fact')} ${index + 1}`} text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={() => {
-        if (window.confirm(translateAdmin(locale, 'Remove this label fact?'))) change(value.filter((_, i) => i !== index))
-      }} />
+      <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={translateAdmin(locale, 'Remove this label fact?')}
+        confirmLabel={translateAdmin(locale, admin.remove)} cancelLabel={translateAdmin(locale, 'Cancel')}
+        onConfirm={() => change(value.filter((_, i) => i !== index))}>
+        {open => <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove fact')} ${index + 1}`}
+          text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
+      </ConfirmDialog>
     </div>)}
     <IconAction icon="add" label={translateAdmin(locale, admin.addFact)} text={translateAdmin(locale, admin.addFact)} tooltip={false}
       onClick={() => change([...value, { code: 'protein', amount: 0, unit: 'g' }])} />
@@ -144,9 +148,12 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
         <Button type="button" variant="secondary" disabled={index === 0} onClick={() => move(index, -1)}>{labels.moveImageEarlier}</Button>
         <Button type="button" variant="secondary" disabled={index === value.length - 1} onClick={() => move(index, 1)}>{labels.moveImageLater}</Button>
       </div>
-      <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove image')} ${index + 1}`} text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={() => {
-        if (window.confirm(translateAdmin(locale, 'Remove this image and its descriptions?'))) change(value.filter((_, i) => i !== index))
-      }} />
+      <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={translateAdmin(locale, 'Remove this image and its descriptions?')}
+        confirmLabel={translateAdmin(locale, admin.remove)} cancelLabel={translateAdmin(locale, 'Cancel')}
+        onConfirm={() => change(value.filter((_, i) => i !== index))}>
+        {open => <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove image')} ${index + 1}`}
+          text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
+      </ConfirmDialog>
     </div>)}
     <IconAction icon="add" label={translateAdmin(locale, admin.addImage)} text={translateAdmin(locale, admin.addImage)} tooltip={false}
       onClick={() => change([...value, { url: '', alt: emptyCopy }])} />

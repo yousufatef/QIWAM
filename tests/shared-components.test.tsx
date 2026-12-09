@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Button } from '../components/shared/button'
 import { IconAction } from '../components/store/icons'
 import { FormControl, FormField } from '../components/shared/form-field'
+import { ConfirmDialog } from '../components/shared/confirm-dialog'
 
 describe('shared Button', () => {
   it('renders a native button with safe button type and primary variant by default', () => {
@@ -13,6 +14,20 @@ describe('shared Button', () => {
   it('preserves submit semantics and custom classes for secondary actions', () => {
     const html = renderToStaticMarkup(<Button type="submit" variant="secondary" className="catalog-save">Apply</Button>)
     expect(html).toBe('<button type="submit" class="q-button q-button--secondary catalog-save">Apply</button>')
+  })
+
+  it('renders destructive actions through an accessible native confirmation dialog', () => {
+    const html = renderToStaticMarkup(
+      <ConfirmDialog title="Remove this item?" confirmLabel="Remove" cancelLabel="Cancel" onConfirm={() => undefined}>
+        {open => <Button type="button" onClick={open}>Open confirmation</Button>}
+      </ConfirmDialog>,
+    )
+    expect(html).toContain('<dialog')
+    expect(html).toContain('aria-labelledby=')
+    expect(html).toContain('<h2')
+    expect(html).toContain('Remove this item?')
+    expect(html).toContain('q-button--destructive')
+    expect(html).toContain('Open confirmation')
   })
 
   it('keeps its label while marking and disabling a loading action', () => {

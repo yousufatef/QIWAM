@@ -160,6 +160,7 @@ export const adminCopy = {
 const uiTextAr: Record<string, string> = {
   Status: 'الحالة',
   Action: 'الإجراء',
+  Cancel: 'إلغاء',
   Inactive: 'غير نشط',
   Brands: 'العلامات التجارية',
   'Taxonomy records': 'سجلات التصنيفات',

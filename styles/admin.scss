@@ -107,14 +107,22 @@
 .admin-pagination span { min-inline-size: 5rem; text-align: center; font-variant-numeric: tabular-nums; }
 .admin-table { padding: 0; }
 .admin-table table { border-collapse: collapse; width: 100%; }
-.admin-table { border-radius: .45rem; overflow: auto; }
-.admin-table caption { text-align: start; padding: .85rem 1rem; font-weight: 750; }
-.admin-table thead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--color-surface-accent); }
-.admin-table :is(th, td) { padding: .7rem .85rem; text-align: start; vertical-align: middle; }
+.admin-table { overflow: auto; border: 1px solid var(--color-border); border-radius: .65rem; background: var(--color-surface); }
+.admin-table caption { padding: .9rem 1rem; color: var(--color-text); text-align: start; font-weight: 750; }
+.admin-table thead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--color-admin-canvas); }
+.admin-table thead th { color: var(--color-text-muted); font-size: .82rem; font-weight: 650; white-space: nowrap; }
+.admin-table :is(th, td) { padding: .8rem .9rem; border-block-end: 1px solid var(--color-border); text-align: start; vertical-align: middle; }
+.admin-table tbody tr { background: var(--color-surface); transition: background-color .15s ease; }
 .admin-table tbody tr:hover { background: var(--color-admin-canvas); }
 .admin-table tbody tr:last-child > * { border-block-end: 0; }
 .admin-table th[scope=row] { min-inline-size: 9rem; }
 .admin-table :is(td, th) a { display: inline-flex; min-height: 2.75rem; align-items: center; }
+.admin-table td:last-child { white-space: nowrap; }
+.admin-confirm-dialog { inline-size: min(calc(100vw - 2rem), 28rem); max-inline-size: 28rem; max-block-size: calc(100dvh - 2rem); margin: auto; padding: 1.25rem; border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-raised); }
+.admin-confirm-dialog::backdrop { background: var(--color-overlay); }
+.admin-confirm-dialog h2 { margin: 0; font-size: 1.1rem; }
+.admin-confirm-dialog p { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.admin-confirm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .admin-templates h3 { margin: 0; }
 .admin-templates li { overflow-wrap: anywhere; }
 .admin-shell .panel > form { margin-block-start: .8rem; }
