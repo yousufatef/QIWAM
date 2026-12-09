@@ -56,15 +56,19 @@
 .media-fallback { display: grid; place-items: center; width: 100%; height: 100%; min-height: 8rem; color: var(--accent); }
 .media-fallback .brand-mark { opacity: .64; scale: 1.35; }
 .product-badges { display:flex; flex-wrap:wrap; gap:.35rem; }
-.sale-tag, .fixture-tag, .product-option-count { padding:.15rem .48rem; border-radius:3rem; font-size:.8em; }
+.sale-tag, .product-option-count { padding:.15rem .48rem; border-radius:3rem; font-size:.8em; }
 .sale-tag { background:var(--cream); color:var(--text); font-weight:700; }
-.fixture-tag, .product-option-count { background:var(--accent-soft); color:var(--text); }
+.product-option-count { background:var(--accent-soft); color:var(--text); }
 .product-body { display: flex; flex-direction: column; align-items: start; gap: .35rem; padding: clamp(.7rem, 2vw, 1.05rem); flex: 1; }
 .product-body h3 { font-size: clamp(1rem,1.9vw,1.16rem); line-height: 1.36; margin: 0; overflow-wrap: anywhere; }
 .product-body h3 a { color: var(--text); text-decoration: none; }
 .product-body h3 a:hover { text-decoration: underline; }
-.product-price { gap: .45rem; margin-block-start: .3rem; }
+.product-price { flex-wrap: wrap; gap: .45rem; margin-block-start: .3rem; }
+.product-current-price { order: 0; }
+.product-offer-price { order: 1; }
 .product-price del { color: var(--muted); font-size: .83em; }
+.product-availability { display: inline-flex; align-items: center; gap: .4rem; }
+.product-availability-dot { inline-size: .48rem; block-size: .48rem; flex: none; border-radius: 50%; background: #8bc9e8; }
 .product-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin-top: auto; padding-top: .6rem; width: 100%; }
 .product-actions > .add-control--icon { display: contents; }
 .product-actions .add-control--icon > button, .product-actions > .compare-toggle, .product-actions > .wishlist-toggle { order: 0; }

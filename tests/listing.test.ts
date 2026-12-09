@@ -69,9 +69,9 @@ describe('catalog listing refinements', () => {
     const variant = sku('chosen', { images: [front], compareAt: 900 })
     expect(listingImages(item, variant)).toEqual({ primary: front, secondary: back })
     expect(listingImages({ ...item, images: [] }, sku('no-image'))).toEqual({ primary: undefined, secondary: undefined })
-    expect(listingBadges(item, variant, 'en')).toEqual({ sale: true, fixture: '' })
-    expect(listingBadges({ ...item, previewOnly: true }, variant, 'en').sale).toBe(false)
+    expect(listingBadges(item, variant)).toEqual({ sale: true })
+    expect(listingBadges({ ...item, previewOnly: true }, variant).sale).toBe(false)
     expect(listingBadges({ ...item, demoFixture: 'neon-development-v1', badge: copy('Development fixture', 'بيانات تجريبية') },
-      sku('no-discount'), 'ar')).toEqual({ sale: false, fixture: 'بيانات تجريبية' })
+      sku('no-discount'))).toEqual({ sale: false })
   })
 })
