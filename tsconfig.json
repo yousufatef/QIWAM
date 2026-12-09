@@ -39,6 +39,16 @@
     ".qawam-qa/next-demo/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    // Unreferenced legacy UI sources are not part of this Next.js app.
+    "components/forms/**",
+    "components/layout/**",
+    "components/shared/customs/**",
+    "components/shared/empty-states/**",
+    "components/shared/error/**",
+    "components/shared/filter/**",
+    "components/shared/icons/**",
+    "components/shared/loader/**",
+    "components/shared/permissions/**"
   ]
 }
