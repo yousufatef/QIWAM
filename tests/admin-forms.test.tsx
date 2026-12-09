@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { governorates } from '../config/delivery'
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/delivery',
+  useRouter: () => ({ replace: () => {}, refresh: () => {} }),
+}))
+vi.mock('@/config/site', () => import('../config/site'))
+vi.mock('@/config/admin-areas', () => import('../config/admin-areas'))
+vi.mock('@/components/shared/button', () => import('../components/shared/button'))
+vi.mock('@/components/store/icons', () => import('../components/store/icons'))
+
+import { DeliveryForm, DeliveryList, PromotionForm, PromotionList } from '../components/admin/commerce-settings'
+import { AdminPreferencesProvider } from '../components/admin/navigation'
+
+describe('Admin commerce forms and navigation links', () => {
+  it('links delivery zones to dedicated edit pages instead of inline details', () => {
+    const html = renderToStaticMarkup(
+      <AdminPreferencesProvider initialLocale="en">
+        <DeliveryList
+          zones={[{ code: 'cairo', active: true, fee: 65, daysMin: 2, daysMax: 4 }]}
+          names={governorates}
+        />
+      </AdminPreferencesProvider>,
+    )
+    expect(html).toContain('href="/admin/delivery/cairo"')
+    expect(html).not.toContain('<details')
+  })
+
+  it('links promotions to dedicated edit pages and shows empty notice when none exist', () => {
+    const emptyHtml = renderToStaticMarkup(
+      <AdminPreferencesProvider initialLocale="en">
+        <PromotionList promos={[]} />
+      </AdminPreferencesProvider>,
+    )
+    expect(emptyHtml).toContain('No promotions yet. Use Create to add one.')
+
+    const listHtml = renderToStaticMarkup(
+      <AdminPreferencesProvider initialLocale="en">
+        <PromotionList promos={[{ code: 'SAVE10', kind: 'percent', value: 10, minSubtotal: 0, usageLimit: null, usedCount: 2, expiresAt: null, active: true }]} />
+      </AdminPreferencesProvider>,
+    )
+    expect(listHtml).toContain('href="/admin/promos/SAVE10"')
+    expect(listHtml).not.toContain('<details')
+  })
+
+  it('renders DeliveryForm and PromotionForm as standalone full-screen record forms', () => {
+    const deliveryHtml = renderToStaticMarkup(
+      <AdminPreferencesProvider initialLocale="en">
+        <DeliveryForm zone={{ code: 'cairo', active: true, fee: 65, daysMin: 2, daysMax: 4 }} />
+      </AdminPreferencesProvider>,
+    )
+    expect(deliveryHtml).toContain('admin-record-form')
+    expect(deliveryHtml).not.toContain('<details')
+
+    const promoHtml = renderToStaticMarkup(
+      <AdminPreferencesProvider initialLocale="en">
+        <PromotionForm />
+      </AdminPreferencesProvider>,
+    )
+    expect(promoHtml).toContain('admin-record-form')
+    expect(promoHtml).not.toContain('<details')
+  })
+
+  it('uses admin-fullscreen on every dashboard subpage form and provides Create on create+edit modules', () => {
+    const areaPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/[...area]/page.tsx'), 'utf8')
+    const deliveryFormPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/delivery/[code]/page.tsx'), 'utf8')
+    const promoFormPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/promos/[...promo]/page.tsx'), 'utf8')
+    const orderDetailPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/orders/[number]/page.tsx'), 'utf8')
+    const promosListPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/promos/page.tsx'), 'utf8')
+
+    expect(areaPage).toContain('admin-fullscreen')
+    expect(areaPage).toContain('href="/admin/products/create/new"')
+    expect(areaPage).toContain('href="/admin/brands/create/new"')
+    expect(deliveryFormPage).toContain('admin-fullscreen')
+    expect(promoFormPage).toContain('admin-fullscreen')
+    expect(orderDetailPage).toContain('admin-fullscreen')
+    expect(promosListPage).toContain('href="/admin/promos/create/new"')
+    expect(promosListPage).toContain('copy.create')
+  })
+})

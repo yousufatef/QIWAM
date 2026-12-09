@@ -25,7 +25,7 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
   })
   const summary = { ...order, lines: items.map(({ variantId, qty, sku, title, option, unitPrice, image }) =>
     ({ id: variantId, qty, sku, title, option, unitPrice, image })) }
-  return <div className="stack admin-order-page">
+  return <div className="stack admin-order-page admin-fullscreen">
     <IconAction icon="chevron-left" href="/admin/orders" label={`${copy.back}`} text={copy.back} tooltip={false}
       variant="quiet" className="admin-back icon-action--previous" />
     <PrintInvoice label={locale === 'ar' ? 'طباعة الفاتورة' : 'Print invoice'} />

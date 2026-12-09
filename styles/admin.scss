@@ -70,9 +70,11 @@
 }
 .admin-shell main { width: auto; max-width: var(--container-admin); padding: clamp(1rem, 3vw, 2.5rem); }
 .admin-shell main:has(.admin-fullscreen) { max-width: none; min-block-size: 100%; }
-.admin-fullscreen { min-block-size: calc(100dvh - clamp(2rem, 6vw, 5rem)); }
+.admin-fullscreen { display: flex; flex-direction: column; min-block-size: calc(100dvh - clamp(2rem, 6vw, 5rem)); }
+.admin-fullscreen > .stack { flex: 1 0 auto; align-content: start; }
 .admin-fullscreen .admin-record-form,
-.admin-fullscreen .admin-product-form { min-block-size: calc(100dvh - 14rem); }
+.admin-fullscreen .admin-product-form { flex: 1 0 auto; align-content: start; min-block-size: calc(100dvh - 14rem); }
+.admin-fullscreen .admin-record-form > p[role=status]:empty { margin: 0; }
 .admin-workspace :is(label, legend) { font-weight: 650; }
 .admin-workspace label { gap: .5rem; }
 .admin-workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) {

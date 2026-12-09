@@ -101,7 +101,7 @@ function BrandForm({ initial }: { initial?: Brand }) {
   return <form className="panel stack admin-record-form" onSubmit={save}>
     <label>{tr('Brand slug')}<input dir="ltr" readOnly={Boolean(initial)} value={brand.slug} onChange={event => setBrand({ ...brand, slug: event.target.value })} required /></label>
     <Bilingual label={admin.brandName} value={brand.name} onChange={name => setBrand({ ...brand, name })} />
-    <IconAction icon={initial ? 'edit' : 'add'} label={admin.addBrand} text={admin.addBrand} tooltip={false} variant="primary" type="submit" loading={busy} />
+    <div className="row"><IconAction icon={initial ? 'edit' : 'add'} label={admin.addBrand} text={admin.addBrand} tooltip={false} variant="primary" type="submit" loading={busy} /></div>
     <p role="status">{notice}</p>
   </form>
 }
@@ -263,7 +263,7 @@ function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUp
       <ImagesEditor fieldPrefix="image" single canUpload={canUpload} value={item.image ? [item.image] : []} change={images => setItem({ ...item, image: images.at(-1) })} />
       <NumberField label={admin.order} value={item.sortOrder} onChange={sortOrder => setItem({ ...item, sortOrder: sortOrder ?? 0 })} />
       <label className="inline"><input type="checkbox" checked={item.active} onChange={event => setItem({ ...item, active: event.target.checked })} />{admin.active}</label>
-      <Button type="submit" loading={busy}>{admin.saveTaxonomy}</Button><p role="status">{message}</p>
+      <div className="row"><Button type="submit" loading={busy}>{admin.saveTaxonomy}</Button></div><p role="status">{message}</p>
   </form>
 }
 
@@ -441,7 +441,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   if (!entry || !product || !definition) return null
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))
   const readiness = publicationReadiness(product as Product, options[product.category] ?? definition.optional, brands.map(brand => brand.slug), entry.verification ?? [])
-  if (area === 'evidence') return <div className="stack">
+  if (area === 'evidence') return <div className="stack admin-record-form">
     <p>{tr(admin.auditHint)} {tr('Evidence is private. An owner must approve the current SKU before it can be made available.')}</p>
     <Link href={'/admin/products/' + encodeURIComponent(product.slug)}>{tr('Open product editor')}</Link>
     {product.variants.length === 0 && <p className="panel">{tr('Add and save an inactive SKU before submitting evidence.')}</p>}

@@ -41,7 +41,6 @@ export const adminCopy = {
       noMatches: 'No records match these filters.', noVariants: 'No variants have been recorded yet.',
       noWellness: 'No Health & Wellness products have been added yet.', noProducts: 'No products yet. Create a product or start from a template below.',
       noBrands: 'No brands yet. Use Create to add one.',
-      noBrands: 'No brands yet. Use Create to add one.',
       product: 'Product', category: 'Category', variants: 'Variants', status: 'Status', action: 'Action', sku: 'SKU', price: 'Price', stock: 'Stock', state: 'State',
       unassigned: 'unassigned', unlimited: 'Unlimited', saved: 'saved', developmentFixture: 'Development fixture',
       reviewSkus: 'Review SKUs', edit: 'Edit', editSku: 'Edit SKU', review: 'Review',
@@ -51,10 +50,10 @@ export const adminCopy = {
     commerce: {
       deliveryTitle: 'Delivery zones', deliveryDescription: 'Set the approved shipping fee and delivery window before enabling a governorate.',
       promotionsTitle: 'Promotions', promotionsDescription: 'Create codes or deactivate existing ones.', enabled: 'Enabled', disabled: 'Disabled',
-      editSettings: 'Edit settings', status: 'Status', action: 'Action', governorate: 'Governorate',
+      edit: 'Edit', editSettings: 'Edit settings', status: 'Status', action: 'Action', governorate: 'Governorate',
       deliverySaved: 'Delivery settings saved.', deliveryInvalid: 'Check the fee and delivery window, then try again.', fee: 'Fee (EGP)', minimumDays: 'Minimum days', maximumDays: 'Maximum days', enableDelivery: 'Enable delivery', saveZone: 'Save zone',
       promotionSaved: 'Promotion saved.', promotionInvalid: 'Check the promotion values and try again.', limitBelowUses: 'The limit cannot be lower than the recorded uses.',
-      create: 'Create', createPromotion: 'Create promotion', used: 'used', code: 'Code', discountType: 'Discount type', percentage: 'Percentage', fixed: 'Fixed (EGP)', discountValue: 'Discount value', minimumSubtotal: 'Minimum subtotal (EGP)', usageLimit: 'Usage limit', expiry: 'Expiry date and time (UTC)', enablePromotion: 'Enable promotion', savePromotion: 'Save promotion',
+      create: 'Create', createPromotion: 'Create promotion', noPromos: 'No promotions yet. Use Create to add one.', used: 'used', code: 'Code', discountType: 'Discount type', percentage: 'Percentage', fixed: 'Fixed (EGP)', discountValue: 'Discount value', minimumSubtotal: 'Minimum subtotal (EGP)', usageLimit: 'Usage limit', expiry: 'Expiry date and time (UTC)', enablePromotion: 'Enable promotion', savePromotion: 'Save promotion',
     },
     orders: {
       title: 'Orders', description: 'Search COD orders and manage fulfillment.', numberNamePhone: 'Number, name or phone', status: 'Status', allStatuses: 'All statuses', from: 'From (Cairo time)', through: 'Through (Cairo time)',
@@ -119,7 +118,6 @@ export const adminCopy = {
       noMatches: 'لا توجد سجلات تطابق عوامل التصفية.', noVariants: 'لم يتم تسجيل وحدات تخزين بعد.',
       noWellness: 'لم تتم إضافة منتجات صحة وعافية بعد.', noProducts: 'لا توجد منتجات بعد. أنشئ منتجاً أو ابدأ من أحد القوالب أدناه.',
       noBrands: 'لا توجد علامات تجارية بعد. استخدم إنشاء لإضافة واحدة.',
-      noBrands: 'لا توجد علامات تجارية بعد. استخدم إنشاء لإضافة واحدة.',
       product: 'المنتج', category: 'الفئة', variants: 'وحدات التخزين', status: 'الحالة', action: 'الإجراء', sku: 'SKU', price: 'السعر', stock: 'المخزون', state: 'الحالة',
       unassigned: 'غير معيّن', unlimited: 'غير محدود', saved: 'محفوظة', developmentFixture: 'بيانات تجريبية للتطوير',
       reviewSkus: 'مراجعة وحدات SKU', edit: 'تحرير', editSku: 'تحرير SKU', review: 'مراجعة',
@@ -129,10 +127,10 @@ export const adminCopy = {
     commerce: {
       deliveryTitle: 'مناطق التوصيل', deliveryDescription: 'حدد رسوم الشحن المعتمدة ومدة التوصيل قبل تفعيل المحافظة.',
       promotionsTitle: 'العروض الترويجية', promotionsDescription: 'أنشئ رموزاً ترويجية أو أوقف الرموز الحالية.', enabled: 'مفعّل', disabled: 'معطّل',
-      editSettings: 'تحرير الإعدادات', status: 'الحالة', action: 'الإجراء', governorate: 'المحافظة',
+      edit: 'تحرير', editSettings: 'تحرير الإعدادات', status: 'الحالة', action: 'الإجراء', governorate: 'المحافظة',
       deliverySaved: 'تم حفظ إعدادات التوصيل.', deliveryInvalid: 'تحقق من الرسوم ومدة التوصيل ثم حاول مرة أخرى.', fee: 'الرسوم (جنيه)', minimumDays: 'الحد الأدنى للأيام', maximumDays: 'الحد الأقصى للأيام', enableDelivery: 'تفعيل التوصيل', saveZone: 'حفظ المنطقة',
       promotionSaved: 'تم حفظ العرض الترويجي.', promotionInvalid: 'تحقق من بيانات العرض الترويجي ثم حاول مرة أخرى.', limitBelowUses: 'لا يمكن أن يكون الحد أقل من عدد مرات الاستخدام المسجلة.',
-      create: 'إنشاء', createPromotion: 'إنشاء عرض ترويجي', used: 'استخدام', code: 'الرمز', discountType: 'نوع الخصم', percentage: 'نسبة مئوية', fixed: 'مبلغ ثابت (جنيه)', discountValue: 'قيمة الخصم', minimumSubtotal: 'الحد الأدنى لقيمة المنتجات (جنيه)', usageLimit: 'حد الاستخدام', expiry: 'تاريخ ووقت الانتهاء (UTC)', enablePromotion: 'تفعيل العرض', savePromotion: 'حفظ العرض الترويجي',
+      create: 'إنشاء', createPromotion: 'إنشاء عرض ترويجي', noPromos: 'لا توجد عروض ترويجية بعد. استخدم إنشاء لإضافة واحد.', used: 'استخدام', code: 'الرمز', discountType: 'نوع الخصم', percentage: 'نسبة مئوية', fixed: 'مبلغ ثابت (جنيه)', discountValue: 'قيمة الخصم', minimumSubtotal: 'الحد الأدنى لقيمة المنتجات (جنيه)', usageLimit: 'حد الاستخدام', expiry: 'تاريخ ووقت الانتهاء (UTC)', enablePromotion: 'تفعيل العرض', savePromotion: 'حفظ العرض الترويجي',
     },
     orders: {
       title: 'الطلبات', description: 'ابحث عن طلبات الدفع عند الاستلام وأدر تنفيذها.', numberNamePhone: 'رقم الطلب أو الاسم أو الهاتف', status: 'الحالة', allStatuses: 'كل الحالات', from: 'من (توقيت القاهرة)', through: 'حتى (توقيت القاهرة)',
