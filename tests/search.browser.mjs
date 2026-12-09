@@ -4,9 +4,8 @@ import { setTimeout as pause } from 'node:timers/promises'
 // Run with an isolated Edge profile listening on port 9337 and Neon Development on port 3000.
 const origin = 'http://localhost:3000'
 const debuggerUrl = 'http://127.0.0.1:' + (process.argv[2] ?? '9337')
-const dialog = '#store-search-dialog'
+const panel = '#store-search-suggestions'
 const input = '#store-search-input'
-const trigger = '.search-trigger'
 const result = '.search-results a'
 const target = await fetch(debuggerUrl + '/json/new?about:blank', { method: 'PUT' }).then(response => response.json())
 const socket = new WebSocket(target.webSocketDebuggerUrl)
@@ -41,7 +40,7 @@ async function wait(expression, description) {
     if (await evaluate('Boolean(' + expression + ')').catch(() => false)) return
     await pause(150)
   }
-  const state = await evaluate(`JSON.stringify({dialog: ${selector(dialog)}?.open, focus: document.activeElement?.className,
+  const state = await evaluate(`JSON.stringify({panel: Boolean(${selector(panel)}), focus: document.activeElement?.id || document.activeElement?.className,
     query: ${selector(input)}?.value, status: ${selector('.search-status')}?.textContent})`).catch(() => '')
   throw Error(description + ' ' + state)
 }
@@ -64,8 +63,8 @@ async function visit(path, width, height) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
   await send('Page.navigate', { url: origin + path })
   await send('Page.bringToFront')
-  await wait('location.pathname === ' + JSON.stringify(path) + ' && Object.keys(' + selector(trigger) +
-    ' || {}).some(key => key.startsWith("__reactProps"))', 'Search trigger did not hydrate')
+  await wait('location.pathname === ' + JSON.stringify(path) + ' && Object.keys(' + selector(input) +
+    ' || {}).some(key => key.startsWith("__reactProps"))', 'Search bar did not hydrate')
   await evaluate(`window.searchRequests = []; const request = window.fetch;
     window.fetch = (url, options) => {
       if (typeof url !== 'string' || !url.startsWith('/api/products?q=')) return request(url, options);
@@ -86,8 +85,8 @@ async function touch(target) {
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
 const inputFocused = 'document.activeElement === ' + selector(input)
-const triggerFocused = 'document.activeElement === ' + selector(trigger)
-const closeRestored = '!' + selector(dialog) + '.open && ' + triggerFocused
+const panelOpen = 'Boolean(' + selector(panel) + ')'
+const closeRestored = '!' + selector(panel) + ' && ' + inputFocused
 
 try {
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
@@ -95,10 +94,8 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   await visit('/products', 1440, 850)
   await evaluate("localStorage.removeItem('qawam:recent-searches')")
-  await focus(trigger)
-  await wait(triggerFocused, 'Search trigger could not receive focus')
-  await key('Enter', 13)
-  await wait(inputFocused, 'Opening with Enter did not focus the input')
+  await focus(input)
+  await wait(inputFocused + ' && ' + panelOpen, 'Focusing the search bar did not open inline suggestions')
   await enterText('   ')
   await pause(400)
   assert.equal(await evaluate('searchRequests.length'), 0)
@@ -120,8 +117,8 @@ try {
   assert.ok((await evaluate(selector(result) + '.textContent')).includes(apiItem.variant.stock > 0 ? 'In stock' : 'Out of stock'))
   await key('Escape', 27)
   await wait(closeRestored, 'Escape while a populated search input has focus')
-  await key('Enter', 13)
-  await wait(inputFocused, 'Reopening the populated search')
+  await evaluate(selector(input) + '.click()')
+  await wait(inputFocused + ' && ' + panelOpen, 'Reopening the populated search')
 
   await evaluate("window.holdSearch = 'mass gainer'")
   await enterText('mass gainer')
@@ -147,20 +144,19 @@ try {
   await wait('document.activeElement === ' + selector(result), 'Tab did not reach the first result')
   await key('Enter', 13)
   await wait('location.pathname.startsWith("/products/") && location.search.includes("v=")', 'Keyboard result navigation lost its locale or variant')
-  await focus(trigger)
-  await key('Enter', 13)
+  await focus(input)
   await wait(selector('.search-recent-query') + '?.textContent === "whey"', 'English recent search was not saved')
   await key('Escape', 27)
-  await wait(closeRestored, 'Escape did not return focus to the English trigger')
+  await wait(closeRestored, 'Escape did not close English search suggestions')
   console.log('English 1440px passed: keyboard, debounce, stale response, retry, empty/no results, SKU navigation and history.')
 
   await visit('/ar/products', 320, 550)
   assert.equal(await evaluate(`new Set([...document.querySelectorAll('.store-tools > :is(a,button)')]
     .map(control => Math.round(control.getBoundingClientRect().top))).size`), 1)
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
-  await touch(trigger)
-  await wait(inputFocused, 'Arabic touch did not focus the input')
-  assert.equal(await evaluate('getComputedStyle(' + selector(dialog) + ').direction'), 'rtl')
+  await touch(input)
+  await wait(inputFocused + ' && ' + panelOpen, 'Arabic touch did not focus the input and open suggestions')
+  assert.equal(await evaluate('getComputedStyle(' + selector(panel) + ').direction'), 'rtl')
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
   await enterText('ا')
   await wait(selector('.search-content') + '.scrollHeight > ' + selector('.search-content') + '.clientHeight', 'Arabic results did not have a usable scroll region')
@@ -172,7 +168,7 @@ try {
   await wait('location.pathname.startsWith("/ar/products/creatine")', 'Arabic touch did not open product details')
 
   await visit('/ar/products', 320, 550)
-  await touch(trigger)
+  await touch(input)
   await wait(selector('.search-recent-query') + '?.textContent === "كرياتين"', 'Arabic recent search did not persist on a fresh page')
   await touch('.search-recent-query')
   await wait(selector(result) + '?.href.includes("/ar/products/creatine")', 'Recent search did not execute again')
@@ -182,7 +178,7 @@ try {
   await touch('.search-recent-heading button')
   await wait('!' + selector('.search-recent-row') + ' && ' + inputFocused, 'Clearing history did not restore the empty state')
   await key('Escape', 27)
-  await wait(closeRestored, 'Escape did not return focus to the Arabic trigger')
+  await wait(closeRestored, 'Escape did not close Arabic search suggestions')
   console.log('Arabic 320px passed: RTL, scroll, emulated touch, result navigation, persisted history, replay, individual removal and clear.')
 } finally {
   socket.close()

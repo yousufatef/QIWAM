@@ -49,7 +49,7 @@ async function navigate(route, width = 1440, height = 900) {
   await send('Page.navigate', { url: origin + route })
   await send('Page.bringToFront')
   await wait(`location.pathname === ${JSON.stringify(route)}`, `Route failed to load: ${route}`)
-  const hydratedNode = route.startsWith('/admin') ? 'form' : '.search-trigger'
+  const hydratedNode = route.startsWith('/admin') ? 'form' : '#store-search-input'
   await wait(`Object.keys(document.querySelector(${JSON.stringify(hydratedNode)}) || {}).some(key => key.startsWith('__reactProps'))`, `Route did not hydrate: ${route}`)
 }
 async function key(name, code, shift = false) {
@@ -126,18 +126,17 @@ try {
   }
 
   await navigate('/products', 390, 844)
-  await evaluate(`document.querySelector('.search-trigger').focus()`)
-  await key('Enter', 13)
-  await wait(`document.querySelector('#store-search-dialog[open]') && document.activeElement.id === 'store-search-input'`, 'Enter did not open and focus the search dialog')
+  await evaluate(`document.querySelector('#store-search-input').focus()`)
+  await wait(`document.querySelector('#store-search-suggestions') && document.activeElement.id === 'store-search-input'`, 'Focusing the search bar did not open inline suggestions')
   await evaluate(`document.querySelector('.search-close').focus()`)
   await key('Enter', 13)
-  await wait(`!document.querySelector('#store-search-dialog[open]')`, 'Enter did not activate the focused search close IconAction')
-  await evaluate(`document.querySelector('.search-trigger').click()`)
-  await wait(`document.querySelector('#store-search-dialog[open]')`, 'Search did not reopen')
+  await wait(`!document.querySelector('#store-search-suggestions')`, 'Enter did not activate the focused search close IconAction')
+  await evaluate(`document.querySelector('#store-search-input').click()`)
+  await wait(`document.querySelector('#store-search-suggestions')`, 'Search suggestions did not reopen')
   await evaluate(`document.querySelector('.search-close').focus()`)
   await key(' ', 32)
-  await wait(`!document.querySelector('#store-search-dialog[open]')`, 'Space did not activate the focused search close IconAction')
-  await evaluate(`document.querySelector('.search-trigger').focus()`)
+  await wait(`!document.querySelector('#store-search-suggestions')`, 'Space did not activate the focused search close IconAction')
+  await evaluate(`document.querySelector('#store-search-input').focus()`)
   await key('Tab', 9)
   const focusState = await evaluate(`({tag:document.activeElement.tagName,outline:getComputedStyle(document.activeElement).outlineStyle,width:document.documentElement.scrollWidth})`)
   assert.notEqual(focusState.outline, 'none')
