@@ -26,6 +26,8 @@ export async function Home({ locale }: { locale: Locale }) {
   const [tree, products, brands] = await Promise.all([taxonomy(), catalog, listPublicBrands(catalog)])
   const t = copy[locale]
   const departments = tree.filter(item => item.active && item.kind === 'department')
+  const departmentCounts = Object.fromEntries(departments.map(({ code }) => [code,
+    products.filter(product => !product.previewOnly && product.department === code).length]))
   const featured = products.filter(product => product.featured && !product.previewOnly)
     .sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 4)
   const hasOffers = products.some(product => !product.previewOnly && product.variants.some(variant => sale(variant) && inStock(variant)))
@@ -43,7 +45,7 @@ export async function Home({ locale }: { locale: Locale }) {
         sizes="(max-width: 768px) 92vw, (max-width: 1440px) 49vw, 700px" preload />
     </section>
     <section aria-label={t.departments} className="home-section">
-      <DepartmentCarousel departments={departments} locale={locale} heading={t.departments} />
+      <DepartmentCarousel departments={departments} locale={locale} heading={t.departments} counts={departmentCounts} />
     </section>
     {featured.length > 0 && <section className="home-section">
       <div className="section-heading"><h2>{t.featured}</h2><Link href={pathFor(locale, '/products')}>{t.all}</Link></div>
