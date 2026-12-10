@@ -16,7 +16,6 @@ const copy = {
     departments: 'Shop by department', featured: 'Featured products', all: 'View all products',
     offerTitle: 'Skincare, hair care & everyday wellbeing',
     offerDescription: 'Explore personal care, sports nutrition and health essentials.',
-    offerAlt: 'A woman holding an unbranded skincare jar in a softly lit room',
     offerCta: 'Explore current offers', discoverCta: 'Explore the collection',
   },
   ar: {
@@ -27,7 +26,6 @@ const copy = {
     departments: 'تسوق حسب القسم', featured: 'منتجات مختارة', all: 'عرض كل المنتجات',
     offerTitle: 'العناية بالبشرة والشعر والعافية اليومية',
     offerDescription: 'اكتشف منتجات العناية الشخصية والتغذية الرياضية والصحة والعافية.',
-    offerAlt: 'امرأة تحمل عبوة عناية بالبشرة بلا علامة تجارية في غرفة مضاءة بنور طبيعي',
     offerCta: 'اكتشف العروض الحالية', discoverCta: 'اكتشف المجموعة',
   },
 }
@@ -60,7 +58,8 @@ export async function Home({ locale }: { locale: Locale }) {
     <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
       <div className="home-offers">
         <div className="home-offers-visual">
-          <Image src="/brand/qiwam-self-care.webp" alt={t.offerAlt}
+          <Image src="/brand/qiwam-natural-care.webp"
+            alt={locale === 'ar' ? 'منتجات عناية طبيعية مع أوراق نباتية ومناشف وزهرة بيضاء' : 'Natural care products with botanical leaves, towels, and a white flower'}
             width={2400} height={1600} sizes="(max-width: 768px) 100vw, 80vw" />
         </div>
         <div className="home-offers-copy">
