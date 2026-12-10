@@ -262,8 +262,6 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 .admin-order-thumbnail { display: grid; place-items: center; flex: none; inline-size: 3.5rem; block-size: 3.5rem;
   border-radius: var(--radius-control); overflow: hidden; background: var(--color-admin-canvas); }
 .admin-order-thumbnail > * { grid-area: 1 / 1; inline-size: 100%; block-size: 100%; object-fit: contain; }
-.admin-media-editor progress { inline-size: 100%; accent-color: var(--color-action-primary); }
-.admin-media-editor [hidden] { display: none; }
 .admin-order-toolbar .print-invoice-button { justify-self: auto; }
 @media (max-width: tokens.$breakpoint-admin) {
   .admin-order-overview { grid-template-columns: minmax(0, 1fr); }
@@ -321,30 +319,8 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 .admin-filter-fields { display: grid; gap: .9rem; font-size: .85rem; }
 .admin-filter-fields :is(select, input) { border-radius: .25rem; }
 
-.admin-image-dropzone {
-  display: flex; align-items: center; gap: 1rem; min-block-size: 5.25rem; padding: .5rem;
-  border: 2px dashed var(--color-border-control); border-radius: .25rem; background: var(--color-surface);
-  cursor: pointer;
-}
-.admin-image-frame {
-  position: relative; inline-size: 100%; block-size: clamp(7rem, 22vw, 12rem); overflow: hidden;
-  border: 1px solid var(--color-border); border-radius: .25rem; background: var(--color-admin-canvas);
-}
-.admin-image-frame .admin-media-preview { inline-size: 100%; block-size: 100%; object-fit: contain; }
-.admin-media-item { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-.admin-workspace .admin-media-editor input.visually-hidden { inline-size: 1px; min-block-size: 1px; padding: 0; border: 0; }
-.admin-media-add { position: relative; display: inline-flex; }
-.admin-media-add:focus-within { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
 .admin-record-form .q-form-message:empty { display: none; }
 .admin-workspace .q-form-field :is(input, select, textarea)[aria-invalid=true] { border-color: var(--color-error); }
-.admin-record-form label.admin-image-dropzone { gap: 1rem; }
-.admin-workspace .admin-image-dropzone input[type=file] { inline-size: 1px; min-block-size: 1px; padding: 0; border: 0; }
-.admin-image-dropzone:is(:hover, :focus-within, [data-dragging=true]) { border-color: var(--color-action-primary); background: var(--color-surface-accent); }
-.admin-image-dropzone strong, .admin-image-dropzone small { display: block; }
-.admin-image-dropzone strong { font-size: .875rem; font-weight: 650; }
-.admin-image-dropzone small { margin-block-start: .2rem; font-size: .8rem; }
-.admin-upload-icon { flex: none; display: grid; inline-size: 4rem; block-size: 4rem; place-items: center; border-radius: .5rem; background: #e8eae9; }
-.admin-media-editor:disabled .admin-image-dropzone { cursor: default; opacity: .65; }
 
 @supports (appearance: base-select) {
   :is(.admin-record-form, .admin-order-page, .admin-table-filter-panel) select,

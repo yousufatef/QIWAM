@@ -35,6 +35,8 @@ describe('Admin shell and dashboard localization', () => {
     expect(translateAdminError('ar', 'PRODUCT_IN_USE')).toContain('لا يمكن حذفه')
     expect(translateAdmin('ar', 'Deactivate')).toMatch(/[\u0600-\u06FF]/)
     expect(translateAdmin('ar', 'Upload image')).toMatch(/[\u0600-\u06FF]/)
+    expect(translateAdmin('ar', 'Change')).toMatch(/[\u0600-\u06FF]/)
+    expect(translateAdmin('ar', 'Add cover image')).toMatch(/[\u0600-\u06FF]/)
     expect(translateAdminError('ar', 'MEDIA_INVALID_IMAGE')).toMatch(/[\u0600-\u06FF]/)
     expect(translateAdminPath('ar', 'product.variants.0.sku')).toMatch(/[\u0600-\u06FF]/)
     expect(translateAdminPath('ar', 'product.variants.0.sku')).toContain('وحدات التخزين')

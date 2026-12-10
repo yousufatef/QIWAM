@@ -1,15 +1,14 @@
 'use client'
 
 import { cloneElement, createContext, useContext, useRef, useState, type InputHTMLAttributes, type ReactElement } from 'react'
-import NextImage from 'next/image'
 import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, maxProductImages, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
-import { Button } from '@/components/shared/button'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { FormControl, FormField } from '@/components/shared/form-field'
+import MediaUpload, { type MediaUploadItem } from '@/components/shared/MediaUpload'
 import { admin, uploadAdminImage } from './shared'
-import { IconAction, StoreIcon } from '@/components/store/icons'
+import { IconAction } from '@/components/store/icons'
 import { useAdminLabels, useAdminLocale } from './navigation'
 import { translateAdmin, translateAdminError } from './copy'
 import type { FieldIssue } from './validation'
@@ -119,14 +118,11 @@ export function ImagesEditor({
   const locale = useAdminLocale()
   const labels = useAdminLabels()
   const ar = locale === 'ar'
-  const uploadLabel = translateAdmin(locale, single ? 'Drag and drop cover image here, or click to upload' : 'Drag and drop images here, or click to upload')
-  const replaceLabel = ar ? 'استبدال الصورة' : 'Replace image'
+  const issues = useContext(AdminFieldIssues)
   const limit = single ? 1 : maxProductImages
-  const picker = useRef<HTMLInputElement>(null)
-  const replacement = useRef<number | undefined>(undefined)
   const uploadLock = useRef(false)
   const [progress, setProgress] = useState<{ index: number; total: number; ratio: number }>()
-  const [dragging, setDragging] = useState(false)
+  const [replacementIndex, setReplacementIndex] = useState<number | undefined>()
   const [uploaded, setUploaded] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
 
@@ -138,6 +134,7 @@ export function ImagesEditor({
       setErrors([ar ? 'عدد الصور المحددة يتجاوز الحد المتاح.' : 'The selection exceeds the remaining image slots.'])
       return
     }
+    setReplacementIndex(replace)
     uploadLock.current = true
     onUploadChange?.(true)
     const next = [...value]
@@ -164,102 +161,58 @@ export function ImagesEditor({
       setErrors(failures)
     } finally {
       setProgress(undefined)
+      setReplacementIndex(undefined)
       uploadLock.current = false
       onUploadChange?.(false)
     }
   }
 
-  function update(index: number, image: Image) {
-    change(value.map((old, i) => i === index ? image : old))
-  }
-  function move(index: number, offset: -1 | 1) {
-    const target = index + offset
-    if (target < 0 || target >= value.length) return
-    const next = [...value]
-    ;[next[index], next[target]] = [next[target], next[index]]
-    change(next)
-  }
+  const mediaItems: MediaUploadItem[] = value.map((image, index) => {
+    const fieldPath = fieldPrefix
+      ? `${fieldPrefix}.${single ? '' : `${index}.`}`.replace(/\.$/, '')
+      : undefined
+    return {
+      key: image.publicId ?? `${image.url}-${index}`,
+      name: image.url.split('/').pop() || translateAdmin(locale, 'Image'),
+      kind: 'image',
+      src: image.url,
+      fit: 'contain',
+      fieldPath,
+    }
+  })
+  const fieldErrors = fieldPrefix
+    ? issues.filter(issue => issue.path === fieldPrefix || issue.path.startsWith(fieldPrefix + '.'))
+    : []
+  const loadingIndex = progress && replacementIndex !== undefined ? replacementIndex : undefined
+
   return <fieldset className="stack admin-media-editor" disabled={disabled || !!progress}>
     <legend>{translateAdmin(locale, admin.images)}</legend>
-    {canUpload && <div className="stack">
-      {!value.length && <label className="admin-image-dropzone" data-dragging={dragging}
-        onDragOver={event => {
-          event.preventDefault()
-          if (!disabled && !progress) setDragging(true)
-        }}
-        onDragLeave={event => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
-        }}
-        onDrop={event => {
-          event.preventDefault()
-          setDragging(false)
-          void upload(Array.from(event.dataTransfer.files))
-        }}>
-        <input className="visually-hidden" type="file" accept={acceptedProductImageTypes.join(',')} multiple={!single}
-          onChange={event => {
-            const files = Array.from(event.currentTarget.files ?? [])
-            event.currentTarget.value = ''
-            void upload(files)
-          }} />
-        <span className="admin-upload-icon"><StoreIcon name="upload" /></span>
-        <span><strong>{uploadLabel}</strong>
-          <small>{labels.imageFormats}{!single && ' · ' + translateAdmin(locale, 'Up to 12 images')}</small>
-        </span>
-      </label>}
-      <input ref={picker} hidden type="file" accept={acceptedProductImageTypes.join(',')} aria-label={replaceLabel}
-        onChange={event => {
-          const files = Array.from(event.currentTarget.files ?? [])
-          event.currentTarget.value = ''
-          void upload(files, replacement.current)
-        }} />
-      {progress && <div className="stack">
-        <span role="status">{labels.uploadingImage} {progress.index} / {progress.total}</span>
-        <progress aria-label={labels.uploadingImage} max={1} value={progress.ratio < 1 ? progress.ratio : undefined} />
-      </div>}
-      {uploaded && <p role="status">{labels.imageUploaded}</p>}
-      {!!errors.length && <ul role="alert" className="error">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
-    </div>}
-    {value.map((image, index) => <div className="panel stack admin-media-item" key={image.publicId ?? index}>
-      {(image.url.startsWith('https://') || image.url.startsWith('/demo/')) && <div className="admin-image-frame">
-        <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} fill sizes="(max-width: 40rem) 100vw, 64rem"
-          unoptimized referrerPolicy="no-referrer" />
-      </div>}
-      <AdminField label={translateAdmin(locale, admin.imageUrl)} required
-        fieldPath={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'url' : undefined}>
-        <input type={image.url.startsWith('/demo/') ? 'text' : 'url'} inputMode="url" dir="ltr" value={image.url} readOnly={!!image.publicId}
-          onChange={event => update(index, { ...image, url: event.target.value })} />
-      </AdminField>
-      <Bilingual fieldPath={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'alt' : undefined}
-        label={admin.alt} value={image.alt} onChange={alt => update(index, { ...image, alt })} />
-      {!single && value.length > 1 && <div className="row">
-        <Button type="button" variant="secondary" disabled={index === 0} onClick={() => move(index, -1)}>{labels.moveImageEarlier}</Button>
-        <Button type="button" variant="secondary" disabled={index === value.length - 1} onClick={() => move(index, 1)}>{labels.moveImageLater}</Button>
-      </div>}
-      <div className="row">
-        {canUpload && <IconAction icon="swap" label={replaceLabel} text={replaceLabel} tooltip={false} onClick={() => {
-          replacement.current = index
-          picker.current?.click()
-        }} />}
-        <ConfirmDialog dir={ar ? 'rtl' : 'ltr'} title={translateAdmin(locale, 'Remove this image and its descriptions?')}
-          confirmLabel={translateAdmin(locale, admin.remove)} cancelLabel={translateAdmin(locale, 'Cancel')}
-          onConfirm={() => change(value.filter((_, i) => i !== index))}>
-          {open => <IconAction icon="remove" label={translateAdmin(locale, 'Remove image') + ' ' + (index + 1)}
-            text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
-        </ConfirmDialog>
-      </div>
-    </div>)}
-    {value.length < limit && <div className="row">
-      {canUpload && value.length > 0 && <label className="admin-media-add q-button q-button--secondary">
-        <input className="visually-hidden" type="file" accept={acceptedProductImageTypes.join(',')} multiple
-          disabled={disabled || !!progress} onChange={event => {
-            const files = Array.from(event.currentTarget.files ?? [])
-            event.currentTarget.value = ''
-            void upload(files)
-          }} />
-        <StoreIcon name="upload" /><span>{labels.uploadImage}</span>
-      </label>}
-      <IconAction icon="add" label={translateAdmin(locale, admin.addImage)} text={translateAdmin(locale, admin.addImage)} tooltip={false}
-        onClick={() => change([...value, { url: '', alt: emptyCopy }])} />
-    </div>}
+    <MediaUpload
+      accept={acceptedProductImageTypes.join(',')}
+      addLabel={translateAdmin(locale, single ? 'Add cover image' : 'Add image')}
+      allowRemove
+      allowReplace={canUpload}
+      addDisabled={!canUpload}
+      addFieldPath={fieldPrefix}
+      changeLabel={translateAdmin(locale, 'Change')}
+      disabled={disabled || !!progress}
+      aspectRatio={single ? '16 / 9' : '1'}
+      invalid={fieldErrors.length > 0}
+      items={mediaItems}
+      loadingAdd={!!progress && replacementIndex === undefined}
+      loadingIndex={loadingIndex}
+      maxCount={limit}
+      multiple={!single}
+      onRemove={index => change(value.filter((_, itemIndex) => itemIndex !== index))}
+      onSelect={(files, replace) => upload(files, replace)}
+      removeLabel={translateAdmin(locale, 'Remove image')}
+    />
+    {!!progress && <span className="sr-only" role="status">
+      {labels.uploadingImage} {progress.index} / {progress.total}
+    </span>}
+    {uploaded && <p role="status">{labels.imageUploaded}</p>}
+    {!!errors.length && <ul role="alert" className="error">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
+    {!!fieldErrors.length && <ul role="alert" className="error">{fieldErrors.map((issue, index) =>
+      <li key={`${issue.path}-${index}`}>{translateAdmin(locale, issue.message)}</li>)}</ul>}
   </fieldset>
 }

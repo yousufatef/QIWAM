@@ -251,6 +251,9 @@ const adminExtraAr: Record<string, string> = {
   'Image exceeds the 4 MB limit.': 'حجم الصورة يتجاوز الحد الأقصى البالغ 4 ميغابايت.',
   'Move image earlier': 'نقل الصورة إلى موضع أسبق',
   'Move image later': 'نقل الصورة إلى موضع تالٍ',
+  Change: 'تغيير',
+  Image: 'صورة',
+  'Add cover image': 'إضافة صورة الغلاف',
 }
 
 const mediaErrors: Record<string, { en: string; ar: string }> = {
