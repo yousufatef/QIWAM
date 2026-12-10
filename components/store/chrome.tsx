@@ -76,13 +76,13 @@ export function StoreHeader({ locale }: { locale: Locale }) {
       </div>
       <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
         <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
-        <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>
-          <StoreIcon name="tag" />{ui.offers[locale]}
-        </Link>
         {Object.entries(departments).map(([code, label]) => {
           const href = '/departments/' + code
           return <Link key={code} href={pathFor(locale, href)} aria-current={raw === href ? 'page' : undefined}>{label[locale]}</Link>
         })}
+        {/* <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>
+          <StoreIcon name="tag" />{ui.offers[locale]}
+        </Link> */}
       </nav></div>
     </header>
   </>
@@ -99,16 +99,20 @@ export function StoreFooter({ locale }: { locale: Locale }) {
   const desktop = useSyncExternalStore(subscribeToFooterLayout, () => window.matchMedia(footerDesktop).matches, () => false)
   const t = copy[locale]
   const groups = [
-    { title: t.shop, items: [
-      { href: '/products', title: ui.catalog[locale] },
-      { href: '/offers', title: ui.offers[locale] },
-      ...Object.entries(departments).map(([code, label]) => ({ href: '/departments/' + code, title: label[locale] })),
-    ] },
-    { title: t.care, items: [
-      { href: '/track', title: informationCopy.tracking[locale] },
-      ...(['contact', 'support', 'shipping-and-delivery', 'returns-and-refunds'] as const).map(slug =>
-        ({ href: '/' + slug, title: storeInformation[slug].title[locale] })),
-    ] },
+    {
+      title: t.shop, items: [
+        { href: '/products', title: ui.catalog[locale] },
+        { href: '/offers', title: ui.offers[locale] },
+        ...Object.entries(departments).map(([code, label]) => ({ href: '/departments/' + code, title: label[locale] })),
+      ]
+    },
+    {
+      title: t.care, items: [
+        { href: '/track', title: informationCopy.tracking[locale] },
+        ...(['contact', 'support', 'shipping-and-delivery', 'returns-and-refunds'] as const).map(slug =>
+          ({ href: '/' + slug, title: storeInformation[slug].title[locale] })),
+      ]
+    },
   ]
   return <footer className="store-footer"><div className="site-width">
     <div className="footer-grid">
