@@ -1,13 +1,11 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 import { pathFor } from '@/lib/catalog/copy'
 import { defaultVariant, inStock, sale } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { ProductCard } from './product-card'
 import { DepartmentCarousel } from './department-carousel'
-import { StoreIcon } from './icons'
 
 const copy = {
   en: {
@@ -34,13 +32,6 @@ const copy = {
   },
 }
 
-function HomeSectionHeading({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
-  return <header className="home-section-heading">
-    <h2 id={id}>{title}</h2>
-    {children}
-  </header>
-}
-
 export async function Home({ locale }: { locale: Locale }) {
   const catalog = storefrontCatalog()
   const [tree, products, brands] = await Promise.all([taxonomy(), catalog, listPublicBrands(catalog)])
@@ -64,7 +55,9 @@ export async function Home({ locale }: { locale: Locale }) {
         sizes="(max-width: 768px) 92vw, (max-width: 1440px) 49vw, 700px" preload />
     </section>
     <section className="home-section" aria-labelledby="home-categories-title">
-      <HomeSectionHeading id="home-categories-title" title={t.categories} />
+      <div className="section-heading">
+        <h2 id="home-categories-title">{t.categories}</h2>
+      </div>
       <DepartmentCarousel departments={departments} locale={locale} heading={t.categories} counts={departmentCounts} />
     </section>
     <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
@@ -84,12 +77,10 @@ export async function Home({ locale }: { locale: Locale }) {
       </div>
     </section>
     {featured.length > 0 && <section className="home-section" aria-labelledby="home-featured-title">
-      <HomeSectionHeading id="home-featured-title" title={t.featured}>
-        <Link className="home-section-link" href={pathFor(locale, '/products')}>
-          {t.allProducts}
-          <StoreIcon name={locale === 'ar' ? 'chevron-left' : 'chevron-right'} />
-        </Link>
-      </HomeSectionHeading>
+      <div className="section-heading">
+        <h2 id="home-featured-title">{t.featured}</h2>
+        <Link href={pathFor(locale, '/products')}>{t.allProducts}</Link>
+      </div>
       <div className="product-grid">{featured.flatMap(product => {
         const variant = defaultVariant(product.variants)
         return variant ? [<ProductCard key={product.id} product={product} variant={variant} locale={locale} brand={brands.find(brand => brand.slug === product.brand)?.name} />] : []
