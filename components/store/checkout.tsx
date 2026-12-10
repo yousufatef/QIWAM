@@ -17,7 +17,7 @@ import { PageLoader } from './loading-state'
 import { StoreNotice } from './action-feedback'
 import { DeliveryWindow, FreeShippingProgress } from './delivery-estimate'
 import Image from 'next/image'
-import { SITE } from '@/config/site'
+import { StoreIcon } from './icons'
 
 const checkoutKey = 'qawam:checkout-key'
 const fields = ['customerName', 'phone', 'email', 'city', 'address'] as const
@@ -162,7 +162,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
   const selected = reviewed?.zone ?? zones.find(item => item.code === zone)
   const confirmDisabled = !reviewed || Boolean(busy) || quoteOnly
   return <div className="stack commerce-page checkout-shell">
-    <header className="checkout-header"><Link href={pathFor(locale)} className="wordmark"><Image src={locale === 'ar' ? '/brand/Qiwam-Arabic-Dark.svg' : '/brand/Qiwam-English-Dark.svg'} alt="Qiwam" width={120} height={40} priority /></Link><Link href={pathFor(locale, '/bag')}>{t.back}</Link><Link href={pathFor(locale === 'ar' ? 'en' : 'ar', '/checkout')}>{locale === 'ar' ? 'English' : 'العربية'}</Link></header>
+    <header className="checkout-header"><Link href={pathFor(locale, '/bag')} className="checkout-back" aria-label={t.back}><StoreIcon name={locale === 'ar' ? 'chevron-right' : 'chevron-left'} /></Link></header>
     {!ready ? <PageLoader label={t.loading} /> : !bag.length || !zones.length ?
       <><EmptyState variant={!bag.length ? 'illustrative' : 'informational'} icon="shopping-bag"
         title={!bag.length ? t.noBag : t.unavailable}

@@ -15,7 +15,6 @@ import { IconAction, StoreIcon } from './icons'
 import { QuickAdd } from './bag'
 import { CompareThumbnail } from './compare-thumbnail'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
-import { EmptyState } from './empty-state'
 import { saveCompareSelection } from './compare-controls'
 
 type ProductChoice = { product: PublicProduct; variant: Variant; brandName?: string }
@@ -353,9 +352,18 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
     </header>
 
     {comparison.limited && <p className="comparison-limited" role="status">{t.limited}</p>}
-    {products.length === 0 ? <EmptyState titleId="comparison-empty-title" icon="compare" title={t.emptyTitle} description={t.emptyBody}
-      action={<Button type="button" onClick={event => openPicker(event, 0)}><StoreIcon name="add" />{t.addFirst}</Button>}
-      secondary={<Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} /> : <>
+    {products.length === 0 ? <section className="comparison-start" aria-labelledby="comparison-empty-title">
+      <div className="comparison-start-copy"><span className="comparison-start-icon"><StoreIcon name="compare" /></span>
+        <h2 id="comparison-empty-title">{t.emptyTitle}</h2><p>{t.emptyBody}</p>
+        <Button type="button" onClick={event => openPicker(event, 0)}><StoreIcon name="add" />{t.addFirst}</Button>
+        <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>
+      </div>
+      <div className="comparison-start-slots" aria-hidden="true">
+        {[t.addFirst, t.addAnother].map((label, index) => <div className="comparison-start-slot" key={label}>
+          <span>{index + 1}</span><StoreIcon name="add" /><strong>{label}</strong>
+        </div>)}
+      </div>
+    </section> : <>
     {products.length === 2 && <p className="comparison-overflow-hint" id="comparison-scroll-hint">{t.scrollHint}</p>}
     <section className={'comparison-scroll' + (products.length === 2 ? ' comparison-scroll--pair' : '')}
       role="region" aria-label={pageTitle} aria-describedby={products.length === 2 ? 'comparison-scroll-hint' : undefined} tabIndex={0}>
@@ -423,7 +431,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
             <ul className="comparison-picker-results">
               {availableChoices.map(choice => <li key={choice.slug}>
                 <CompareThumbnail src={choice.thumbnail} />
-                <span>{choice.title}</span>
+                <span className="comparison-picker-copy"><strong>{choice.title}</strong><small>{localized(categories[choice.category]?.label, locale)}</small></span>
                 <IconAction icon="add" label={t.add + ' · ' + choice.title} tooltip={t.add}
                   loading={addingSlug === choice.slug} disabled={!!addingSlug} onClick={() => addProduct(choice)} />
               </li>)}

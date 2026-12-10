@@ -3,7 +3,10 @@
 .commerce-page { max-inline-size: var(--container-commerce); }
 .checkout-shell { max-inline-size: 72rem; margin-inline: auto; }
 .checkout-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-block:.5rem 1rem; border-block-end:1px solid var(--line); }
-.checkout-header .wordmark { inline-size:7.5rem; }
+.checkout-header { justify-content:flex-start; }
+.checkout-back { display:grid; place-items:center; inline-size:var(--control-target); block-size:var(--control-target); border-radius:var(--radius-control); color:var(--text); }
+.checkout-back:hover { background:var(--accent-soft); color:var(--accent); }
+.checkout-back .store-icon { inline-size:1.35rem; block-size:1.35rem; }
 .checkout-layout { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(18rem,.9fr); gap:1.25rem; align-items:start; }
 .checkout-fields { gap:.8rem; }
 .checkout-section { min-inline-size:0; border:1px solid var(--line); border-radius:.65rem; padding:1rem; gap:.7rem; }

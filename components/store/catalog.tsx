@@ -1,4 +1,3 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { categories, goals } from '@/config/catalog'
 import { pathFor, ui } from '@/lib/catalog/copy'
@@ -11,8 +10,8 @@ import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/
 import { CompareTray } from './compare-controls'
 import { FiltersPanel, type Facet, type Facets } from './filters'
 import { ProductCard } from './product-card'
-import { StoreIcon } from './icons'
 import { EmptyState } from './empty-state'
+import { CatalogBanner } from './catalog-banner'
 
 export { first, type Query } from '@/lib/catalog/listing'
 
@@ -62,28 +61,12 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
   }
   const intro = (mode === 'department' || mode === 'category') && tree.find(record => record.code === slug && record.kind === mode && record.active)
   const links = mode === 'department' ? activeCategories.filter(category => categories[category.code]?.department === slug) : []
+  const bannerDescription = offers ? (locale === 'ar' ? 'عروض المنتجات المتاحة حاليًا.' : 'Current offers on available products.') : intro ? localized(intro.intro, locale) : !section && !selection.q ? shopDescription : selection.q ? `${t.search} “${selection.q}”` : undefined
+  const bannerImage = (intro ? intro.image : undefined) ?? (!section && !selection.q ? { url: '/brand/qawam-editorial.webp', alt: { en: '', ar: '' } } : undefined)
   return <div className="catalog-page">
-    <header className={'catalog-heading' + (!section && !selection.q ? ' catalog-heading--all' : '') + (intro ? ' catalog-heading--department' : '') + (offers ? ' catalog-heading--offers' : '')}>
-      <div>
-        {section && !offers && <Link href={browse} className="catalog-parent">{ui.catalog[locale]}</Link>}
-        <h1>{selection.q && !section ? <>{t.search} <bdi>“{selection.q}”</bdi></> : title}</h1>
-        {!section && !selection.q && <p>{shopDescription}</p>}
-        {selection.q && section && <p>{t.search} <bdi>“{selection.q}”</bdi></p>}
-        {offers && !selection.q && <p>{t.offers}</p>}
-        {offers && results.length > 0 && <a className="button offer-browse" href="#catalog-results">{t.deals}<StoreIcon name="chevron-down" /></a>}
-        {intro && localized(intro.intro, locale) && <p>{localized(intro.intro, locale)}</p>}
-      </div>
-      {!section && !selection.q && <nav className="catalog-directories" aria-label={ui.catalog[locale]}>
-        <Link href={pathFor(locale, '/categories') + listingQuery(selection)}>{ui.categories[locale]}</Link>
-        <Link href={pathFor(locale, '/brands') + listingQuery(selection)}>{ui.brands[locale]}</Link>
-      </nav>}
-      {!section && !selection.q && <Image className="catalog-editorial-image" src="/brand/qawam-editorial.webp" alt="" width={720} height={480} sizes="(max-width: 700px) 100vw, 40vw" />}
-      {intro && intro.image && <Image src={intro.image.url} alt={localized(intro.image.alt, locale)} width={520} height={220} loading="eager" unoptimized />}
-      {maximumDiscount >= .01 && <div className="offer-savings">
-        <StoreIcon name="tag" /><span>{t.upTo}</span>
-        <strong><bdi>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { style: 'percent' }).format(maximumDiscount)}</bdi></strong>
-      </div>}
-    </header>
+    <CatalogBanner locale={locale} title={selection.q && !section ? `${t.search} “${selection.q}”` : title}
+      breadcrumb={mode && slug ? title : offers ? ui.offers[locale] : ui.catalog[locale]} description={bannerDescription}
+      count={results.length} image={bannerImage} offer={offers} editorial={!section && !selection.q} highestDiscount={maximumDiscount || undefined} />
     {links.length > 0 && <nav className="category-strip" aria-label={ui.category[locale]}>{links.map(item =>
       <Link key={item.code} href={pathFor(locale, '/categories/' + item.code) + categoryQuery(selection, item.code)}>{localized(item.label, locale)}</Link>)}</nav>}
     <div className="catalog-layout">
