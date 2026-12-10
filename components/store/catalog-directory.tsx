@@ -6,6 +6,7 @@ import { activeCatalogTaxonomy, categoryQuery, listingQuery, type Query, filterV
 import { localized } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, taxonomy } from '@/server/modules/catalog/service'
+import { EmptyState } from './empty-state'
 
 export async function CatalogDirectory({ locale, kind, query }: { locale: Locale; kind: 'categories' | 'brands'; query: Query }) {
   const selection = filterValues(query)
@@ -38,14 +39,17 @@ async function CategoryGroups({ locale, selection }: DirectoryProps) {
         </li>)}</ul>
       </section>
     })}
-    {!activeCategories.length && <p className="empty-state">{ui.empty[locale]}</p>}
+    {!activeCategories.length && <EmptyState variant="informational" icon="filter" title={ui.empty[locale]}
+      action={<Link className="button" href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} />}
   </div>
 }
 
 async function BrandGrid({ locale, selection }: DirectoryProps) {
   const brands = await listPublicBrands()
   const filters = listingQuery({ ...selection, brand: undefined })
-  if (!brands.length) return <p className="empty-state">{locale === 'ar' ? 'لا توجد علامات تجارية متاحة حاليًا.' : 'No brands are currently available.'}</p>
+  if (!brands.length) return <EmptyState variant="informational" icon="tag"
+    title={locale === 'ar' ? 'لا توجد علامات تجارية متاحة حاليًا.' : 'No brands are currently available.'}
+    action={<Link className="button" href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} />
   return <div className="directory-section">
     <ul>{brands.map(brand => <li key={brand.slug}>
       <Link href={pathFor(locale, '/brands/' + brand.slug) + filters}>

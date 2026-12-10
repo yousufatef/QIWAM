@@ -10,10 +10,12 @@ import type { Copy, Locale } from '@/lib/catalog/types'
 import type { DeliveryZone } from '@/lib/commerce'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '@/components/shared/spinner'
-import { IconAction, StoreIcon } from './icons'
+import { IconAction } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
 import { DeliveryEstimate, requestDeliveryZones } from './delivery-estimate'
-import { useStoreActionToast, useTransientSuccess } from './action-feedback'
+import { StoreNotice, useStoreActionToast, useTransientSuccess } from './action-feedback'
+import { EmptyState } from './empty-state'
+import { CartSkeleton } from './loading-state'
 
 type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number;
   option?: Copy; thumbnail?: string; maxQuantity?: number }
@@ -220,7 +222,7 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
   }
   return <div className={'add-control' + (iconOnly ? ' add-control--icon' : '')}>
     {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
-      loading={busy} success={success} disabled={busy || success} onClick={() => { void addToBag() }} /> :
+      loading={busy} success={success} disabled={busy} onClick={() => { void addToBag() }} /> :
       <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={() => { void addToBag() }} disabled={busy}>
         {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
       </Button>}
@@ -300,16 +302,10 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
   }
   return <div className={'stack bag-content' + (closeDrawer ? ' bag-content--drawer' : '')}>
     {!closeDrawer && <h1>{ui.bag[locale]}</h1>}
-    <p ref={status} tabIndex={-1} role={notice?.role ?? 'status'} className="muted bag-status">{notice?.message}</p>
-    {initializing ? <div className={'bag-layout' + (closeDrawer ? ' bag-layout--drawer' : '')}
-      role="status" aria-label={t.checking} aria-busy="true">
-      <div className="stack bag-line-list" aria-hidden="true">
-        {Array.from({ length: Math.max(1, lines.length) }, (_, index) => <div key={index} className="bag-loading-row storefront-skeleton" />)}
-      </div>
-      <div className="bag-loading-summary storefront-skeleton" aria-hidden="true" />
-    </div> : !lines.length ? <div className="empty-state store-empty"><span className="store-empty-icon"><StoreIcon name="shopping-bag" /></span>
-      <p>{ui.emptyBag[locale]}</p>
-      <Link className="button" href={pathFor(locale, '/products')} onNavigate={closeDrawer}>{ui.catalog[locale]}</Link></div> :
+    <StoreNotice ref={status} focusable error={notice?.role === 'alert'} className="bag-status">{notice?.message}</StoreNotice>
+    {initializing ? <CartSkeleton count={lines.length} drawer={Boolean(closeDrawer)} label={t.checking} /> :
+      !lines.length ? <EmptyState icon="shopping-bag" title={ui.emptyBag[locale]}
+        action={<Link className="button" href={pathFor(locale, '/products')} onNavigate={closeDrawer}>{ui.catalog[locale]}</Link>} /> :
       <div className={'bag-layout' + (closeDrawer ? ' bag-layout--drawer' : '')}>
         <div className="stack bag-line-list">{lines.map(line => {
           const title = line.title[locale] || line.title.en

@@ -1,14 +1,10 @@
 'use client'
 
-import NextImage from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 import { localized } from '@/lib/catalog/rules'
 import type { Image, Locale } from '@/lib/catalog/types'
-
-export function MediaFallback() {
-  return <span className="media-fallback" aria-hidden="true"><span className="brand-mark"><i /><i /><i /></span></span>
-}
+import { ImagePlaceholder, StoreImage } from './store-image'
 
 export function ProductCardMedia({ href, title, department, locale, primary, secondary, eager }: {
   href: string; title: string; department: string; locale: Locale; primary?: Image; secondary?: Image; eager?: boolean;
@@ -20,8 +16,8 @@ export function ProductCardMedia({ href, title, department, locale, primary, sec
   const alternateReady = next && next.url === loadedAlternate
   return <Link className={'product-media' + (alternateReady ? ' product-media--alternate' : '')}
     href={href} aria-label={first ? undefined : title} data-department={department}>
-    {!first && <MediaFallback />}
-    {images.map((image, index) => <NextImage key={image.url}
+    {!first && <ImagePlaceholder />}
+    {images.map((image, index) => <StoreImage key={image.url} showPlaceholder={!index}
       className={index ? 'product-image-secondary' : 'product-image-primary'}
       src={image.url} width={448} height={390} alt={localized(image.alt, locale) || title} unoptimized
       loading={eager && !index ? 'eager' : 'lazy'}

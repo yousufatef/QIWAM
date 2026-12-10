@@ -15,6 +15,7 @@ import { IconAction, StoreIcon } from './icons'
 import { QuickAdd } from './bag'
 import { CompareThumbnail } from './compare-thumbnail'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
+import { EmptyState } from './empty-state'
 import { saveCompareSelection } from './compare-controls'
 
 type ProductChoice = { product: PublicProduct; variant: Variant; brandName?: string }
@@ -352,12 +353,9 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
     </header>
 
     {comparison.limited && <p className="comparison-limited" role="status">{t.limited}</p>}
-    {products.length === 0 ? <section className="empty-state store-empty" aria-labelledby="comparison-empty-title">
-      <span className="store-empty-icon"><StoreIcon name="compare" /></span>
-      <h2 id="comparison-empty-title">{t.emptyTitle}</h2>
-      <p>{t.emptyBody}</p>
-      <Button type="button" onClick={event => openPicker(event, 0)}><StoreIcon name="add" />{t.addFirst}</Button>
-    </section> : <>
+    {products.length === 0 ? <EmptyState titleId="comparison-empty-title" icon="compare" title={t.emptyTitle} description={t.emptyBody}
+      action={<Button type="button" onClick={event => openPicker(event, 0)}><StoreIcon name="add" />{t.addFirst}</Button>}
+      secondary={<Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} /> : <>
     {products.length === 2 && <p className="comparison-overflow-hint" id="comparison-scroll-hint">{t.scrollHint}</p>}
     <section className={'comparison-scroll' + (products.length === 2 ? ' comparison-scroll--pair' : '')}
       role="region" aria-label={pageTitle} aria-describedby={products.length === 2 ? 'comparison-scroll-hint' : undefined} tabIndex={0}>

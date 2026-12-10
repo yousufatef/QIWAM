@@ -102,7 +102,7 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
     if (saved) dialog.current?.close()
   }
   return <>
-    {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} success={success} disabled={success}
+    {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} success={success}
       className="compare-toggle" onClick={toggle} /> :
       <Button type="button" className="secondary compare-toggle" aria-pressed={selected} onClick={toggle}>{label}</Button>}
     <dialog ref={dialog} className="confirm-dialog" aria-label={t.replace}>

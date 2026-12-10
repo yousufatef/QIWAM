@@ -12,6 +12,7 @@ import { CompareTray } from './compare-controls'
 import { FiltersPanel, type Facet, type Facets } from './filters'
 import { ProductCard } from './product-card'
 import { StoreIcon } from './icons'
+import { EmptyState } from './empty-state'
 
 export { first, type Query } from '@/lib/catalog/listing'
 
@@ -38,14 +39,24 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
   const results = filterCatalog(products, selection, brandNames)
   const offers = section === 'offers'
   const t = locale === 'ar'
-    ? { shop: 'تسوّق كل المنتجات', search: 'نتائج البحث عن', offers: 'تسوّق التخفيضات الحالية', empty: 'لا توجد عروض تطابق اختياراتك.', upTo: 'وفّر حتى', deals: 'تصفّح العروض' }
-    : { shop: 'Shop all products', search: 'Results for', offers: 'Explore current markdowns', empty: 'No offers match your selection.', upTo: 'Save up to', deals: 'Shop the offers' }
+    ? { shop: 'تسوّق كل المنتجات', search: 'نتائج البحث عن', offers: 'تسوّق التخفيضات الحالية', upTo: 'وفّر حتى', deals: 'تصفّح العروض' }
+    : { shop: 'Shop all products', search: 'Results for', offers: 'Explore current markdowns', upTo: 'Save up to', deals: 'Shop the offers' }
   const maximumDiscount = offers ? results.reduce((maximum, { product, variant }) => {
     if (product.previewOnly || !inStock(variant) || !sale(variant)) return maximum
     return Math.max(maximum, (variant.compareAt - variant.price) / variant.compareAt)
   }, 0) : 0
   const title = mode && slug && facets[mode]?.[slug] ? localized(facets[mode]?.[slug], locale) : offers ? ui.offers[locale] : t.shop
   const browse = pathFor(locale, '/products')
+  const hasFilters = Boolean(listingQuery({ ...selection, q: undefined, sort: undefined }, locked))
+  const noResults = locale === 'ar' ? {
+    search: 'لا توجد منتجات مطابقة لبحثك', filters: 'لا توجد منتجات تطابق الفلاتر المحددة',
+    offers: 'لا توجد عروض حاليًا', collection: 'لا توجد منتجات منشورة في هذه المجموعة حاليًا',
+    adjust: 'جرّب إزالة الفلاتر لتوسيع النتائج.', browse: 'تصفّح الأقسام',
+  } : {
+    search: 'No products match your search', filters: 'No products match these filters',
+    offers: 'No offers are available right now', collection: 'This collection has no published products yet',
+    adjust: 'Clear the filters to broaden your results.', browse: 'Browse categories',
+  }
   const intro = (mode === 'department' || mode === 'category') && tree.find(record => record.code === slug && record.kind === mode && record.active)
   const links = mode === 'department' ? activeCategories.filter(category => categories[category.code]?.department === slug) : []
   return <div className="catalog-page">
@@ -74,11 +85,12 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
       <FiltersPanel key={JSON.stringify(selection)} locale={locale} action={pathFor(locale, route)} products={products}
         facets={facets} selection={selection} locked={locked} results={results.length} />
       <div id="catalog-results" className={'catalog-content' + (offers ? ' catalog-content--offers' : '')} tabIndex={-1}>
-        {!results.length ? <div className="empty-state store-empty">
-          {offers && <span className="store-empty-icon"><StoreIcon name="shopping-bag" /></span>}
-          <p>{offers ? t.empty : ui.empty[locale]}</p>
-          {offers && !listingQuery(selection, locked) ? <Link className="button" href={browse}>{t.shop}</Link> :
-            <Link className="button secondary" href={pathFor(locale, route)}>{ui.clear[locale]}</Link>}</div> :
+        {!results.length ? <EmptyState variant="informational" icon={hasFilters ? 'filter' : selection.q ? 'search' : offers ? 'tag' : 'shopping-bag'}
+          title={hasFilters ? noResults.filters : selection.q ? noResults.search : offers ? noResults.offers : noResults.collection}
+          description={hasFilters ? noResults.adjust : undefined}
+          action={hasFilters ? <Link className="button" href={pathFor(locale, route) + listingQuery({ q: selection.q, sort: selection.sort }, locked)}>
+            {ui.clear[locale]}</Link> : <Link className="button" href={browse}>{t.shop}</Link>}
+          secondary={<Link href={pathFor(locale, '/categories')}>{noResults.browse}</Link>} /> :
           <div className="product-grid">{results.map(({ product, variant, optionCount }, index) =>
             <ProductCard key={product.id} product={product} variant={variant} optionCount={optionCount} locale={locale}
               brand={brandNames[product.brand ?? '']} eager={index < 4} showSavings={offers} />)}</div>}

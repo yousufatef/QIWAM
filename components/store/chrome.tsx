@@ -3,10 +3,10 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { SITE } from '@/config/site'
 import { departments } from '@/config/catalog'
-import { informationCopy, policySlugs, storeInformation, supportSlugs } from '@/config/store-information'
+import { informationCopy, storeInformation, verifiedSupportDestinations } from '@/config/store-information'
 import { pathFor, ui } from '@/lib/catalog/copy'
 import { BagLink } from './bag'
 import { CompareLink } from './compare-controls'
@@ -16,8 +16,8 @@ import { StoreIcon } from './icons'
 import type { Locale } from '@/lib/catalog/types'
 
 const copy = {
-  en: { nav: 'Shop departments', skip: 'Skip to content', note: 'Across Egypt', footer: 'Sports nutrition, beauty and everyday care in one place.' },
-  ar: { nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.' },
+  en: { nav: 'Shop departments', skip: 'Skip to content', note: 'Across Egypt', footer: 'Sports nutrition, beauty and everyday care in one place.', shop: 'Shop', care: 'Customer care', legal: 'Legal' },
+  ar: { nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.', shop: 'التسوّق', care: 'خدمة العملاء', legal: 'المعلومات القانونية' },
 }
 
 const wordmarkImages = {
@@ -88,24 +88,49 @@ export function StoreHeader({ locale }: { locale: Locale }) {
   </>
 }
 
+const footerDesktop = '(min-width: 50.001rem)'
+function subscribeToFooterLayout(update: () => void) {
+  const media = window.matchMedia(footerDesktop)
+  media.addEventListener('change', update)
+  return () => media.removeEventListener('change', update)
+}
+
 export function StoreFooter({ locale }: { locale: Locale }) {
-  return <footer className="store-footer"><div className="site-width footer-grid">
-    <div><Wordmark locale={locale} variant="footer" /><p>{copy[locale].footer}</p></div>
-    <nav aria-label={copy[locale].nav}>{Object.entries(departments).map(([code, label]) =>
-      <Link key={code} href={pathFor(locale, '/departments/' + code)}>{label[locale]}</Link>)}</nav>
-    <nav aria-label={ui.catalog[locale]}>
-      <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>
-      <Link href={pathFor(locale, '/offers')}>{ui.offers[locale]}</Link>
-      <Link href={pathFor(locale, '/compare')}>{ui.compare[locale]}</Link>
-      <Link href={pathFor(locale, '/bag')}>{ui.bag[locale]}</Link>
-    </nav>
-    <nav aria-label={informationCopy.help[locale]}>
-      {supportSlugs.map(slug => <Link key={slug} href={pathFor(locale, '/' + slug)}>{storeInformation[slug].title[locale]}</Link>)}
-      <Link href={pathFor(locale, '/track')}>{informationCopy.tracking[locale]}</Link>
-    </nav>
-    <nav aria-label={informationCopy.policies[locale]}>
-      {policySlugs.map(slug => <Link key={slug} href={pathFor(locale, '/' + slug)}>{storeInformation[slug].title[locale]}</Link>)}
-    </nav>
-    <small>{SITE.names[locale]} © {new Date().getUTCFullYear()}</small>
+  const desktop = useSyncExternalStore(subscribeToFooterLayout, () => window.matchMedia(footerDesktop).matches, () => false)
+  const t = copy[locale]
+  const groups = [
+    { title: t.shop, items: [
+      { href: '/products', title: ui.catalog[locale] },
+      { href: '/offers', title: ui.offers[locale] },
+      ...Object.entries(departments).map(([code, label]) => ({ href: '/departments/' + code, title: label[locale] })),
+    ] },
+    { title: t.care, items: [
+      { href: '/track', title: informationCopy.tracking[locale] },
+      ...(['contact', 'support', 'shipping-and-delivery', 'returns-and-refunds'] as const).map(slug =>
+        ({ href: '/' + slug, title: storeInformation[slug].title[locale] })),
+    ] },
+  ]
+  return <footer className="store-footer"><div className="site-width">
+    <div className="footer-grid">
+      <div className="footer-brand">
+        <Wordmark locale={locale} variant="footer" /><p>{t.footer}</p>
+        {verifiedSupportDestinations.length > 0 && <nav aria-label={informationCopy.channels[locale]}>
+          {verifiedSupportDestinations.map(destination => <a key={destination.href} href={destination.href}>{destination.label[locale]}</a>)}
+        </nav>}
+      </div>
+      {groups.map(({ title, items }) => <details key={title} className="footer-group" open={desktop}>
+        <summary tabIndex={desktop ? -1 : undefined} onClick={event => { if (desktop) event.preventDefault() }}>
+          {title}<StoreIcon name="chevron-down" />
+        </summary>
+        <nav aria-label={title}>{items.map(item => <Link key={item.href} href={pathFor(locale, item.href)}>{item.title}</Link>)}</nav>
+      </details>)}
+    </div>
+    <div className="footer-base">
+      <nav aria-label={t.legal}>
+        <Link href={pathFor(locale, '/privacy-policy')}>{storeInformation['privacy-policy'].title[locale]}</Link>
+        <Link href={pathFor(locale, '/terms-and-conditions')}>{storeInformation['terms-and-conditions'].title[locale]}</Link>
+      </nav>
+      <small>© <bdi>{new Date().getUTCFullYear()}</bdi> {SITE.names[locale]}</small>
+    </div>
   </div></footer>
 }

@@ -6,6 +6,7 @@ import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { ProductCard } from './product-card'
 import { StoreIcon } from './icons'
+import { RecentlyViewed } from './recently-viewed'
 
 const copy = {
   en: {
@@ -56,5 +57,6 @@ export async function Home({ locale }: { locale: Locale }) {
         return variant ? [<ProductCard key={product.id} product={product} variant={variant} locale={locale} brand={brands.find(brand => brand.slug === product.brand)?.name} />] : []
       })}</div>
     </section>}
+    <RecentlyViewed locale={locale} />
   </div>
 }

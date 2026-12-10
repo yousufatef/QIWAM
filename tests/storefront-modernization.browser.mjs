@@ -109,11 +109,13 @@ try {
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
   await send('Page.enable')
   await send('Runtime.enable')
+  await send('Page.bringToFront')
   const setup = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     if (location.origin === ${JSON.stringify(origin)}) {
       if (!sessionStorage.getItem('storefront-test-initialized')) {
         localStorage.setItem('qawam:bag', ${JSON.stringify(JSON.stringify(cart))})
         localStorage.setItem('qawam:wishlist', ${JSON.stringify(JSON.stringify(cart.map(line => line.slug)))})
+        localStorage.removeItem('qawam:recent-products')
         sessionStorage.setItem('storefront-test-initialized', 'yes')
       }
       const request = window.fetch;
@@ -126,7 +128,9 @@ try {
           return window.zonesGate.then(() => request(url, ...args));
         }
         if (url === '/api/products' && window.holdWishlist) {
-          return new Promise(resolve => { window.releaseWishlist = () => resolve(request(url, ...args)); });
+          return new Promise(resolve => {
+            window.releaseWishlist = () => resolve(window.failWishlist ? new Response(null, { status: 503 }) : request(url, ...args));
+          });
         }
         return request(url, ...args);
       };
@@ -159,7 +163,27 @@ try {
       for (const width of widths) {
         await resize(width)
         await assertFits(selector, `${locale} ${path}`)
+        if (path === '/') await assertFits('.store-footer', `${locale} footer`)
         if ([390, 1440].includes(width)) await screenshot(`${locale}-${selector.slice(1).replaceAll(/[^a-z-]+/g, '-')}-${width}`)
+      }
+      if (path === '/') {
+        const footer = query('.footer-group')
+        await wait(footer + '.open')
+        const links = await evaluate(`[...document.querySelectorAll('.store-footer a')].map(link => link.href)`)
+        assert.equal(links.length, new Set(links).size, 'Footer links should not be repeated')
+        for (const link of links.filter(url => url.startsWith(origin + '/'))) {
+          assert.equal((await fetch(link, { method: 'HEAD' })).status, 200, `Footer target should resolve: ${link}`)
+        }
+        await resize(390)
+        await wait('!' + footer + '.open')
+        const summary = footer + ".querySelector('summary')"
+        assert.equal(await evaluate(`${summary}.focus(); document.activeElement === ${summary}`), true)
+        const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+        await send('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' })
+        await send('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' })
+        await wait(footer + '.open', 'Mobile footer group did not open from the keyboard')
+        await assertFits('.store-footer', locale + ' expanded footer')
+        await screenshot(locale + '-footer-390')
       }
       if (path === comparisonPath) {
         await resize(360)
@@ -200,6 +224,13 @@ try {
         await assertFits('.image-dialog', locale + ' gallery dialog')
         await click('.image-dialog .gallery-controls button')
         await wait(`!${query('.image-dialog[open]')}`)
+        const gallery = query('.gallery-trigger')
+        const galleryHeight = await evaluate(gallery + '.getBoundingClientRect().height')
+        await evaluate(`${query('.gallery-trigger img')}.dispatchEvent(new Event('error'))`)
+        await wait(query('.gallery-trigger .media-fallback'))
+        assert.equal(await evaluate(gallery + '.getBoundingClientRect().height'), galleryHeight)
+        await visit(prefix || '/', '.recent-products a')
+        assert.ok((await evaluate(query('.recent-products a') + '.href')).endsWith('/products/' + first.product.slug))
       }
       if (path === '/offers') {
         await resize(360)
@@ -248,9 +279,17 @@ try {
     await wait('window.releaseWishlist')
     const skeletonHeights = await evaluate(`[...document.querySelectorAll('.wishlist-line')].map(row => row.offsetHeight)`)
     assert.equal(skeletonHeights.length, 2)
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    assert.equal(await evaluate(`getComputedStyle(${query('.wishlist-photo.storefront-skeleton')}, '::after').animationName`), 'none')
+    await send('Emulation.setEmulatedMedia', { features: [] })
     await evaluate('window.releaseWishlist(); window.holdWishlist = false')
     await wait(count('.wishlist-line .wishlist-remove') + ' === 2')
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('.wishlist-line')].map(row => row.offsetHeight)`), skeletonHeights)
+    assert.equal(await evaluate(`[...document.querySelectorAll('.wishlist-photo img')].every(image => {
+      const frame = image.parentElement.getBoundingClientRect()
+      const bounds = image.getBoundingClientRect()
+      return bounds.height <= frame.height + 1 && bounds.bottom <= frame.bottom + 1
+    })`), true, 'Wishlist images must remain inside their loading geometry')
     for (const width of widths) {
       await resize(width)
       await assertFits('.wishlist-drawer', locale + ' wishlist')
@@ -258,6 +297,19 @@ try {
     }
     await click('.wishlist-line .wishlist-remove')
     await wait(count('.wishlist-line .wishlist-remove') + ' === 1')
+    await click('.wishlist-drawer .drawer-icon-action')
+    await wait(`!${query('.wishlist-drawer[open]')}`)
+    await evaluate('window.holdWishlist = true; window.releaseWishlist = undefined')
+    await click('.wishlist-nav')
+    await wait('window.releaseWishlist')
+    assert.equal(await evaluate(count('.wishlist-line .wishlist-remove')), 1, 'Background refetch replaced cached wishlist rows')
+    await evaluate('window.failWishlist = true; window.releaseWishlist(); window.holdWishlist = false')
+    await wait(query('.wishlist-content [role="alert"]'))
+    assert.equal(await evaluate(count('.wishlist-line .wishlist-remove')), 1, 'A failed refresh discarded the cached wishlist')
+    await click('.wishlist-content [role="alert"] button')
+    await wait(`!${query('.wishlist-content [role="alert"]')} && !${query('.wishlist-refresh')}`)
+    await click('.wishlist-line .wishlist-remove')
+    await wait(query('.wishlist-drawer .store-empty'))
     await click('.wishlist-drawer .drawer-icon-action')
     await wait(`!${query('.wishlist-drawer[open]')}`)
     await click('.bag-nav')
@@ -268,8 +320,11 @@ try {
     }
     await click('.bag-drawer .bag-quantity button:last-child')
     await wait(`${query('.bag-drawer .bag-quantity output')}.value === '2'`)
+    assert.ok(await evaluate(query('.bag-drawer .bag-status') + '.textContent.trim()'))
     await click('.bag-drawer .bag-remove')
     await wait(count('.bag-drawer .bag-line') + ' === 1')
+    await click('.bag-drawer .bag-remove')
+    await wait(query('.bag-drawer .store-empty'))
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', windowsVirtualKeyCode: 27 })
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', windowsVirtualKeyCode: 27 })
     await wait(`!${query('#shopping-bag-drawer[open]')}`)

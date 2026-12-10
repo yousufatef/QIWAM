@@ -5,13 +5,16 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/shared/button'
 import { FormControl, FormField } from '@/components/shared/form-field'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { money, pathFor } from '@/lib/catalog/copy'
+import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
 import { egyptPhone, quotePriceChanged, trackingStorageKey, type DeliveryZone, type OrderReceipt, type QuoteView } from '@/lib/commerce'
 import type { Locale } from '@/lib/catalog/types'
 import { removePurchased, revalidateBag, useBagLines } from './bag'
 import { commerceCopy, commerceMessage, commerceRequest, CommerceRequestError } from './commerce-copy'
 import { OrderSummary } from './order-summary'
+import { EmptyState } from './empty-state'
+import { PageLoader } from './loading-state'
+import { StoreNotice } from './action-feedback'
 import { DeliveryWindow, FreeShippingProgress, useDeliveryZone } from './delivery-estimate'
 
 const checkoutKey = 'qawam:checkout-key'
@@ -132,9 +135,13 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
   const confirmDisabled = !reviewed || Boolean(busy) || quoteOnly
   return <div className="stack commerce-page">
     <Link href={pathFor(locale, '/bag')}>{t.back}</Link><h1>{t.checkout}</h1>
-    {!ready ? <p role="status">{t.loading}</p> : !bag.length || !zones.length ?
-      <><p className="panel" role="status">{!bag.length ? t.noBag : t.unavailable}</p>
-        {message && <p role="status">{message}</p>}</> :
+    {!ready ? <PageLoader label={t.loading} /> : !bag.length || !zones.length ?
+      <><EmptyState variant={!bag.length ? 'illustrative' : 'informational'} icon="shopping-bag"
+        title={!bag.length ? t.noBag : t.unavailable}
+        action={<Link className="button" href={pathFor(locale, !bag.length ? '/products' : '/bag')}>
+          {!bag.length ? ui.catalog[locale] : t.back}
+        </Link>} />
+        {message && <StoreNotice error>{message}</StoreNotice>}</> :
       <form className="commerce-grid" ref={form} onSubmit={place} aria-busy={Boolean(busy)}>
         <div className="stack">
           <fieldset className="stack" disabled={Boolean(busy)}><legend>{t.contact}</legend>
@@ -166,7 +173,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
           <p><strong>{t.cod}</strong><br />{t.codHint}</p>
           {quoteOnly && <p>{locale === 'ar' ? 'تقدر تراجع الإجمالي. إرسال الطلبات متوقف في وضع التطوير.' :
             'You can review the total. Order submission is disabled in this development preview.'}</p>}
-          {message && <p role="alert" className="commerce-feedback">{message}</p>}
+          {message && <StoreNotice error className="commerce-feedback">{message}</StoreNotice>}
           <Button type="submit" disabled={confirmDisabled} loading={busy === 'place'}>
             {busy === 'place' ? t.submitting : t.place}
           </Button>

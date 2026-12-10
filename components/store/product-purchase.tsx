@@ -3,15 +3,14 @@
 import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/shared/button'
-import { Spinner } from '@/components/shared/spinner'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { type Locale } from '@/lib/catalog/types'
 import { BagAddFeedback, useBagAdd } from './bag'
 import { IconAction, StoreIcon } from './icons'
 
 const copy = {
-  en: { quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity', buy: 'Buy now · Pay on delivery', adding: 'Adding…' },
-  ar: { quantity: 'الكمية', increase: 'زيادة الكمية', decrease: 'تقليل الكمية', buy: 'اشترِ الآن · الدفع عند الاستلام', adding: 'جارٍ الإضافة…' },
+  en: { quantity: 'Quantity', increase: 'Increase quantity', decrease: 'Decrease quantity', buy: 'Buy now · Pay on delivery' },
+  ar: { quantity: 'الكمية', increase: 'زيادة الكمية', decrease: 'تقليل الكمية', buy: 'اشترِ الآن · الدفع عند الاستلام' },
 }
 export function Purchase({ locale, id, max, price, initialQuantity, wishlist }: {
   locale: Locale; id: string; max: number; price: number; initialQuantity: number; wishlist: ReactNode;
@@ -37,10 +36,10 @@ export function Purchase({ locale, id, max, price, initialQuantity, wishlist }: 
     <output>{quantity}</output>
     <IconAction icon="add" label={t.increase} disabled={busy || quantity >= max} onClick={() => setQuantity(quantity + 1)} />
   </div>
-  const addButton = <Button type="button" className="purchase-add" aria-busy={busy || undefined} disabled={busy}
+  const addButton = <Button type="button" className="purchase-add" loading={busy}
     onClick={() => { void add() }}>
-    {busy ? <Spinner label={t.adding} showLabel={false} className="q-spinner--button" /> :
-      <><StoreIcon name={feedback?.added ? 'check' : 'shopping-bag'} />{ui.addToBag[locale]} <bdi>{money(price * quantity, locale)}</bdi></>}
+    {!busy && <StoreIcon name={feedback?.added ? 'check' : 'shopping-bag'} />}
+    {ui.addToBag[locale]} <bdi>{money(price * quantity, locale)}</bdi>
   </Button>
   return <div className="purchase-controls">
     <div className="product-purchase">

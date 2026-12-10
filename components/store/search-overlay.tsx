@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -13,6 +12,9 @@ import { cleanSearchQuery, searchKey, searchQueryLimit } from '@/lib/catalog/sea
 import { requestSearch, type SearchResponse, type SearchResults } from '@/lib/catalog/search-request'
 import type { Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
+import { Spinner } from '../shared/spinner'
+import { EmptyState } from './empty-state'
+import { ImagePlaceholder, StoreImage } from './store-image'
 import { IconAction, StoreIcon } from './icons'
 
 const history = createSearchHistory(() => localStorage, SITE.storageKey + ':recent-searches')
@@ -60,8 +62,7 @@ function SearchPreview({ item, locale, query, onNavigate }: {
   return <li>
     <Link href={href} prefetch={false} onClick={() => history.remember(query)} onNavigate={onNavigate}>
       <span className="search-result-image" data-department={product.department}>
-        {photo ? <Image src={photo.url} alt="" width={56} height={56} loading="eager" unoptimized /> :
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>}
+        {photo ? <StoreImage src={photo.url} alt="" width={56} height={56} loading="eager" unoptimized /> : <ImagePlaceholder />}
       </span>
       <span className="search-result-copy"><strong><HighlightedTitle text={localized(product.title, locale)} query={query} /></strong>
         <small>{localized(categories[product.category]?.types[product.type], locale)} · {ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
@@ -246,14 +247,16 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
             </li>)}</ul>
           </section>}
           </>}
-          {query && <p className="muted search-status" role="status">
-            {!response ? t.pending : response.kind === 'error' ? t.error : !response.data.total ? t.noResults :
-              <><bdi>{number.format(response.data.total)}</bdi> {ui.results[locale]}</>}
-          </p>}
-          {query && response?.kind === 'error' && <Button type="button" className="secondary" onClick={() => {
-            input.current?.focus()
-            setAttempt(previous => previous + 1)
-          }}>{t.retry}</Button>}
+          {query && (!response ? <div className="search-status"><Spinner label={t.pending} /></div> :
+            response.kind === 'error' ? <div className="search-status"><EmptyState heading="h3" error variant="compact" title={t.error}
+              action={<Button type="button" className="secondary" onClick={() => {
+                input.current?.focus()
+                setAttempt(previous => previous + 1)
+              }}>{t.retry}</Button>} /></div> :
+              !response.data.total ? <div className="search-status" role="status"><EmptyState heading="h3" variant="compact"
+                icon="search" title={t.noResults}
+                description={locale === 'ar' ? 'جرّب اسم منتج أو علامة تجارية مختلفة.' : 'Try a different product or brand name.'} /></div> :
+                <p className="muted search-status" role="status"><bdi>{number.format(response.data.total)}</bdi> {ui.results[locale]}</p>)}
           {query && items.length > 0 && <>
             <section className="search-result-section" aria-labelledby="search-products-title">
               <h3 id="search-products-title">{t.available}</h3>

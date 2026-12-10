@@ -3,18 +3,17 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Button } from '@/components/shared/button'
+import { EmptyState } from '@/components/store/empty-state'
 import { pathFor, ui } from '@/lib/catalog/copy'
 
 const copy = {
-  en: { title: 'The catalog couldn’t load', action: 'Try again' },
-  ar: { title: 'تعذّر تحميل الكتالوج', action: 'حاول مرة أخرى' },
+  en: { title: 'This page couldn’t load', action: 'Try again' },
+  ar: { title: 'تعذّر تحميل الصفحة', action: 'حاول مرة أخرى' },
 }
-export default function ErrorPage({ reset }: { reset: () => void }) {
+export default function ErrorPage({ retry }: { retry: () => void }) {
   const locale = /^(\/ar)(\/|$)/.test(usePathname()) ? 'ar' : 'en'
   const t = copy[locale]
-  return <section className="empty-state" role="alert">
-    <h1>{t.title}</h1>
-    <div className="row centered"><Button type="button" onClick={reset}>{t.action}</Button>
-      <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link></div>
-  </section>
+  return <EmptyState error variant="informational" heading="h1" title={t.title}
+    action={<Button type="button" onClick={retry}>{t.action}</Button>}
+    secondary={<Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} />
 }

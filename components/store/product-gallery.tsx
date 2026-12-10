@@ -1,11 +1,10 @@
 'use client'
 
-import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/shared/button'
 import { localized } from '@/lib/catalog/rules'
 import type { Image as ProductImage, Locale } from '@/lib/catalog/types'
-import { MediaFallback } from './product-card-media'
+import { ImagePlaceholder, StoreImage } from './store-image'
 import { IconAction, StoreIcon } from './icons'
 
 const copy = {
@@ -30,10 +29,10 @@ export function ProductGallery({ images, locale, department }: { images: Product
       strip.scrollBy({ left: tile.left < bounds.left ? tile.left - bounds.left : tile.right - bounds.right })
     }
   }, [selected])
-  if (!images.length) return <div className="product-hero-media" data-department={department}><MediaFallback /></div>
+  if (!images.length) return <div className="product-hero-media" data-department={department}><ImagePlaceholder /></div>
   const image = images[selected] ?? images[0]
-  const picture = (width: number, height: number) => failed.includes(image.url) ? <MediaFallback /> :
-    <Image key={image.url} src={image.url} width={width} height={height} alt={localized(image.alt, locale)} loading="eager"
+  const picture = (width: number, height: number) => failed.includes(image.url) ? <ImagePlaceholder /> :
+    <StoreImage key={image.url} src={image.url} width={width} height={height} alt={localized(image.alt, locale)} loading="eager"
       unoptimized onError={() => setFailed(previous => previous.includes(image.url) ? previous : [...previous, image.url])} />
   const move = (step: number) => setSelected(index => (index + step + images.length) % images.length)
   const previous = locale === 'ar' ? 'chevron-right' : 'chevron-left'
@@ -55,7 +54,7 @@ export function ProductGallery({ images, locale, department }: { images: Product
       {images.map((item, index) => <Button type="button" className="secondary" key={item.url + index}
         aria-pressed={index === selected} aria-label={t.gallery + ' ' + number.format(index + 1) + ' · ' + localized(item.alt, locale)}
         onClick={() => setSelected(index)}>{failed.includes(item.url) ? <StoreIcon name="search" /> :
-          <Image src={item.url} width={78} height={68} alt="" unoptimized
+          <StoreImage src={item.url} width={78} height={68} alt="" unoptimized
             onError={() => setFailed(previous => previous.includes(item.url) ? previous : [...previous, item.url])} />}</Button>)}
     </nav>}
     <dialog ref={dialog} aria-label={t.gallery} className="image-dialog"
@@ -73,7 +72,7 @@ export function ProductGallery({ images, locale, department }: { images: Product
           <IconAction icon={previous} label={t.previous} onClick={() => move(-1)} />
           <IconAction icon={next} label={t.next} onClick={() => move(1)} />
         </>}
-      </div>{picture(1000, 850)}</div>
+      </div><div className="gallery-dialog-picture">{picture(1000, 850)}</div></div>
     </dialog>
   </section>
 }

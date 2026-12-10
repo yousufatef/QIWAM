@@ -9,6 +9,7 @@ import { WishlistToggle } from '@/components/store/wishlist'
 import { previewAvailability, ProductCard, productHref } from '@/components/store/product-card'
 import { ProductGallery } from '@/components/store/product-gallery'
 import { Purchase } from '@/components/store/product-purchase'
+import { RecordProductView } from '@/components/store/recently-viewed'
 import { measure, money, pathFor, stockAvailability, storefrontLocale, ui } from '@/lib/catalog/copy'
 import { catalogMetadata } from '@/lib/catalog/metadata'
 import { defaultVariant, inStock, labelFacts, localized, pricePerServing, sale, servingSize, servings, sortedVariants } from '@/lib/catalog/rules'
@@ -76,6 +77,7 @@ export default async function ProductPage({ params, searchParams }: {
       <button className="option" type="button" disabled>{label}</button>
   }
   return <article className="product-page">
+    <RecordProductView slug={slug} title={product.title} />
     <nav className="breadcrumb" aria-label={ui.category[locale]}>
       <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link><span aria-hidden="true">/</span>
       <Link href={pathFor(locale, '/categories/' + product.category)}>{localized(categoryLabel, locale)}</Link>

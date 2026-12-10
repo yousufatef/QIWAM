@@ -11,6 +11,7 @@ vi.mock('@/lib/catalog/copy', () => import('../lib/catalog/copy'))
 
 import Loading from '../app/[locale]/loading'
 import { ui } from '../lib/catalog/copy'
+import { CompareSkeleton, ProductDetailsSkeleton } from '../components/store/loading-state'
 
 describe('Storefront route loading state', () => {
   it('renders a spinner icon with an accessible English status label', () => {
@@ -30,5 +31,15 @@ describe('Storefront route loading state', () => {
     const html = renderToStaticMarkup(<Loading />)
 
     expect(html).toContain(ui.loading.ar)
+  })
+
+  it('uses labeled route shapes for product details and comparison', () => {
+    const detail = renderToStaticMarkup(<ProductDetailsSkeleton label={ui.loading.en} />)
+    const compare = renderToStaticMarkup(<CompareSkeleton label={ui.loading.ar} />)
+    expect(detail).toContain('product-gallery-area product-hero-media')
+    expect(detail).toContain(`aria-label="${ui.loading.en}"`)
+    expect(compare).toContain('compare-skeleton-card')
+    expect(compare).toContain(`aria-label="${ui.loading.ar}"`)
+    expect(detail + compare).not.toContain('q-spinner')
   })
 })

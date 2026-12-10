@@ -9,6 +9,9 @@ import type { Locale } from '@/lib/catalog/types'
 import { statusLabels, trackingStorageKey, type TrackingView } from '@/lib/commerce'
 import { commerceCopy, commerceMessage, commerceRequest } from './commerce-copy'
 import { OrderSummary } from './order-summary'
+import { StoreNotice } from './action-feedback'
+import { EmptyState } from './empty-state'
+import { PageLoader } from './loading-state'
 
 export function TrackingLookup({ locale, initialNumber = '', onFound }: {
   locale: Locale; initialNumber?: string; onFound: (order: TrackingView) => void;
@@ -36,8 +39,8 @@ export function TrackingLookup({ locale, initialNumber = '', onFound }: {
     <p>{t.trackHint}</p>
     <label>{t.number}<input required name="number" defaultValue={initialNumber} maxLength={40} spellCheck={false} dir="ltr" /></label>
     <label>{t.phone}<input required name="phone" autoComplete="tel" type="tel" maxLength={40} dir="ltr" /></label>
-    <Button type="submit" disabled={busy}>{busy ? t.loading : t.lookup}</Button>
-    {message && <p className="error" role="alert">{message}</p>}
+    <Button type="submit" loading={busy}>{busy ? t.loading : t.lookup}</Button>
+    {message && <StoreNotice error>{message}</StoreNotice>}
   </form>
 }
 
@@ -62,9 +65,13 @@ export function Tracking({ locale, number, success = false }: { locale: Locale; 
   const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' })
   return <div className="stack commerce-page">
     <h1>{success && order ? t.confirmed : t.tracking}</h1>
-    {state.loading ? <p role="status">{t.loading}</p> : !order ? <>
-      {state.message && <p role="alert" className="error">{state.message}</p>}
-      <TrackingLookup locale={locale} initialNumber={number} onFound={order => setState({ order })} />
+    {state.loading ? <PageLoader label={t.loading} /> : !order ? <>
+      {state.message ? <StoreNotice error>{state.message}</StoreNotice> : number && <EmptyState icon="shopping-bag"
+        title={locale === 'ar' ? 'لا يوجد طلب مفتوح على هذا الجهاز' : 'No order is open on this device'}
+        action={<a className="button" href="#tracking-lookup">{t.lookup}</a>} />}
+      <div id="tracking-lookup" tabIndex={-1}>
+        <TrackingLookup locale={locale} initialNumber={number} onFound={order => setState({ order })} />
+      </div>
     </> : <>
       <div className="panel tracking-heading">
         <p>{t.number} <strong><bdi>{order.number}</bdi></strong></p>

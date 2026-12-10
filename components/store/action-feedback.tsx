@@ -1,11 +1,18 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { StoreIcon } from './icons'
 
 type ToastKind = 'success' | 'error'
 type Toast = { id: number; message: string; kind: ToastKind; exiting: boolean }
 type Notify = (message: string, kind?: ToastKind) => void
+
+export function StoreNotice({ children, error = false, className = '', ref, focusable = false }: {
+  children?: ReactNode; error?: boolean; className?: string; ref?: Ref<HTMLParagraphElement>; focusable?: boolean;
+}) {
+  return <p ref={ref} tabIndex={focusable ? -1 : undefined} role={error ? 'alert' : 'status'}
+    className={'store-notice' + (error ? ' store-notice--error ' : ' ') + className}>{children}</p>
+}
 
 const ToastContext = createContext<Notify | undefined>(undefined)
 
@@ -46,14 +53,15 @@ export function StoreActionFeedbackProvider({ children }: { children: ReactNode 
 
   const notify = useCallback<Notify>((message, kind = 'success') => {
     const id = ++nextId.current
-    setToasts(items => [...items, { id, message, kind, exiting: false }])
+    const duration = kind === 'error' ? 5000 : 3200
+    setToasts(items => [...items.filter(item => item.message !== message || item.kind !== kind).slice(-1), { id, message, kind, exiting: false }])
     const exitTimer = window.setTimeout(() => {
       setToasts(items => items.map(item => item.id === id ? { ...item, exiting: true } : item))
-    }, 2250)
+    }, duration - 250)
     const removeTimer = window.setTimeout(() => {
       setToasts(items => items.filter(item => item.id !== id))
       timers.current.delete(id)
-    }, 2500)
+    }, duration)
     timers.current.set(id, [exitTimer, removeTimer])
   }, [])
 

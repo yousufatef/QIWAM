@@ -1,0 +1,71 @@
+import type { ReactNode } from 'react'
+import { Spinner } from '../shared/spinner'
+
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <span className={'storefront-skeleton ' + className} aria-hidden="true" />
+}
+
+export function LoadingState({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return <div className={className} role="status" aria-label={label} aria-busy="true">
+    {children}
+  </div>
+}
+
+export function ProductGridSkeleton() {
+  return <div className="product-grid" aria-hidden="true">
+    {Array.from({ length: 8 }, (_, index) => <div className="product-card" key={index}>
+      <Skeleton className="product-media" />
+      <div className="product-body">
+        <Skeleton className="skeleton-line" /><Skeleton className="skeleton-line" /><Skeleton className="skeleton-line" />
+      </div>
+    </div>)}
+  </div>
+}
+
+export function ProductDetailsSkeleton({ label }: { label: string }) {
+  return <LoadingState label={label} className="product-page">
+    <Skeleton className="skeleton-line route-skeleton-breadcrumb" />
+    <div className="product-detail-grid">
+      <div className="product-heading route-skeleton-copy">
+        <Skeleton className="skeleton-line" /><Skeleton className="route-skeleton-title" />
+      </div>
+      <Skeleton className="product-gallery-area product-hero-media" />
+      <div className="purchase-panel"><Skeleton className="route-skeleton-purchase" /></div>
+    </div>
+  </LoadingState>
+}
+
+export function CompareSkeleton({ label }: { label: string }) {
+  return <LoadingState label={label} className="comparison-page">
+    <Skeleton className="route-skeleton-title" />
+    <div className="compare-skeleton" aria-hidden="true">
+      <Skeleton className="compare-skeleton-label" /><Skeleton className="compare-skeleton-card" /><Skeleton className="compare-skeleton-card" />
+      {Array.from({ length: 5 }, (_, index) => <Skeleton className="compare-skeleton-row" key={index} />)}
+    </div>
+  </LoadingState>
+}
+
+export function CartSkeleton({ label, count, drawer }: { label: string; count: number; drawer: boolean }) {
+  return <LoadingState label={label} className={'bag-layout' + (drawer ? ' bag-layout--drawer' : '')}>
+    <div className="stack bag-line-list" aria-hidden="true">
+      {Array.from({ length: Math.max(1, count) }, (_, index) => <Skeleton key={index} className="bag-loading-row" />)}
+    </div>
+    <Skeleton className="bag-loading-summary" />
+  </LoadingState>
+}
+
+export function WishlistSkeleton({ label, slugs }: { label: string; slugs: string[] }) {
+  return <LoadingState label={label}>
+    <ul className="wishlist-lines" aria-hidden="true">{slugs.map(slug => <li className="wishlist-line" key={slug}>
+      <Skeleton className="wishlist-photo" />
+      <span className="wishlist-item"><Skeleton className="skeleton-line" /><Skeleton className="skeleton-line" /><Skeleton className="skeleton-line" /></span>
+      <Skeleton className="wishlist-placeholder-action" />
+    </li>)}</ul>
+  </LoadingState>
+}
+
+export function PageLoader({ label }: { label: string }) {
+  return <div className="store-route-loading" aria-busy="true">
+    <Spinner label={label} showLabel={false} className="store-route-spinner" />
+  </div>
+}

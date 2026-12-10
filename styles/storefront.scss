@@ -607,7 +607,35 @@ html:has(.compare-picker[open]) { overflow:hidden; }
 .store-empty-icon { display:grid; place-items:center; inline-size:3.5rem; block-size:3.5rem;
   border-radius:50%; background:var(--accent-soft); color:var(--accent); }
 .store-empty-icon .store-icon { inline-size:1.45rem; block-size:1.45rem; }
-.storefront-skeleton { background:var(--accent-soft); }
+.store-notice { color:var(--muted); margin-block:0; }
+.store-notice--error { color:var(--error); }
+.store-empty--informational { min-block-size:12rem; }
+.store-empty--compact { min-block-size:0; padding:.8rem; gap:.45rem; border-radius:var(--radius-control); }
+.store-empty--compact .store-empty-icon { inline-size:2rem; block-size:2rem; }
+.store-empty--compact .store-empty-icon .store-icon { inline-size:1rem; block-size:1rem; }
+.store-empty--compact :is(h2,h3) { font-size:.95rem; }
+.store-empty-copy { display:grid; gap:.35rem; justify-items:center; }
+.store-empty-actions { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.35rem .8rem; }
+.store-empty-actions > a { display:inline-flex; min-block-size:var(--control-target); align-items:center; }
+.storefront-skeleton { position:relative; overflow:hidden; display:block; background:var(--accent-soft); }
+.store-image-placeholder { position:absolute; inset:0; border-radius:inherit; pointer-events:none; }
+.gallery-thumbnails button, .wishlist-photo, .gallery-dialog-picture { position:relative; }
+.gallery-dialog-picture { display:grid; place-items:center; min-block-size:8rem; }
+.wishlist-photo { overflow:hidden; }
+.wishlist-photo > img { position:absolute; inset:0; width:100%; height:100%; padding:.25rem; object-fit:contain; }
+:is(.wishlist-photo,.compare-thumbnail,.search-result-image) .media-fallback { min-block-size:0; }
+.wishlist-refresh { margin-inline-start:auto; }
+.route-skeleton-breadcrumb { max-inline-size:12rem; }
+.route-skeleton-copy { display:grid; gap:.65rem; }
+.route-skeleton-title { inline-size:min(100%,20rem); block-size:clamp(2rem,5vw,3.4rem); border-radius:var(--radius-control); }
+.route-skeleton-purchase { min-block-size:13rem; border-radius:var(--radius-card); }
+.recent-products-placeholder { min-block-size:5.7rem; border-radius:var(--radius-card); }
+.recent-products { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.55rem; margin:0; padding:0; list-style:none; }
+.recent-products a { display:flex; align-items:center; min-block-size:var(--control-target);
+  padding:.4rem .65rem; border:1px solid var(--line); border-radius:var(--radius-control); background:var(--surface); overflow-wrap:anywhere; }
+.compare-skeleton { display:grid; grid-template-columns:minmax(0,.65fr) repeat(2,minmax(0,1fr)); gap:.55rem; }
+.compare-skeleton :is(.compare-skeleton-label,.compare-skeleton-card) { min-block-size:clamp(8rem,24vw,17rem); border-radius:var(--radius-control); }
+.compare-skeleton-row { grid-column:1 / -1; min-block-size:2.5rem; border-radius:var(--radius-control); }
 .skeleton-line { display:block; inline-size:76%; block-size:.68rem; border-radius:1rem; }
 .skeleton-line:nth-child(2) { inline-size:92%; }
 .skeleton-line:nth-child(3) { inline-size:49%; }
@@ -634,7 +662,15 @@ html:has(.compare-picker[open]) { overflow:hidden; }
     .bag-drawer[open] { translate:1rem 0; }
     [dir=rtl] .bag-drawer[open] { translate:-1rem 0; }
   }
-  .storefront-skeleton { animation:store-skeleton-pulse 1.65s ease-in-out infinite alternate; }
+  .storefront-skeleton:not(.skeleton-line)::after {
+    content:''; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(100deg,transparent 12%,color-mix(in srgb,var(--surface) 48%,transparent) 50%,transparent 88%);
+    animation:store-skeleton-shimmer 1.75s ease-in-out infinite;
+  }
+  #main-content > :is(.commerce-page,.store-information), .store-empty--illustrative {
+    animation:store-content-in var(--motion-duration-fast) ease-out;
+  }
+  .store-header button:active:not(:disabled), .store-empty .q-button:active:not(:disabled) { scale:.98; }
 }
 @keyframes store-content-in { from { opacity:.65; } to { opacity:1; } }
-@keyframes store-skeleton-pulse { to { background-color:var(--line); } }
+@keyframes store-skeleton-shimmer { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
