@@ -9,9 +9,9 @@ export function CatalogLoading() {
   const pathname = usePathname()
   const locale = pathname.startsWith('/ar/') ? 'ar' : 'en'
   const offers = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') === '/offers'
-  const editorial = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') === '/products'
+  const showImage = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') !== '/products'
   return <LoadingState label={ui.loading[locale]} className="catalog-page">
-    <CatalogBannerSkeleton offer={offers} editorial={editorial} />
+    <CatalogBannerSkeleton offer={offers} showImage={showImage} />
     <div className="catalog-layout" aria-hidden="true">
       <Skeleton className="catalog-controls catalog-toolbar-placeholder" />
       <Skeleton className="catalog-filter-placeholder" />

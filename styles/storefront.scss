@@ -183,14 +183,6 @@
   min-block-size:11.25rem; overflow:hidden; padding:1.25rem clamp(1rem,3vw,2rem); border-radius:var(--radius-card);
   background:var(--color-surface-accent); color:var(--text); }
 .catalog-banner-copy { position:relative; z-index:1; display:grid; justify-items:start; align-content:center; gap:.35rem; min-inline-size:0; }
-.catalog-banner--all { background:radial-gradient(ellipse at 90% 0%,#fff9 0,transparent 34%),linear-gradient(115deg,#edf3eb 0%,#e4eee6 62%,#dce9dd 100%); }
-.catalog-banner--all .catalog-banner-copy { max-inline-size:58%; }
-.catalog-banner--all h1 { font-size:clamp(1.8rem,3.6vw,2.7rem); letter-spacing:-.025em; }
-.catalog-banner--all .catalog-banner-count { display:inline-flex; align-items:center; min-block-size:1.7rem; margin-block-start:.2rem; padding:.15rem .65rem;
-  border:1px solid color-mix(in srgb,var(--accent) 20%,transparent); border-radius:var(--radius-pill); background:#ffffffa8; color:var(--accent); }
-.catalog-banner--all::after { position:absolute; z-index:0; inset-inline-end:clamp(1rem,8vw,6rem); inset-block-start:50%; inline-size:clamp(5rem,12vw,9rem);
-  aspect-ratio:1; translate:0 -50%; border:1px solid color-mix(in srgb,var(--accent) 15%,transparent); border-radius:50%;
-  box-shadow:0 0 0 1.1rem color-mix(in srgb,var(--accent) 4%,transparent),0 0 0 2.2rem color-mix(in srgb,var(--accent) 3%,transparent); content:''; }
 .catalog-banner h1 { margin:0; font-size:clamp(1.5rem,3vw,2.25rem); line-height:var(--type-leading-heading); overflow-wrap:anywhere; }
 .catalog-banner p { margin:0; }
 .catalog-banner-breadcrumb { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; color:var(--muted); font-size:.8rem; }
@@ -199,17 +191,22 @@
 .catalog-banner-image { position:absolute; z-index:0; inset-block:0; inset-inline-end:0; inline-size:min(38%,20rem); block-size:100%; object-fit:cover;
   opacity:.94; mask-image:linear-gradient(to left,black 55%,transparent 100%); }
 [dir=rtl] .catalog-banner-image { mask-image:linear-gradient(to right,black 55%,transparent 100%); }
-.catalog-banner--offers { background:radial-gradient(ellipse at 92% 10%,#547251 0,transparent 38%),linear-gradient(112deg,#102d25 0%,#174638 68%,#1d513d 100%); color:var(--on-accent); }
+.catalog-banner--offers { background:linear-gradient(112deg,#12372d 0%,#174638 100%); color:var(--on-accent); }
 .catalog-banner--offers::after { position:absolute; z-index:0; inset-block:1rem; inset-inline-start:0; inline-size:3px; border-radius:0 3px 3px 0;
   background:#d6a54a; content:''; }
 .catalog-banner--offers .catalog-banner-breadcrumb,
 .catalog-banner--offers .catalog-banner-breadcrumb a,
 .catalog-banner--offers .catalog-banner-breadcrumb [aria-current] { color:#fff; }
-.catalog-banner--offers .catalog-banner-count { color:var(--cream); }
-.catalog-banner-offer-value { position:absolute; z-index:1; inset-inline-end:clamp(1rem,5vw,4rem); inset-block-end:.6rem; padding:.2rem .6rem;
-  border:1px solid #f2c36b; border-radius:var(--radius-pill); background:#173d2d; color:#ffdb94; font-size:1rem; font-weight:800; }
-.catalog-banner-pattern { position:absolute; z-index:0; inset-inline-end:clamp(1rem,7vw,6rem); inset-block-start:50%; translate:0 -50%; color:rgba(255,255,255,.075);
-  font-size:clamp(8rem,17vw,13rem); font-weight:850; line-height:1; pointer-events:none; rotate:-10deg; text-shadow:0 0 2.5rem #e1b2541c; }
+.catalog-banner--offers .catalog-banner-count { display:inline-flex; align-items:center; min-block-size:1.65rem; padding:.1rem .6rem; border:1px solid #ffffff55;
+  border-radius:var(--radius-pill); color:#fff; font-size:.8rem; }
+.catalog-banner-metrics { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
+.catalog-banner-offer-value { display:inline-flex; align-items:center; gap:.25rem; min-block-size:1.65rem; padding:.1rem .6rem; border:1px solid #e7bd67;
+  border-radius:var(--radius-pill); background:#e7bd671c; color:#ffe1a2; font-size:.8rem; }
+.catalog-banner-cta { display:inline-flex; align-items:center; gap:.5rem; min-block-size:2.3rem; margin-block-start:.2rem; padding:.35rem .75rem;
+  border:1px solid #fff9; border-radius:var(--radius-control); color:#fff; font-size:.86rem; font-weight:700; text-decoration:none; }
+.catalog-banner-cta:hover { background:#ffffff1c; }
+.catalog-banner-cta span { display:inline-block; }
+[dir=rtl] .catalog-banner-cta span { transform:scaleX(-1); }
 .catalog-banner--offers { animation:catalog-banner-enter .55s ease-out both; }
 .catalog-banner--skeleton { min-block-size:11.25rem; }
 .catalog-banner-skeleton-crumb { inline-size:8rem; block-size:.7rem; border-radius:1rem; }
@@ -305,12 +302,10 @@
   .catalog-banner { min-block-size:8.125rem; padding:.8rem; gap:.5rem; }
   .catalog-banner h1 { font-size:1.35rem; }
   .catalog-banner-image { inline-size:35%; }
-  .catalog-banner-pattern { inset-inline-end:.5rem; font-size:7rem; }
-  .catalog-banner--all .catalog-banner-copy { max-inline-size:68%; }
-  .catalog-banner--all::after { inset-inline-end:1rem; inline-size:4.5rem; }
+  .catalog-banner-cta { min-block-size:2.1rem; }
   .catalog-banner--offers .catalog-banner-copy { gap:.18rem; }
   .catalog-banner--offers h1 { font-size:1.25rem; }
-  .catalog-banner-offer-value { inset-inline-end:.7rem; inset-block-end:.45rem; font-size:.78rem; }
+  .catalog-banner-offer-value { font-size:.78rem; }
   .catalog-banner-skeleton { min-block-size:8.125rem; }
   .catalog-banner-skeleton-title { block-size:1.45rem; }
   .catalog-banner-skeleton-image { inline-size:35%; }

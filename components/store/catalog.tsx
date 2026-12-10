@@ -62,11 +62,11 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
   const intro = (mode === 'department' || mode === 'category') && tree.find(record => record.code === slug && record.kind === mode && record.active)
   const links = mode === 'department' ? activeCategories.filter(category => categories[category.code]?.department === slug) : []
   const bannerDescription = offers ? (locale === 'ar' ? 'عروض المنتجات المتاحة حاليًا.' : 'Current offers on available products.') : intro ? localized(intro.intro, locale) : !section && !selection.q ? shopDescription : selection.q ? `${t.search} “${selection.q}”` : undefined
-  const bannerImage = (intro ? intro.image : undefined) ?? (!section && !selection.q ? { url: '/brand/qawam-editorial.webp', alt: { en: '', ar: '' } } : undefined)
+  const bannerImage = intro ? intro.image : undefined
   return <div className="catalog-page">
     <CatalogBanner locale={locale} title={selection.q && !section ? `${t.search} “${selection.q}”` : title}
       breadcrumb={mode && slug ? title : offers ? ui.offers[locale] : ui.catalog[locale]} description={bannerDescription}
-      count={results.length} image={bannerImage} offer={offers} editorial={!section && !selection.q} highestDiscount={maximumDiscount || undefined} />
+      count={results.length} image={bannerImage} offer={offers} highestDiscount={maximumDiscount || undefined} />
     {links.length > 0 && <nav className="category-strip" aria-label={ui.category[locale]}>{links.map(item =>
       <Link key={item.code} href={pathFor(locale, '/categories/' + item.code) + categoryQuery(selection, item.code)}>{localized(item.label, locale)}</Link>)}</nav>}
     <div className="catalog-layout">
