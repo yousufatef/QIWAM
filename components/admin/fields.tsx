@@ -1,14 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import NextImage from 'next/image'
-import { Spinner } from '@/components/shared/spinner'
 import { attributes, factDefinitions } from '@/config/catalog'
-import { maxProductImageBytes, acceptedProductImageTypes } from '@/lib/media/constants'
+import { maxProductImageBytes, maxProductImages, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
-import { admin, request } from './shared'
+import { admin, uploadAdminImage } from './shared'
 import { IconAction } from '@/components/store/icons'
 import { useAdminLabels, useAdminLocale } from './navigation'
 import { translateAdmin, translateAdminError } from './copy'
@@ -92,37 +91,63 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
   </fieldset>
 }
 
-export function ImagesEditor({ value, change, fieldPrefix, single = false, canUpload = false }: {
+export function ImagesEditor({
+  value, change, fieldPrefix, single = false, canUpload = false, disabled = false, onUploadChange,
+}: {
   value: Image[]; change: (value: Image[]) => void; fieldPrefix?: string; single?: boolean; canUpload?: boolean;
+  disabled?: boolean; onUploadChange?: (uploading: boolean) => void;
 }) {
   const locale = useAdminLocale()
   const labels = useAdminLabels()
-  const [uploading, setUploading] = useState(false)
-  const [uploadMessage, setUploadMessage] = useState('')
-  async function upload(file: File, input: HTMLInputElement) {
-    input.value = ''
-    if (file.size > maxProductImageBytes) {
-      setUploadMessage(translateAdmin(locale, admin.imageTooLarge))
+  const ar = locale === 'ar'
+  const replaceLabel = ar ? 'استبدال الصورة' : 'Replace image'
+  const limit = single ? 1 : maxProductImages
+  const picker = useRef<HTMLInputElement>(null)
+  const replacement = useRef<number | undefined>(undefined)
+  const uploadLock = useRef(false)
+  const [progress, setProgress] = useState<{ index: number; total: number; ratio: number }>()
+  const [uploaded, setUploaded] = useState(false)
+  const [errors, setErrors] = useState<string[]>([])
+
+  async function upload(files: File[], replace?: number) {
+    if (disabled || uploadLock.current || !files.length) return
+    setUploaded(false)
+    setErrors([])
+    if (files.length > (replace === undefined ? limit - value.length : 1)) {
+      setErrors([ar ? 'عدد الصور المحددة يتجاوز الحد المتاح.' : 'The selection exceeds the remaining image slots.'])
       return
     }
-    if (!acceptedProductImageTypes.includes(file.type as typeof acceptedProductImageTypes[number])) {
-      setUploadMessage(translateAdmin(locale, admin.imageFormats))
-      return
-    }
-    const body = new FormData()
-    body.append('file', file)
-    setUploading(true)
-    setUploadMessage('')
+    uploadLock.current = true
+    onUploadChange?.(true)
+    const next = [...value]
+    const failures: string[] = []
+    let count = 0
     try {
-      const result = await request<{ image: Image }>('/media/upload', 'POST', body)
-      change(single ? [result.image] : [...value, result.image])
-      setUploadMessage(labels.imageUploaded)
-    } catch (error) {
-      setUploadMessage(translateAdminError(locale, error instanceof Error ? error.message : admin.failed))
+      for (const [index, file] of files.entries()) {
+        const position = { index: index + 1, total: files.length }
+        setProgress({ ...position, ratio: 0 })
+        try {
+          if (file.size > maxProductImageBytes) throw new Error('MEDIA_FILE_TOO_LARGE')
+          if (!acceptedProductImageTypes.includes(file.type as typeof acceptedProductImageTypes[number])) throw new Error('MEDIA_INVALID_IMAGE')
+          const image = await uploadAdminImage(file, ratio => setProgress({ ...position, ratio }))
+          if (replace === undefined) next.push(image)
+          else next[replace] = { ...image, alt: next[replace].alt }
+          count++
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'MEDIA_UPLOAD_FAILED'
+          failures.push(file.name + ' · ' + translateAdminError(locale, message))
+        }
+      }
+      if (count) change(next)
+      setUploaded(count > 0)
+      setErrors(failures)
     } finally {
-      setUploading(false)
+      setProgress(undefined)
+      uploadLock.current = false
+      onUploadChange?.(false)
     }
   }
+
   function update(index: number, image: Image) {
     change(value.map((old, i) => i === index ? image : old))
   }
@@ -133,29 +158,57 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
     ;[next[index], next[target]] = [next[target], next[index]]
     change(next)
   }
-  return <fieldset className="stack"><legend>{translateAdmin(locale, admin.images)}</legend>
+  return <fieldset className="stack admin-media-editor" disabled={disabled || !!progress}>
+    <legend>{translateAdmin(locale, admin.images)}</legend>
     {canUpload && <div className="stack">
-      <label>{labels.uploadImage}<input type="file" accept={acceptedProductImageTypes.join(',')} disabled={uploading}
-        onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void upload(file, event.currentTarget) }} /></label>
-      <small>{labels.imageFormats}</small>
-      {uploading ? <Spinner label={labels.uploadingImage} /> : <p role="status">{uploadMessage}</p>}
+      {value.length < limit && <label>{single ? labels.uploadImage : ar ? 'رفع الصور' : 'Upload images'}
+        <input type="file" accept={acceptedProductImageTypes.join(',')} multiple={!single}
+          onChange={event => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            event.currentTarget.value = ''
+            void upload(files)
+          }} />
+      </label>}
+      <input ref={picker} hidden type="file" accept={acceptedProductImageTypes.join(',')} aria-label={replaceLabel}
+        onChange={event => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          event.currentTarget.value = ''
+          void upload(files, replacement.current)
+        }} />
+      <small>{labels.imageFormats}{!single && (ar ? ' · حتى 12 صورة' : ' · Up to 12 images')}</small>
+      {progress && <div className="stack">
+        <span role="status">{labels.uploadingImage} {progress.index} / {progress.total}</span>
+        <progress aria-label={labels.uploadingImage} max={1} value={progress.ratio < 1 ? progress.ratio : undefined} />
+      </div>}
+      {uploaded && <p role="status">{labels.imageUploaded}</p>}
+      {!!errors.length && <ul role="alert" className="error">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
     </div>}
-    {value.map((image, index) => <div className="panel stack" key={index}>
-      <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} width={320} height={240} unoptimized />
-      <label>{translateAdmin(locale, admin.imageUrl)}<input data-field-path={fieldPrefix ? `${fieldPrefix}.${single ? '' : `${index}.`}url` : undefined} type="url" value={image.url} onChange={event => update(index, { ...image, url: event.target.value })} /></label>
-      <Bilingual fieldPath={fieldPrefix ? `${fieldPrefix}.${single ? '' : `${index}.`}alt` : undefined} label={admin.alt} value={image.alt} onChange={alt => update(index, { ...image, alt })} />
-      <div className="row">
+    {value.map((image, index) => <div className="panel stack" key={image.publicId ?? index}>
+      {(image.url.startsWith('https://') || image.url.startsWith('/demo/')) &&
+        <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} width={320} height={240} unoptimized referrerPolicy="no-referrer" />}
+      <label>{translateAdmin(locale, admin.imageUrl)}<input data-field-path={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'url' : undefined}
+        type={image.url.startsWith('/demo/') ? 'text' : 'url'} inputMode="url" dir="ltr" value={image.url} readOnly={!!image.publicId}
+        onChange={event => update(index, { ...image, url: event.target.value })} /></label>
+      <Bilingual fieldPath={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'alt' : undefined}
+        label={admin.alt} value={image.alt} onChange={alt => update(index, { ...image, alt })} />
+      {!single && value.length > 1 && <div className="row">
         <Button type="button" variant="secondary" disabled={index === 0} onClick={() => move(index, -1)}>{labels.moveImageEarlier}</Button>
         <Button type="button" variant="secondary" disabled={index === value.length - 1} onClick={() => move(index, 1)}>{labels.moveImageLater}</Button>
+      </div>}
+      <div className="row">
+        {canUpload && <IconAction icon="swap" label={replaceLabel} text={replaceLabel} tooltip={false} onClick={() => {
+          replacement.current = index
+          picker.current?.click()
+        }} />}
+        <ConfirmDialog dir={ar ? 'rtl' : 'ltr'} title={translateAdmin(locale, 'Remove this image and its descriptions?')}
+          confirmLabel={translateAdmin(locale, admin.remove)} cancelLabel={translateAdmin(locale, 'Cancel')}
+          onConfirm={() => change(value.filter((_, i) => i !== index))}>
+          {open => <IconAction icon="remove" label={translateAdmin(locale, 'Remove image') + ' ' + (index + 1)}
+            text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
+        </ConfirmDialog>
       </div>
-      <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={translateAdmin(locale, 'Remove this image and its descriptions?')}
-        confirmLabel={translateAdmin(locale, admin.remove)} cancelLabel={translateAdmin(locale, 'Cancel')}
-        onConfirm={() => change(value.filter((_, i) => i !== index))}>
-        {open => <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove image')} ${index + 1}`}
-          text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
-      </ConfirmDialog>
     </div>)}
-    <IconAction icon="add" label={translateAdmin(locale, admin.addImage)} text={translateAdmin(locale, admin.addImage)} tooltip={false}
-      onClick={() => change([...value, { url: '', alt: emptyCopy }])} />
+    {value.length < limit && <IconAction icon="add" label={translateAdmin(locale, admin.addImage)} text={translateAdmin(locale, admin.addImage)} tooltip={false}
+      onClick={() => change([...value, { url: '', alt: emptyCopy }])} />}
   </fieldset>
 }

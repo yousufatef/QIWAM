@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type ReactNode, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from './button'
 
 type ConfirmDialogProps = {
@@ -25,8 +25,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
     else if (!isOpen && element.open) element.close()
   }, [isOpen])
 
-  function confirm(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function confirm() {
     onConfirm()
     setIsOpen(false)
   }
@@ -36,14 +35,14 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
     <dialog ref={dialog} className="admin-confirm-dialog" aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined} dir={dir}
       onCancel={() => setIsOpen(false)} onClose={() => setIsOpen(false)}>
-      <form className="stack" onSubmit={confirm}>
+      <div className="stack">
         <h2 id={`${id}-title`}>{title}</h2>
         {description && <p id={`${id}-description`}>{description}</p>}
         <div className="admin-confirm-dialog-actions">
           <Button type="button" variant="secondary" onClick={() => setIsOpen(false)}>{cancelLabel}</Button>
-          <Button type="submit" variant="destructive">{confirmLabel}</Button>
+          <Button type="button" variant="destructive" onClick={confirm}>{confirmLabel}</Button>
         </div>
-      </form>
+      </div>
     </dialog>
   </>
 }

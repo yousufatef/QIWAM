@@ -41,15 +41,18 @@ describe('shared Admin table UI', () => {
     expect(html).toContain('Edit</span>')
   })
 
-  it('uses the shared confirmation dialog for destructive row actions', () => {
+  it('uses the shared confirmation dialog without creating a nested editor form', () => {
     const html = renderToStaticMarkup(
-      <AdminConfirmAction label="Delete" title="Delete product?" description="This cannot be undone."
-        confirmLabel="Delete" cancelLabel="Cancel" dir="rtl" onConfirm={() => undefined} />,
+      <form>
+        <AdminConfirmAction label="Delete" title="Delete product?" description="This cannot be undone."
+          confirmLabel="Delete" cancelLabel="Cancel" dir="rtl" onConfirm={() => undefined} />
+      </form>,
     )
     expect(html).toContain('aria-label="Delete"')
     expect(html).toContain('<dialog')
     expect(html).toContain('Delete product?')
     expect(html).toContain('This cannot be undone.')
     expect(html).toContain('dir="rtl"')
+    expect(html.match(/<form\b/g)).toHaveLength(1)
   })
 })

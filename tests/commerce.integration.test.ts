@@ -1,13 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { hash } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import site from '../server/app'
 import { SITE } from '../config/site'
 import { database } from '../server/db'
 import { commerceOrders, commercePromos, deliveryZones } from '../server/db/commerce-schema'
 import { adminUsers, catalogProducts, catalogVariants } from '../server/db/schema'
 import type { OrderReceipt, QuoteView } from '../lib/commerce'
+
+vi.mock('next/server', () => ({ after: vi.fn() }))
 
 const url = process.env.QAWAM_COMMERCE_TEST_DATABASE_URL
 if (url) {
@@ -159,6 +161,24 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect((await api('/quote', orderInput(omega.id))).status).toBe(409)
   })
 
+  it('combines order search, status and Cairo dates with stable sorting and page bounds', async () => {
+    for (const [price, placedAt] of [[500, '2026-12-09T22:30:00Z'], [1000, '2026-12-09T23:30:00Z']] as const) {
+      const { id } = await seed(2, price)
+      const { body } = await quoted(id)
+      const placed = await api('/orders', { ...body, customer: { ...input, customerName: 'Sort fixture' } }, { key: randomUUID() })
+      expect(placed.status).toBe(200)
+      const { number } = await placed.json() as OrderReceipt
+      // Both orders fall on 10 December in Cairo, independent of the host timezone.
+      await database().update(commerceOrders).set({ createdAt: new Date(placedAt) })
+        .where(eq(commerceOrders.number, number))
+    }
+    const filtered = '/admin/orders?q=Sort+fixture&status=pending&from=2026-12-10&to=2026-12-10'
+    const oldest = await api(filtered + '&sort=oldest', undefined, { cookie: staffCookie })
+    expect(await oldest.json()).toMatchObject({ total: 2, page: 1, items: [{ subtotal: 500 }, { subtotal: 1000 }] })
+    const highest = await api(filtered + '&sort=total-high&page=999', undefined, { cookie: staffCookie })
+    expect(await highest.json()).toMatchObject({ total: 2, page: 1, items: [{ subtotal: 1000 }, { subtotal: 500 }] })
+  })
+
   it('allows only one of two competing orders for the last unit', async () => {
     const { id } = await seed(1)
     const { body } = await quoted(id)
@@ -225,6 +245,9 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     const placed = await api('/orders', body, { key: randomUUID() })
     const { number } = await placed.json() as OrderReceipt
     expect((await change(number, 'pending', 'confirmed')).status).toBe(200)
+    expect((await api('/admin/orders/' + number + '/fulfillment', {
+      courier: 'Test courier', courierReference: 'TEST-RETURN', fulfillmentNote: '',
+    }, { method: 'PUT', cookie: ownerCookie, csrf: true })).status).toBe(200)
     expect((await change(number, 'confirmed', 'shipped')).status).toBe(200)
     expect((await change(number, 'shipped', 'cancelled', { reason: 'Test refusal' })).status).toBe(422)
     expect((await change(number, 'shipped', 'cancelled', { reason: 'Test return', returned: true })).status).toBe(200)

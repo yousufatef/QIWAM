@@ -46,10 +46,10 @@ Design-system audit, tokens, component guidelines and roadmap preserve the accep
 
 **Checklist** No integration tasks are in the first-version sequence. I1-I4 are listed under Post-launch.
 
-- Cloudinary, Resend, and CallMeBot remain deferred under Post-launch. Their migration-backed paths stay disabled until the required schemas and external accounts are ready.
+- Cloudinary and Resend readiness is tracked in the Admin integrations section of the implementation checklist. Their migrations are applied to Neon Development. CallMeBot remains under Post-launch.
 - Customer WhatsApp and sharing are deferred. COD order placement remains disabled in demo mode.
 - **Dependencies and blockers** The I2/I3 migrations are unapplied. Those paths stay disabled for the demo; apply both migrations before enabling media, email, or real order placement.
-- **Evidence to close** Deferred integration evidence is listed in the Post-launch checklist.
+- **Evidence to close** Verify the hosted environment against the integration entries in the implementation checklist.
 
 ### 5. Quality assurance and security
 
@@ -93,7 +93,7 @@ C5, C3, A2, A15, A16, S5, C1, I1, I2, I3, I4, A3, A6, A8, A14, E2, E3, E4, Q1, Q
 | **Fully implemented and verified within scope** | Bilingual core storefront through list/details and guest bag, normalized search, bilingual search dialog with recent queries, category filtering, variant selection and comparison state, and persistent guest wishlist. Protected Admin catalog/variant editing, owner-defined pricing and inventory, owner-managed catalog CSV, separate wellness approval, and fixture publish/unpublish. Standalone COD quote, idempotency, last-unit concurrency, test orders, fulfillment transitions, restocking and guest tracking passed against disposable PostgreSQL. Neon Development separately verified demo rendering and quote-only behavior. |
 | **Partially implemented** | Merchandising homepage uses existing catalog data and has no editable CMS. Product/compare and bag have working core controls with polish remaining. Admin uses searchable owner-managed catalog, editable variants, orders, promotions and delivery. Store/user settings, content CMS, sales analytics, detailed readiness and end-to-end operator tooling remain. Catalog import/export is available through JSON and CSV. Metadata and a bilingual sitemap cover eligible core catalog routes. |
 | **Implemented with verification still open** | Hosted Preview owner/CSRF/HTTPS retest on the confirmed target, positive commercial wellness approval, recorded evidence access and withdrawal on all public surfaces, live catalog freshness, sourced media and labels, hosted COD and approved delivery rates, fuller accessibility/real-device tests, production indexing and speed. |
-| **Missing** | Product image upload and signed media deletion, bundles end to end, Resend, CallMeBot owner-alert outbox and resend, customer click-to-chat, print invoice, managed goals/settings/users, editable CMS/banners and sales reporting, missing SEO artifacts, and repeatable CI/Vercel release automation. |
+| **Missing** | Hosted media and email acceptance, bundles end to end, CallMeBot owner-alert outbox and resend, customer click-to-chat, managed goals/settings/users, editable CMS/banners and sales reporting, missing SEO artifacts, and repeatable CI/Vercel release automation. |
 
 ## Documentation discrepancies resolved
 

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react'
 import { admin, request } from './shared'
 import { adminCopy, type AdminLocale, translateAdmin } from './copy'
 import { Button } from '@/components/shared/button'
+import { recoveryCopy } from './password-recovery'
 
 export function AdminLogin({ initialLocale = 'en' }: { initialLocale?: AdminLocale }) {
   const router = useRouter()
@@ -41,6 +42,7 @@ export function AdminLogin({ initialLocale = 'en' }: { initialLocale?: AdminLoca
       <label>{copy.email}<input name="email" type="email" autoComplete="username" required dir="ltr" /></label>
       <label>{copy.password}<input name="password" type="password" autoComplete="current-password" required dir="ltr" /></label>
       <Button type="submit" loading={busy}>{busy ? copy.signing : copy.submit}</Button>
+      <Link href={'/admin/forgot-password?lang=' + locale}>{recoveryCopy[locale].forgot}</Link>
       <p role="status" className="error">{message}</p>
     </form>
     <Link href="/">{copy.back}</Link>

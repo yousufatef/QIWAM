@@ -1,12 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { hash } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SITE } from '../config/site'
 import app from '../server/app'
 import { database } from '../server/db'
 import { adminUsers, catalogProducts, catalogVariants } from '../server/db/schema'
 import type { Product, PublicProduct, Variant } from '../lib/catalog/types'
+
+vi.mock('next/server', () => ({ after: vi.fn() }))
 
 const url = process.env.QAWAM_SOURCING_TEST_DATABASE_URL
 if (url) {
@@ -100,17 +102,21 @@ describe.skipIf(!url)('Vitamin C publishing with PostgreSQL', () => {
     const editor = async () => (await api('/admin/products/' + slug, 'GET', undefined, sessions.owner)).json() as Promise<{ product: Product; version: number }>
     const save = async (change: (variant: Variant) => Variant) => {
       const entry = await editor()
-      entry.product.variants = entry.product.variants.map(variant => variant.id === first.id ? change(variant) : variant)
+      entry.product.variants = entry.product.variants.map(variant => {
+        if (variant.id === first.id) return change(variant)
+        return variant.id === pending.id ? { ...variant, active: false } : variant
+      })
       expect((await api('/admin/products', 'PUT', entry, sessions.staff)).status).toBe(200)
     }
     await save(v => ({ ...v, price: 475 }))
     expect((await firstFact())?.concentration).toBe(12.5)
-    await save(v => ({ ...v, vitaminCEvidence: { ...v.vitaminCEvidence!, claimsReference: 'PRIVATE-UPDATED' } }))
+    await save(v => ({ ...v, active: false, vitaminCEvidence: { ...v.vitaminCEvidence!, claimsReference: 'PRIVATE-UPDATED' } }))
     expect(await firstFact()).toBeUndefined()
     expect((await review(first, 5)).status).toBe(200)
     expect((await review(first, 6, false)).status).toBe(200)
     expect(await firstFact()).toBeUndefined()
     expect((await review(first, 7)).status).toBe(200)
-    expect(await amounts()).toEqual({ 'S2-30': 12.5, 'S2-50': 8, 'S2-80': undefined })
+    await save(v => ({ ...v, active: true }))
+    expect(await amounts()).toEqual({ 'S2-30': 12.5, 'S2-50': 8 })
   }, 20000)
 })

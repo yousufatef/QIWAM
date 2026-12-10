@@ -16,13 +16,18 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
   const copy = useAdminCopy().orderActions
   const locale = useAdminLocale()
   const dialog = useRef<HTMLDialogElement>(null)
+  const submitting = useRef(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   const base = '/orders/' + number
   const allowed = transitions[status]
   const dispatched = status === 'shipped' || status === 'out_for_delivery'
   async function run(action: () => Promise<unknown>) {
+    if (submitting.current) return
+    submitting.current = true
     setBusy(true)
+    setFailed(false)
     setMessage('')
     try {
       await action()
@@ -30,13 +35,17 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
       router.refresh()
       setMessage(copy.updated)
     } catch (error) {
+      setFailed(true)
       const code = error instanceof Error ? error.message : ''
       const known: Record<string, string> = { ORDER_STATUS_CHANGED: copy.changed, INVALID_TRANSITION: copy.invalidTransition,
         CONFIRM_PHYSICAL_RETURN: copy.confirmReturn, CANCELLATION_REASON_REQUIRED: copy.reasonRequired,
         FULFILLMENT_UNAVAILABLE: copy.fulfillmentUnavailable, RESTORATION_FAILED: copy.restoreFailed,
         COURIER_HANDOFF_REQUIRED: locale === 'ar' ? 'أدخل شركة الشحن والمرجع الظاهر للعميل قبل تسليم الشحنة.' : 'Add the courier and customer-visible reference before shipping.' }
       setMessage(known[code] ?? copy.fallback)
-    } finally { setBusy(false) }
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
   }
   function fulfill(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,19 +59,22 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
   }
   return <section className="panel stack order-actions">
     <h2>{copy.fulfillment}</h2>
-    {allowed.length > 0 ? <form className="controls" onSubmit={fulfill}>
-      <label>{copy.courier}<input name="courier" maxLength={100} defaultValue={courier ?? ''} /></label>
-      <label>{copy.courierReference}<input name="courierReference" maxLength={100} defaultValue={courierReference ?? ''} /></label>
-      <label>{copy.privateNotes}<textarea name="fulfillmentNote" maxLength={500} defaultValue={fulfillmentNote ?? ''} /></label>
-      <Button type="submit" variant="secondary" loading={busy}>{copy.save}</Button>
+    {allowed.length > 0 ? <form className="stack" key={JSON.stringify([courier, courierReference, fulfillmentNote])} onSubmit={fulfill} aria-busy={busy}>
+      <div className="controls">
+        <label>{copy.courier}<input name="courier" maxLength={100} defaultValue={courier ?? ''} disabled={busy} /></label>
+        <label>{copy.courierReference}<input name="courierReference" maxLength={100} defaultValue={courierReference ?? ''} disabled={busy} /></label>
+      </div>
+      <label>{copy.privateNotes}<textarea name="fulfillmentNote" maxLength={500} defaultValue={fulfillmentNote ?? ''} disabled={busy} /></label>
+      <div className="row"><Button type="submit" variant="secondary" loading={busy}>{copy.save}</Button></div>
     </form> : <div>
       <p>{courier || copy.noCourier}{courierReference && <> · <bdi>{courierReference}</bdi></>}</p>
       {fulfillmentNote && <p>{copy.privateNotes}<br /><bdi>{fulfillmentNote}</bdi></p>}
     </div>}
-    {!!allowed.length && <div className="row" aria-label={copy.available}>
+    {!!allowed.length && <div className="row admin-order-transition-actions" role="group" aria-label={copy.available}>
       {allowed.filter(item => item !== 'cancelled').map(item => <Button key={item} type="button" loading={busy}
         onClick={() => {
           if (['shipped', 'out_for_delivery'].includes(item) && (!courier?.trim() || !courierReference?.trim())) {
+            setFailed(true)
             setMessage(locale === 'ar' ? 'أدخل شركة الشحن والمرجع الظاهر للعميل قبل تسليم الشحنة.' : 'Add the courier and customer-visible reference before shipping.')
             return
           }
@@ -75,7 +87,8 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
         dialog.current?.showModal()
       }}>{copy.cancel}</Button>}
     </div>}
-    {busy ? <Spinner label={copy.updating} /> : <p role="status">{message || (!allowed.length ? statusLabels[status][locale] : '')}</p>}
+    {busy ? <Spinner label={copy.updating} /> : <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>
+      {message || (!allowed.length ? statusLabels[status][locale] : '')}</p>}
     <dialog ref={dialog} className="confirm-dialog" aria-labelledby="cancel-title">
       <form onSubmit={cancel} className="stack">
         <div className="admin-dialog-heading"><h2 id="cancel-title">{copy.cancelTitle}</h2>

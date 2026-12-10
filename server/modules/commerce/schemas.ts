@@ -30,6 +30,7 @@ const optionalField = <T extends z.ZodType>(field: T) => z.preprocess(value => v
 export const orderQuery = z.object({
   q: optionalField(z.string().trim().max(100)), status: optionalField(z.enum(statuses)),
   from: optionalField(z.iso.date()), to: optionalField(z.iso.date()),
+  sort: optionalField(z.enum(['newest', 'oldest', 'total-high', 'total-low'])),
   page: z.coerce.number().int().min(1).max(10000).default(1),
 }).refine(({ from, to }) => !from || !to || from <= to, { message: 'The end date must follow the start date.' })
 export const transitionInput = z.object({

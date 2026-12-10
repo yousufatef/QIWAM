@@ -36,6 +36,13 @@
       "when": 1796651578447,
       "tag": "0004_huge_scarlet_witch",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796932760975,
+      "tag": "0005_admin_password_reset",
+      "breakpoints": true
     }
   ]
 }

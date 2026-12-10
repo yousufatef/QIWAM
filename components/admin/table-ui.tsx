@@ -28,10 +28,15 @@ export function AdminTableFilter({ label, fieldLabel, value, options, onChange, 
   dir?: 'ltr' | 'rtl' | 'auto'
 }) {
   const id = useId()
-  return <details className="admin-table-filter" dir={dir}>
-    <summary className="admin-table-filter-trigger" aria-controls={`${id}-panel`}>
+  return <details className="admin-table-filter" dir={dir} onKeyDown={event => {
+    if (event.key !== 'Escape' || !event.currentTarget.open) return
+    event.currentTarget.open = false
+    event.currentTarget.querySelector('summary')?.focus()
+  }}>
+    <summary className="admin-table-filter-trigger" aria-controls={`${id}-panel`} data-active={!!value}>
       <StoreIcon name="filter" />
       <span>{label}</span>
+      {value && <span className="admin-chip">{options.find(option => option.value === value)?.label}</span>}
       <StoreIcon name="chevron-down" />
     </summary>
     <div className="admin-table-filter-panel" id={`${id}-panel`}>
@@ -44,7 +49,11 @@ export function AdminTableFilter({ label, fieldLabel, value, options, onChange, 
 }
 
 export function AdminRowActions({ label, children }: { label: string; children: ReactNode }) {
-  return <details className="admin-row-actions" name="admin-row-actions">
+  return <details className="admin-row-actions" name="admin-row-actions" onKeyDown={event => {
+    if (event.key !== 'Escape' || !event.currentTarget.open) return
+    event.currentTarget.open = false
+    event.currentTarget.querySelector('summary')?.focus()
+  }}>
     <summary className="admin-row-actions-trigger" aria-label={label} title={label}>
       <StoreIcon name="more" />
     </summary>

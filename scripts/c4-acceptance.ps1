@@ -94,7 +94,7 @@ try {
     (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
   ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
   if (-not $chrome) { throw 'Google Chrome or Microsoft Edge is required for browser verification.' }
-  $browser = Start-Process -FilePath $chrome -ArgumentList @('--no-first-run','--no-default-browser-check',"--remote-debugging-port=$cdpPort","--user-data-dir=$profileDir",'about:blank') -WindowStyle Hidden -PassThru
+  $browser = Start-Process -FilePath $chrome -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check',"--remote-debugging-port=$cdpPort","--user-data-dir=`"$profileDir`"",'about:blank') -WindowStyle Hidden -PassThru
 
   $ready = $false
   for ($i = 0; $i -lt 120; $i++) {

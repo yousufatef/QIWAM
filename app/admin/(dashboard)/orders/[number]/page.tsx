@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { IconAction } from '@/components/store/icons'
+import { OrderStatus } from '@/components/admin/order-status'
 import { OrderActions } from '@/components/admin/order-actions'
 import { OrderSummary } from '@/components/store/order-summary'
 import { statusLabels } from '@/lib/commerce'
@@ -26,18 +27,20 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
   const summary = { ...order, lines: items.map(({ variantId, qty, sku, title, option, unitPrice, image }) =>
     ({ id: variantId, qty, sku, title, option, unitPrice, image })) }
   return <div className="stack admin-order-page admin-fullscreen">
-    <IconAction icon="chevron-left" href="/admin/orders" label={`${copy.back}`} text={copy.back} tooltip={false}
-      variant="quiet" className="admin-back icon-action--previous" />
-    <PrintInvoice label={locale === 'ar' ? 'طباعة الفاتورة' : 'Print invoice'} />
+    <div className="admin-order-toolbar">
+      <IconAction icon="chevron-left" href="/admin/orders" label={copy.back} text={copy.back} tooltip={false}
+        variant="quiet" className="admin-back icon-action--previous" />
+      <PrintInvoice label={locale === 'ar' ? 'طباعة الفاتورة' : 'Print invoice'} />
+    </div>
     <section className="admin-order-invoice stack">
-    <div className="admin-page-heading"><div><h1>{number}</h1>
-      <p>{date.format(order.createdAt)} · {copy.cod}</p></div>
-      <span className="admin-chip">{statusLabels[order.status][locale]}</span></div>
-    <div className="commerce-grid">
+    <header className="admin-page-heading admin-order-heading"><div><h1><bdi>{number}</bdi></h1>
+      <p><time dateTime={order.createdAt.toISOString()}>{date.format(order.createdAt)}</time> · {copy.cod}</p></div>
+      <OrderStatus status={order.status} locale={locale} /></header>
+    <div className="commerce-grid admin-order-overview">
       <section className="panel"><h2>{copy.customerDelivery}</h2>
         <dl className="order-summary-totals">
           <div><dt>{copy.name}</dt><dd><bdi>{order.customerName}</bdi></dd></div>
-          <div><dt>{copy.phone}</dt><dd><bdi>{order.phone}</bdi></dd></div>
+          <div><dt>{copy.phone}</dt><dd><a href={'tel:' + order.phone}><bdi>{order.phone}</bdi></a></dd></div>
           {order.email && <div><dt>{copy.email}</dt><dd><bdi>{order.email}</bdi></dd></div>}
           <div><dt>{copy.address}</dt><dd><bdi>{order.address}, {order.city}, {localized(order.zoneName, locale)}</bdi></dd></div>
           {order.landmark && <div><dt>{copy.landmark}</dt><dd><bdi>{order.landmark}</bdi></dd></div>}
@@ -45,10 +48,12 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
           <div><dt>{copy.window}</dt><dd>{order.daysMin}–{order.daysMax} {copy.days}</dd></div>
         </dl>
       </section>
-      <section className="panel"><h2>{copy.snapshot}</h2><OrderSummary locale={locale} order={summary} />
+      <section className="panel"><h2>{copy.snapshot}</h2><OrderSummary locale={locale} order={summary} showItemImages />
         {order.promoCode && <p>{copy.promotion} <bdi>{order.promoCode}</bdi></p>}</section>
     </div>
     </section>
+    <OrderActions number={number} status={order.status} courier={order.courier}
+      courierReference={order.courierReference} fulfillmentNote={order.fulfillmentNote} />
     <aside className="panel stack order-handoff-checks">
       <h2>{locale === 'ar' ? 'قائمة تسليم الشحنة والمرتجعات' : 'Courier and returns handoff checks'}</h2>
       <ul>
@@ -58,8 +63,6 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
         <li>{locale === 'ar' ? 'استخدم ملاحظات التنفيذ الخاصة لسياق الدعم، وسجل الحالة يحتفظ بالتغييرات.' : 'Use private fulfillment notes for support context; status history records changes.'}</li>
       </ul>
     </aside>
-    <OrderActions key={String(order.updatedAt.getTime()) + order.status} number={number} status={order.status} courier={order.courier}
-      courierReference={order.courierReference} fulfillmentNote={order.fulfillmentNote} />
     <section className="panel scroll admin-table" tabIndex={0} role="region" aria-label={copy.inventoryImpact}>
       <table><caption>{copy.inventoryImpact}</caption><thead><tr><th scope="col">{copy.sku}</th><th scope="col">{copy.ordered}</th>
         <th scope="col">{copy.deducted}</th><th scope="col">{copy.restored}</th></tr></thead>

@@ -1,5 +1,6 @@
 import { SITE } from '@/config/site'
 import { AdminRequestError, parseFieldIssues } from './validation'
+import type { Image } from '@/lib/catalog/types'
 
 export const admin = {
   login: 'Admin sign-in', email: 'Email', password: 'Password', signIn: 'Sign in', signOut: 'Sign out',
@@ -50,4 +51,29 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
     throw new AdminRequestError([result.error?.code ?? admin.failed, detail].filter(Boolean).join(' · '), fieldIssues)
   }
   return result as T
+}
+
+export function uploadAdminImage(file: File, progress: (ratio: number) => void): Promise<Image> {
+  return new Promise((resolve, reject) => {
+    const body = new FormData()
+    body.append('file', file)
+    const upload = new XMLHttpRequest()
+    upload.open('POST', '/api/admin/media/upload')
+    upload.setRequestHeader('x-requested-with', SITE.csrfValue)
+    upload.responseType = 'json'
+    upload.timeout = 90_000
+    upload.upload.addEventListener('progress', event => {
+      if (event.lengthComputable) progress(event.loaded / event.total)
+    })
+    upload.addEventListener('load', () => {
+      const result = upload.response
+      if (upload.status === 201 && result?.image) resolve(result.image)
+      else reject(new Error(result?.error?.code ?? (upload.status === 413 ? 'MEDIA_FILE_TOO_LARGE' : 'MEDIA_UPLOAD_FAILED')))
+    })
+    const failed = () => reject(new Error('MEDIA_UPLOAD_FAILED'))
+    upload.addEventListener('error', failed)
+    upload.addEventListener('timeout', failed)
+    upload.addEventListener('abort', failed)
+    upload.send(body)
+  })
 }

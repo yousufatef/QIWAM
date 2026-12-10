@@ -111,7 +111,7 @@ try {
 
   await transition('Confirm order', 'Confirmed')
   await clickButton('Mark shipped')
-  await wait(`document.querySelector('[role="status"]')?.textContent.includes('Add the courier')`, 'Courier handoff validation did not appear')
+  await wait(`document.querySelector('.order-actions [role="alert"]')?.textContent.includes('Add the courier')`, 'Courier handoff validation did not appear')
   await setInput('input[name="courier"]', 'C4 Test Courier')
   await setInput('input[name="courierReference"]', 'C4-REF-001')
   await clickButton('Save fulfillment')

@@ -8,6 +8,7 @@ import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
 import type { Role } from '@/lib/catalog/types'
 import { IconAction } from '@/components/store/icons'
+import { Button } from '@/components/shared/button'
 import { CatalogCsv } from './catalog-csv'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
 import type { Saved } from './catalog'
@@ -21,7 +22,7 @@ import { translateAdminError } from './copy'
 export function AdminRecords({ area, items, tree, role }: {
   area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[]; role: Role
 }) {
-  const copy = useAdminCopy().records
+  const { records: copy, orders: { clear } } = useAdminCopy()
   const locale = useAdminLocale()
   const tr = useAdminText()
   const router = useRouter()
@@ -42,7 +43,8 @@ export function AdminRecords({ area, items, tree, role }: {
       .some(value => value.toLocaleLowerCase().includes(search))).map(variant => ({ product, variant })))
   const records = area === 'inventory' ? variants : visible
   const pageCount = Math.max(1, Math.ceil(records.length / pageSize))
-  const pagedRecords = records.slice((page - 1) * pageSize, page * pageSize)
+  const currentPage = Math.min(page, pageCount)
+  const pagedRecords = records.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const pagedVariants = area === 'inventory' ? pagedRecords as typeof variants : []
   const pagedProducts = area === 'inventory' ? [] : pagedRecords as typeof visible
   const editPath = (slug: string) => '/admin/products/' + encodeURIComponent(slug)
@@ -59,7 +61,7 @@ export function AdminRecords({ area, items, tree, role }: {
     }
   }
   return <div className="stack">
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="error" role="alert">{notice}</p>}
     {area === 'products' && <CatalogCsv />}
     <div className="admin-table-toolbar">
       <AdminTableSearch label={area === 'inventory' ? copy.searchInventory : copy.searchProducts} placeholder={copy.searchPlaceholder}
@@ -67,6 +69,11 @@ export function AdminRecords({ area, items, tree, role }: {
       {area === 'products' && <AdminTableFilter label={tr('Filter')} fieldLabel={copy.publicationStatus} value={status}
         options={[{ value: '', label: copy.allStatuses }, { value: 'published', label: copy.published }, { value: 'draft', label: copy.draft }]}
         onChange={value => { setStatus(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />}
+      {(query || status) && <Button variant="secondary" onClick={() => {
+        setQuery('')
+        setStatus('')
+        setPage(1)
+      }}>{clear}</Button>}
     </div>
     {(area === 'inventory' ? variants.length === 0 : visible.length === 0) ? <p className="panel" role="status">
       {search || status ? copy.noMatches : area === 'inventory' ? copy.noVariants : area === 'verification' ? copy.noWellness : copy.noProducts}
@@ -121,7 +128,7 @@ export function AdminRecords({ area, items, tree, role }: {
         </article>
       })}</div>
     </details>}
-    {records.length > 0 && <Pagination page={page} pageCount={pageCount} previous={copy.previous} next={copy.next}
+    {records.length > 0 && <Pagination page={currentPage} pageCount={pageCount} previous={copy.previous} next={copy.next}
       label={copy.pages} onPageChange={setPage} />}
   </div>
 }

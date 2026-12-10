@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { demoImagePath, neonDemoEnabled } from '../../../config/demo'
+import { maxProductImages } from '../../../lib/media/constants'
 
 const bilingual = z.object({ en: z.string().max(10000), ar: z.string().max(10000) })
 const token = z.string().trim().min(1).max(100)
@@ -29,7 +30,7 @@ const variant = z.object({
   compareAt: integer.optional(),
   stock: integer.nullable(),
   bestBefore: z.iso.date().optional(),
-  images: z.array(image).max(12),
+  images: z.array(image).max(maxProductImages),
   sortOrder: integer,
   active: z.boolean(),
   vitaminCEvidence: z.object({
@@ -58,7 +59,7 @@ export const productInput = z.object({
   skinFeel: bilingual.optional(),
   intendedUse: bilingual.optional(),
   country: token.optional(),
-  images: z.array(image).max(12),
+  images: z.array(image).max(maxProductImages),
   goals: z.array(token).max(12),
   attributes,
   facts: z.array(fact).max(100),

@@ -3,12 +3,23 @@ import { localized } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
 import type { TrackingView } from '@/lib/commerce'
 import { commerceCopy } from './commerce-copy'
+import { StoreImage } from './store-image'
 
-export function OrderSummary({ locale, order }: { locale: Locale; order: Pick<TrackingView, 'lines' | 'subtotal' | 'discount' | 'deliveryFee' | 'total'> }) {
+export function OrderSummary({ locale, order, showItemImages = false }: {
+  locale: Locale; order: Pick<TrackingView, 'lines' | 'subtotal' | 'discount' | 'deliveryFee' | 'total'>; showItemImages?: boolean;
+}) {
   const t = commerceCopy[locale]
   return <>
     <ul className="order-summary-lines">{order.lines.map(line => <li key={line.id}>
-      <div><strong>{localized(line.title, locale)}</strong><small>{localized(line.option, locale)} · ×{line.qty}</small></div>
+      <div className={showItemImages ? 'admin-order-item' : undefined}>
+        {showItemImages && line.image && /^(https:\/\/|\/demo\/)/.test(line.image) && <span className="admin-order-thumbnail">
+          <StoreImage src={line.image} alt="" width={56} height={56} unoptimized referrerPolicy="no-referrer" />
+        </span>}
+        <div><strong>{localized(line.title, locale)}</strong>
+          <small>{localized(line.option, locale)} · ×{line.qty}</small>
+          {showItemImages && <small><bdi>{line.sku}</bdi></small>}
+        </div>
+      </div>
       <bdi>{money(line.unitPrice * line.qty, locale)}</bdi>
     </li>)}</ul>
     <dl className="order-summary-totals">

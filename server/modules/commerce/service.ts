@@ -169,7 +169,11 @@ function history(reader: Reader, id: string) {
 
 export const orderPageSize = 25
 export async function listOrders(params: z.infer<typeof orderQuery>) {
-  const { q, status, from, to, page } = params
+  const { q, status, from, to, page, sort } = params
+  const sortColumns = sort === 'oldest' ? [asc(commerceOrders.createdAt)]
+    : sort === 'total-high' ? [desc(commerceOrders.total), desc(commerceOrders.createdAt)]
+    : sort === 'total-low' ? [asc(commerceOrders.total), desc(commerceOrders.createdAt)]
+    : [desc(commerceOrders.createdAt)]
   const term = q && '%' + q.replace(/[\\%_]/g, char => '\\' + char) + '%'
   const phone = q && egyptPhone(q)
   const dateAtCairo = (date: string) => sql`(${date}::date::timestamp at time zone 'Africa/Cairo')`
@@ -183,9 +187,10 @@ export async function listOrders(params: z.infer<typeof orderQuery>) {
     const statusRows = await tx.select({ status: commerceOrders.status, total: count() }).from(commerceOrders).groupBy(commerceOrders.status)
     const statusCounts = Object.fromEntries(statuses.map(status => [status, 0])) as Record<Status, number>
     for (const row of statusRows) statusCounts[row.status] = row.total
-    const items = await tx.select().from(commerceOrders).where(filters).orderBy(desc(commerceOrders.createdAt), asc(commerceOrders.number))
-      .limit(orderPageSize).offset((page - 1) * orderPageSize)
-    return { items, total, statusCounts }
+    const currentPage = Math.min(page, Math.max(1, Math.ceil(total / orderPageSize)))
+    const items = await tx.select().from(commerceOrders).where(filters).orderBy(...sortColumns, asc(commerceOrders.number))
+      .limit(orderPageSize).offset((currentPage - 1) * orderPageSize)
+    return { items, total, statusCounts, page: currentPage }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
 

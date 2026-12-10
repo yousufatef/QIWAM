@@ -8,34 +8,42 @@ import type { Transaction } from '../catalog/lock'
 import { lockCatalog } from '../catalog/lock'
 import { deleteProductImage, isManagedPublicId, mediaAssetsEnabled } from './provider'
 
-export function collectPublicIds(images: Image[]): string[] {
-  return [...new Set(images.flatMap(image => image.publicId ? [image.publicId] : []))]
+function lookupManagedImage(image: Image) {
+  if (image.publicId?.startsWith('qawam/products/')) return eq(catalogMediaAssets.publicId, image.publicId)
+  if (image.url.includes('/qawam/products/')) return eq(catalogMediaAssets.url, image.url)
 }
 
 export async function attachManagedMedia(tx: Transaction, images: Image[]) {
   for (const image of images) {
-    if (!image.publicId?.startsWith('qawam/products/')) continue
-    if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
-    if (!isManagedPublicId(image.publicId)) throw new CatalogError(422, 'MEDIA_ASSET_INVALID')
-    const [asset] = await tx.select().from(catalogMediaAssets).where(eq(catalogMediaAssets.publicId, image.publicId))
+    const lookup = lookupManagedImage(image)
+    if (!lookup) continue
+    const managedId = image.publicId?.startsWith('qawam/products/') ? image.publicId : undefined
+    if (!mediaAssetsEnabled()) {
+      if (managedId) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
+      continue
+    }
+    if (managedId && !isManagedPublicId(managedId)) throw new CatalogError(422, 'MEDIA_ASSET_INVALID')
+    const [asset] = await tx.select().from(catalogMediaAssets).where(lookup).limit(1)
+    if (!asset && !managedId) continue
     if (!asset || asset.url !== image.url || asset.state === 'delete_pending') {
       throw new CatalogError(422, 'MEDIA_ASSET_UNAVAILABLE')
     }
     await tx.update(catalogMediaAssets).set({ state: 'attached', availableAt: new Date(), lockedUntil: null, failureCode: null })
-      .where(eq(catalogMediaAssets.publicId, image.publicId))
+      .where(eq(catalogMediaAssets.publicId, asset.publicId))
   }
 }
 
 export async function mediaIsReferenced(tx: Transaction, publicId: string, url: string): Promise<boolean> {
   const contains = JSON.stringify([{ publicId }])
+  const containsUrl = JSON.stringify([{ url }])
   const [product] = await tx.select({ id: catalogProducts.id }).from(catalogProducts)
-    .where(sql`${catalogProducts.payload}->'images' @> ${contains}::jsonb`).limit(1)
+    .where(sql`${catalogProducts.payload}->'images' @> ${contains}::jsonb or ${catalogProducts.payload}->'images' @> ${containsUrl}::jsonb`).limit(1)
   if (product) return true
   const [variant] = await tx.select({ id: catalogVariants.id }).from(catalogVariants)
-    .where(sql`${catalogVariants.payload}->'images' @> ${contains}::jsonb`).limit(1)
+    .where(sql`${catalogVariants.payload}->'images' @> ${contains}::jsonb or ${catalogVariants.payload}->'images' @> ${containsUrl}::jsonb`).limit(1)
   if (variant) return true
   const [taxonomy] = await tx.select({ key: catalogTaxonomy.key }).from(catalogTaxonomy)
-    .where(sql`${catalogTaxonomy.payload}->'image' @> ${JSON.stringify({ publicId })}::jsonb`).limit(1)
+    .where(sql`${catalogTaxonomy.payload}->'image' @> ${JSON.stringify({ publicId })}::jsonb or ${catalogTaxonomy.payload}->'image' @> ${JSON.stringify({ url })}::jsonb`).limit(1)
   if (taxonomy) return true
   const [snapshot] = await tx.select({ id: commerceOrderItems.id }).from(commerceOrderItems)
     .where(eq(commerceOrderItems.image, url)).limit(1)
@@ -43,14 +51,17 @@ export async function mediaIsReferenced(tx: Transaction, publicId: string, url: 
   return false
 }
 
-export async function markRemovedMediaForDeletion(tx: Transaction, removedPublicIds: string[]) {
+export async function markRemovedMediaForDeletion(tx: Transaction, previous: Image[], current: Image[] = []) {
   if (!mediaAssetsEnabled()) return
-  for (const publicId of removedPublicIds) {
-    if (!isManagedPublicId(publicId)) continue
-    const [asset] = await tx.select().from(catalogMediaAssets).where(eq(catalogMediaAssets.publicId, publicId))
-    if (!asset || await mediaIsReferenced(tx, publicId, asset.url)) continue
+  const retainedUrls = new Set(current.map(image => image.url))
+  const removed = new Map(previous.filter(image => !retainedUrls.has(image.url)).map(image => [image.url, image]))
+  for (const image of removed.values()) {
+    const lookup = lookupManagedImage(image)
+    if (!lookup) continue
+    const [asset] = await tx.select().from(catalogMediaAssets).where(lookup).limit(1)
+    if (!asset || !isManagedPublicId(asset.publicId) || await mediaIsReferenced(tx, asset.publicId, asset.url)) continue
     await tx.update(catalogMediaAssets).set({ state: 'delete_pending', availableAt: new Date(), lockedUntil: null })
-      .where(eq(catalogMediaAssets.publicId, publicId))
+      .where(eq(catalogMediaAssets.publicId, asset.publicId))
   }
 }
 

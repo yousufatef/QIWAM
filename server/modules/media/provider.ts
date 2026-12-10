@@ -55,10 +55,22 @@ function configuredCloudinary() {
   }
 }
 
-export async function uploadProductImage(bytes: Uint8Array, format: ImageFormat): Promise<UploadedMedia> {
+export function prepareProductImage(): Pick<UploadedMedia, 'publicId' | 'url'> {
   if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
   configuredCloudinary()
   const publicId = `qawam/products/${randomUUID()}`
+  const url = cloudinary.url(publicId, {
+    secure: true,
+    transformation: [
+      { width: 1600, height: 1600, crop: 'limit' },
+      { quality: 'auto', fetch_format: 'auto' },
+    ],
+  })
+  return { publicId, url }
+}
+
+export async function uploadProductImage(bytes: Uint8Array, publicId: string): Promise<number> {
+  configuredCloudinary()
   try {
     const result = await new Promise<UploadApiResponse>((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream({
@@ -72,16 +84,10 @@ export async function uploadProductImage(bytes: Uint8Array, format: ImageFormat)
         else if (!response) reject(new Error('Cloudinary returned no upload result'))
         else resolve(response)
       })
+      stream.on('error', reject)
       Readable.from([Buffer.from(bytes)]).pipe(stream)
     })
-    const url = cloudinary.url(result.public_id, {
-      secure: true,
-      transformation: [
-        { width: 1600, height: 1600, crop: 'limit' },
-        { quality: 'auto', fetch_format: 'auto' },
-      ],
-    })
-    return { publicId: result.public_id, url, format, bytes: result.bytes }
+    return result.bytes
   } catch (error) {
     const code = error instanceof Error ? error.name : 'ProviderError'
     console.error('Cloudinary upload failed', code)

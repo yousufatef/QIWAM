@@ -8,7 +8,7 @@ import { database } from '../../db'
 import { catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerificationHistory, catalogVerifications } from '../../db/schema'
 import { commerceOrderItems } from '../../db/commerce-schema'
 import { CatalogError } from '../../shared/errors'
-import { attachManagedMedia, collectPublicIds, markRemovedMediaForDeletion } from '../media/references'
+import { attachManagedMedia, markRemovedMediaForDeletion } from '../media/references'
 import { lockCatalog, type Transaction } from './lock'
 import { isCurrentApproval, productFingerprint, reviewVersion } from './verification'
 import { currentVitaminCReview, vitaminCFingerprint } from './vitamin-c'
@@ -89,10 +89,10 @@ async function saveTaxonomyRecord(tx: Transaction, record: TaxonomyRecord) {
   await tx.insert(catalogTaxonomy).values({ key, kind: record.kind, payload: record }).onConflictDoUpdate({
     target: catalogTaxonomy.key, set: { payload: record },
   })
-  const oldIds = collectPublicIds(current?.payload.image ? [current.payload.image] : [])
+  const previousImages = current?.payload.image ? [current.payload.image] : []
   const newImages = record.image ? [record.image] : []
   await attachManagedMedia(tx, newImages)
-  await markRemovedMediaForDeletion(tx, oldIds.filter(id => !collectPublicIds(newImages).includes(id)))
+  await markRemovedMediaForDeletion(tx, previousImages, newImages)
 }
 
 export async function deactivateTaxonomy(actor: Actor, kind: TaxonomyRecord['kind'], code: string) {
@@ -227,7 +227,7 @@ export async function deleteProduct(slug: string, actor: Actor) {
       ...variants.flatMap(variant => variant.payload.images),
     ]
     await tx.delete(catalogProducts).where(eq(catalogProducts.id, product.id))
-    await markRemovedMediaForDeletion(tx, collectPublicIds(images))
+    await markRemovedMediaForDeletion(tx, images)
     return { ok: true }
   })
 }
@@ -330,10 +330,10 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
     if (blockers.length) throw new CatalogError(422, 'PUBLICATION_NOT_READY', blockers)
   }
   const storedVariants = existing ? await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)) : []
-  const previousMedia = collectPublicIds([
+  const previousImages = [
     ...(existing?.payload.images ?? []),
     ...storedVariants.flatMap(row => row.payload.images),
-  ])
+  ]
   for (const variant of product.variants) {
     const stored = storedVariants.find(row => row.id === variant.id)
     if (stored?.payload.demoFixture === neonFixture) {
@@ -388,9 +388,8 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
     })
   }
   const nextImages = [...product.images, ...product.variants.flatMap(variant => variant.images)]
-  const nextMedia = collectPublicIds(nextImages)
   await attachManagedMedia(tx, nextImages)
-  await markRemovedMediaForDeletion(tx, previousMedia.filter(id => !nextMedia.includes(id)))
+  await markRemovedMediaForDeletion(tx, previousImages, nextImages)
   for (const record of invalidated) await writeVerification(tx, record, actor)
   return { product: { ...product, createdAt: payload.createdAt }, version: version + 1 }
 }

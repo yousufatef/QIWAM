@@ -1,9 +1,11 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono, type ValidationTargets } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { after } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
+import { eq } from 'drizzle-orm'
 import { SITE } from '../config/site'
 import { neonDemoEnabled } from '../config/demo'
 import { zoneCodes } from '../config/delivery'
@@ -15,6 +17,7 @@ import { isProductForm } from '../lib/catalog/listing'
 import type { Actor, ProductForm } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
+import { passwordResetReady, requestPasswordReset, resetAdminPassword } from './modules/auth/password-reset'
 import { adminCatalog, adminProduct, categoryAssignments, clearAssignments, deactivateTaxonomy, deleteBrand, deleteProduct, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
 import { assignmentsInput, brandInput, importInput, productInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
@@ -23,7 +26,7 @@ import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, ful
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 import { database } from './db'
 import { catalogMediaAssets } from './db/schema'
-import { deleteProductImage, maxImageBytes, mediaAssetsEnabled, uploadProductImage, validateImageUpload } from './modules/media/provider'
+import { maxImageBytes, mediaAssetsEnabled, prepareProductImage, uploadProductImage, validateImageUpload } from './modules/media/provider'
 import { cleanupMediaAssets } from './modules/media/references'
 import { dispatchEmailOutbox, emailOutboxStatus } from './modules/email/outbox'
 
@@ -135,6 +138,30 @@ app.post('/admin/login', validate('json', loginBody), async c => {
   const ip = (process.env.VERCEL ? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() : undefined) || 'local'
   const value = await login(email, password, ip)
   setCookie(c, SITE.cookieName, value, { maxAge: sessionSeconds, httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'Lax', path: '/' })
+  return c.json({ ok: true })
+})
+
+const forgotBody = z.object({ email: z.string().trim().max(254).pipe(z.email()), locale: z.enum(['en', 'ar']).default('en') })
+const resetBody = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  password: z.string().min(12).max(72).refine(value => Buffer.byteLength(value) <= 72),
+})
+app.post('/admin/forgot-password', bodyLimit({ maxSize: 4096 }), validate('json', forgotBody), c => {
+  if (c.req.header('x-requested-with') !== SITE.csrfValue) throw new CatalogError(403, 'CSRF_HEADER_REQUIRED')
+  if (!passwordResetReady()) throw new CatalogError(503, 'PASSWORD_RESET_UNAVAILABLE')
+  const { email, locale } = c.req.valid('json')
+  const ip = (process.env.VERCEL ? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() : undefined) || 'local'
+  after(async () => {
+    try { await requestPasswordReset(email, ip, locale) }
+    catch (error) { console.error('Admin password reset dispatch failed', error instanceof CatalogError ? error.code : 'INTERNAL_ERROR') }
+  })
+  return c.json({ ok: true }, 202)
+})
+app.post('/admin/reset-password', bodyLimit({ maxSize: 4096 }), validate('json', resetBody), async c => {
+  if (c.req.header('x-requested-with') !== SITE.csrfValue) throw new CatalogError(403, 'CSRF_HEADER_REQUIRED')
+  const { token, password } = c.req.valid('json')
+  await resetAdminPassword(token, password)
+  deleteCookie(c, SITE.cookieName, { path: '/' })
   return c.json({ ok: true })
 })
 
@@ -250,31 +277,27 @@ app.put('/admin/categories/:category/attributes', validate('json', assignmentsIn
 )
 app.delete('/admin/categories/:category/attributes', validate('param', categoryPath), async c =>
   c.json(await clearAssignments(c.get('actor'), c.req.valid('param').category)))
-app.post('/admin/media/upload', async c => {
+app.post('/admin/media/upload', bodyLimit({
+  maxSize: maxImageBytes + 64 * 1024,
+  onError: () => { throw new CatalogError(413, 'MEDIA_FILE_TOO_LARGE') },
+}), async c => {
   if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
   if (!mediaAssetsEnabled()) throw new CatalogError(503, 'MEDIA_PROVIDER_UNAVAILABLE')
-  const contentLength = Number(c.req.header('content-length'))
-  if (Number.isFinite(contentLength) && contentLength > maxImageBytes + 64 * 1024) throw new CatalogError(413, 'MEDIA_FILE_TOO_LARGE')
-  const data = await c.req.formData()
+  const data = await c.req.formData().catch(() => { throw new CatalogError(400, 'MEDIA_FILE_REQUIRED') })
   const file = data.get('file')
   if (!(file instanceof File)) throw new CatalogError(400, 'MEDIA_FILE_REQUIRED')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const format = validateImageUpload(bytes, file.type)
-  const image = await uploadProductImage(bytes, format)
+  const image = prepareProductImage()
+  const db = database()
+  // Register the asset before calling the provider so a lost response can still be cleaned up.
+  await db.insert(catalogMediaAssets).values({ ...image, format, bytes: bytes.length, uploadedBy: c.get('actor').id })
   try {
-    await database().insert(catalogMediaAssets).values({
-      publicId: image.publicId, url: image.url, format: image.format, bytes: image.bytes, uploadedBy: c.get('actor').id,
-    })
-  } catch {
-    try { await deleteProductImage(image.publicId) }
-    catch {
-      try {
-        await database().insert(catalogMediaAssets).values({
-          publicId: image.publicId, url: image.url, format: image.format, bytes: image.bytes,
-          uploadedBy: c.get('actor').id, state: 'delete_pending', failureCode: 'UPLOAD_COMPENSATION_FAILED',
-        }).onConflictDoNothing()
-      } catch { console.error('Cloudinary upload compensation failed', 'MEDIA_CLEANUP_REQUIRED') }
-    }
+    const uploadedBytes = await uploadProductImage(bytes, image.publicId)
+    await db.update(catalogMediaAssets).set({ bytes: uploadedBytes }).where(eq(catalogMediaAssets.publicId, image.publicId))
+  } catch (error) {
+    // The scheduled sweep can reconcile staged assets after the provider has finished processing.
+    if (error instanceof CatalogError) throw error
     throw new CatalogError(502, 'MEDIA_REGISTRATION_FAILED')
   }
   return c.json({ image: { url: image.url, publicId: image.publicId, alt: { en: '', ar: '' } } }, 201)

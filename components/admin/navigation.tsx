@@ -4,12 +4,11 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { adminAreas } from '@/config/admin-areas'
 import type { Role } from '@/lib/catalog/types'
 import { adminCopy, translateAdmin, type AdminLocale } from './copy'
 import { admin as englishAdmin, request } from './shared'
 import { Button } from '@/components/shared/button'
-import { StoreIcon } from '@/components/store/icons'
+import { StoreIcon, type IconName } from '@/components/store/icons'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; setLocale: (locale: AdminLocale) => void }>({ locale: 'en', setLocale: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -21,12 +20,18 @@ function subscribeLocale(callback: () => void) {
     window.removeEventListener(localeEvent, callback)
   }
 }
-function getLocale(): AdminLocale {
-  try { return localStorage.getItem('qawam.admin.locale') === 'ar' ? 'ar' : 'en' } catch { return 'en' }
+function getLocale(fallback: AdminLocale): AdminLocale {
+  try {
+    const saved = localStorage.getItem('qawam.admin.locale')
+    if (saved === 'ar' || saved === 'en') return saved
+    const cookie = document.cookie.match(/(?:^|;\s*)qawam\.admin\.locale=(ar|en)(?:;|$)/)?.[1]
+    if (cookie === 'ar' || cookie === 'en') return cookie
+  } catch {}
+  return fallback
 }
 
 export function AdminPreferencesProvider({ initialLocale = 'en', children }: { initialLocale?: AdminLocale; children: ReactNode }) {
-  const locale = useSyncExternalStore(subscribeLocale, getLocale, () => initialLocale)
+  const locale = useSyncExternalStore(subscribeLocale, () => getLocale(initialLocale), () => initialLocale)
   useEffect(() => {
     document.documentElement.lang = locale
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
@@ -52,37 +57,57 @@ export function useAdminLabels() {
   return Object.fromEntries(Object.entries(englishAdmin).map(([key, value]) => [key, translateAdmin(locale, value)])) as typeof englishAdmin
 }
 
+const catalogLinks = [
+  ['products', 'shopping-bag'], ['inventory', 'compare'], ['verification', 'check'],
+  ['departments', 'menu'], ['categories', 'filter'], ['brands', 'tag'], ['attributes', 'edit'],
+] as const
+const settingsLinks = [['delivery', 'swap'], ['promos', 'tag']] as const
+
 export function AdminNavigation({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const pathname = usePathname()
-  const { locale } = useContext(AdminLocaleContext)
+  const locale = useAdminLocale()
   const copy = adminCopy[locale].shell
+  const catalogGroup = useRef<HTMLDetailsElement>(null)
+  const settingsGroup = useRef<HTMLDetailsElement>(null)
+  const isActive = (key: string) => pathname === '/admin/' + key || pathname.startsWith('/admin/' + key + '/')
+
+  useEffect(() => {
+    const path = pathname.split('/')[2]
+    if (catalogLinks.some(([key]) => key === path) && catalogGroup.current) catalogGroup.current.open = true
+    if (settingsLinks.some(([key]) => key === path) && settingsGroup.current) settingsGroup.current.open = true
+  }, [pathname])
+
+  function item(key: keyof typeof copy, icon: IconName) {
+    const active = key === 'overview' ? pathname === '/admin' : isActive(key)
+    return <Link key={key} href={key === 'overview' ? '/admin' : '/admin/' + key}
+      aria-current={active ? 'page' : undefined} onNavigate={onNavigate}>
+      <StoreIcon name={icon} /><span>{copy[key]}</span>
+    </Link>
+  }
+
   return <nav aria-label={copy.navigation}>
-    <Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined} onClick={onNavigate}>{copy.overview}</Link>
-    <Link href="/admin/orders" aria-current={pathname === '/admin/orders' || pathname.startsWith('/admin/orders/') ? 'page' : undefined}
-      onClick={onNavigate}>{copy.orders}</Link>
-    {Object.entries(adminAreas).filter(([key]) => key !== 'attributes' || role === 'owner').map(([key, [label]]) => {
-      const href = '/admin/' + key
-      const translated = copy[key as keyof typeof copy]
-      return <Link key={key} href={href} aria-current={pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined}
-        onClick={onNavigate}>{typeof translated === 'string' ? translated : label}</Link>
-    })}
-    {role === 'owner' && <>
-      <Link href="/admin/delivery" aria-current={pathname === '/admin/delivery' || pathname.startsWith('/admin/delivery/') ? 'page' : undefined}
-        onClick={onNavigate}>{copy.delivery}</Link>
-      <Link href="/admin/promos" aria-current={pathname === '/admin/promos' || pathname.startsWith('/admin/promos/') ? 'page' : undefined}
-        onClick={onNavigate}>{copy.promos}</Link>
-    </>}
+    {item('overview', 'menu')}
+    {item('orders', 'shopping-bag')}
+    <details ref={catalogGroup} open className="admin-nav-group">
+      <summary>{locale === 'ar' ? 'الكتالوج' : 'Catalog'}<StoreIcon name="chevron-down" /></summary>
+      <div>{catalogLinks.filter(([key]) => key !== 'attributes' || role === 'owner').map(([key, icon]) => item(key, icon))}</div>
+    </details>
+    {role === 'owner' && <details ref={settingsGroup} open className="admin-nav-group">
+      <summary>{locale === 'ar' ? 'إعدادات المتجر' : 'Store settings'}<StoreIcon name="chevron-down" /></summary>
+      <div>{settingsLinks.map(([key, icon]) => item(key, icon))}</div>
+    </details>}
   </nav>
 }
 
 export function AdminSidebar({ role, mobile = false, onNavigate }: {
   role: Role; mobile?: boolean; onNavigate?: () => void
 }) {
-  const copy = useContext(AdminLocaleContext).locale === 'ar' ? adminCopy.ar.shell : adminCopy.en.shell
+  const locale = useAdminLocale()
+  const copy = adminCopy[locale].shell
   return <aside className={mobile ? 'admin-sidebar admin-sidebar--mobile' : 'admin-sidebar admin-desktop-sidebar'}>
     <div className={mobile ? 'admin-sidebar-header admin-mobile-sidebar-header' : 'admin-sidebar-header'}>
-      <Link className="admin-wordmark" href="/admin" aria-label={copy.overview} onClick={onNavigate}>
-        <Image src="/brand/Qiwam-English-Light.svg" alt="" width={144} height={48} />
+      <Link className="admin-wordmark" href="/admin" aria-label={copy.overview} onNavigate={onNavigate}>
+        <Image src={locale === 'ar' ? '/brand/Qiwam-Arabic-Light.svg' : '/brand/Qiwam-English-Light.svg'} alt="" width={144} height={48} />
       </Link>
       {mobile && <Button type="button" variant="secondary" className="admin-mobile-sidebar-close"
         aria-label={copy.closeNavigation} onClick={onNavigate}><StoreIcon name="close" /></Button>}
@@ -111,6 +136,16 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
     if (dialog.current?.open) dialog.current.close()
   }, [pathname])
 
+  useEffect(() => {
+    const header = dialog.current?.previousElementSibling
+    if (!header) return
+    const observer = new ResizeObserver(() => {
+      if (!header.getClientRects().length && dialog.current?.open) dialog.current.close()
+    })
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
+
   return <>
     <header className="admin-mobile-navigation">
       <Button type="button" variant="secondary" className="admin-mobile-navigation-trigger"
@@ -119,19 +154,20 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
         <StoreIcon name="menu" />
       </Button>
       <Link className="admin-mobile-wordmark" href="/admin" aria-label={copy.overview}>
-        <Image src="/brand/Qiwam-English-Dark.svg" alt="" width={144} height={48} />
+        <Image src={locale === 'ar' ? '/brand/Qiwam-Arabic-Dark.svg' : '/brand/Qiwam-English-Dark.svg'} alt="" width={144} height={48} />
       </Link>
     </header>
     <dialog id={id} ref={dialog} className="admin-mobile-sidebar-dialog" aria-label={copy.navigation}
-      onCancel={() => setOpen(false)} onClose={() => setOpen(false)}
+      onCancel={event => { event.preventDefault(); setOpen(false) }} onClose={() => setOpen(false)}
       onClick={event => { if (event.target === event.currentTarget) setOpen(false) }}>
-      <AdminSidebar role={role} mobile onNavigate={() => setOpen(false)} />
+      {open && <AdminSidebar role={role} mobile onNavigate={() => setOpen(false)} />}
     </dialog>
   </>
 }
 
 export function AdminSession({ role }: { role: Role }) {
   const router = useRouter()
+  const pathname = usePathname()
   const { locale, setLocale } = useContext(AdminLocaleContext)
   const copy = adminCopy[locale].shell
   const id = useId()
@@ -161,7 +197,8 @@ export function AdminSession({ role }: { role: Role }) {
   }
   return <div className="admin-session">
     <details className="admin-account-menu" ref={accountMenu} onKeyDown={event => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && accountMenu.current?.open) {
+        event.preventDefault()
         if (accountMenu.current) accountMenu.current.open = false
         accountMenu.current?.querySelector('summary')?.focus()
       }
@@ -188,7 +225,7 @@ export function AdminSession({ role }: { role: Role }) {
             <Button type="button" aria-pressed={locale === 'ar'} onClick={() => chooseLocale('ar')}>{copy.arabic}</Button>
           </div>
         </details>
-        <Link className="admin-account-option" href="/admin/profile" onClick={() => {
+        <Link className="admin-account-option" href="/admin/profile" aria-current={pathname === '/admin/profile' ? 'page' : undefined} onClick={() => {
           if (accountMenu.current) accountMenu.current.open = false
         }}>
           <StoreIcon name="account" /><span>{copy.profile}</span>

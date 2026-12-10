@@ -214,14 +214,15 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
   </section>
 }
 
-function VariantEditor({ variant, product, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix, canUpload }: {
-  variant: EditVariant; product: EditProduct; change: (value: EditVariant) => void; remove?: () => void;
+function VariantEditor({ variant, product, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix, canUpload, mediaBusy, onUploadChange }: {
+  variant: EditVariant; product: EditProduct; change: (patch: Partial<EditVariant>) => void; remove?: () => void;
   reviewVitaminC?: (approved: boolean) => void; reviewBlocked: boolean; fieldPrefix: string; canUpload: boolean;
+  mediaBusy: boolean; onUploadChange: (uploading: boolean) => void;
 }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
   const locale = useAdminLocale()
-  const patch = (state: Partial<EditVariant>) => change({ ...variant, ...state })
+  const patch = change
   const missing = missingVariantFields(variant)
   const vitaminEvidence = variant.vitaminCEvidence ?? { form: emptyCopy, concentration: 0, stabilityReference: '', claimsReference: '' }
   return <fieldset className="stack"><legend>{admin.variant} {variant.sku}</legend>
@@ -266,7 +267,7 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
         {variant.vitaminCReview ? tr('Withdraw Vitamin C approval') : tr('Approve Vitamin C for this SKU')}
       </Button>}
     </fieldset>}
-    <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} change={images => patch({ images })} />
+    <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} disabled={mediaBusy} onUploadChange={onUploadChange} change={images => patch({ images })} />
     {remove && <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'}
       title={tr('Remove this unsaved variant from the product?')} confirmLabel={admin.remove}
       cancelLabel={tr('Cancel')} onConfirm={remove}>
@@ -282,8 +283,10 @@ function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUp
   const [item, setItem] = useState(initial)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy || uploading) return
     setBusy(true)
     try { await request('/taxonomy', 'PUT', item); setMessage(admin.saved) }
     catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
@@ -292,10 +295,10 @@ function TaxonomyEditor({ initial, canUpload }: { initial: TaxonomyRecord; canUp
   return <form className="panel stack admin-record-form" onSubmit={save}>
       <Bilingual label={admin.title} value={item.label} onChange={label => setItem({ ...item, label })} />
       <Bilingual label={admin.description} value={item.intro} long onChange={intro => setItem({ ...item, intro })} />
-      <ImagesEditor fieldPrefix="image" single canUpload={canUpload} value={item.image ? [item.image] : []} change={images => setItem({ ...item, image: images.at(-1) })} />
+      <ImagesEditor fieldPrefix="image" single canUpload={canUpload} disabled={busy} onUploadChange={setUploading} value={item.image ? [item.image] : []} change={images => setItem(current => ({ ...current, image: images.at(-1) }))} />
       <NumberField label={admin.order} value={item.sortOrder} onChange={sortOrder => setItem({ ...item, sortOrder: sortOrder ?? 0 })} />
       <label className="inline"><input type="checkbox" checked={item.active} onChange={event => setItem({ ...item, active: event.target.checked })} />{admin.active}</label>
-      <div className="row"><Button type="submit" loading={busy}>{admin.saveTaxonomy}</Button></div><p role="status">{message}</p>
+      <div className="row"><Button type="submit" loading={busy} disabled={uploading}>{admin.saveTaxonomy}</Button></div><p role="status">{message}</p>
   </form>
 }
 
@@ -375,6 +378,10 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
   const [fieldIssues, setFieldIssues] = useState<FieldIssue[]>([])
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [pendingUploads, setPendingUploads] = useState(0)
+  function trackUpload(uploading: boolean) {
+    setPendingUploads(count => count + (uploading ? 1 : -1))
+  }
 
   useEffect(() => {
     if (!dirty) return
@@ -406,13 +413,13 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
     setPersisted(saved)
     setEntry(saved)
   }
-  function update(patch: Partial<EditProduct>) {
+  function update(patch: Partial<EditProduct> | ((product: EditProduct) => Partial<EditProduct>)) {
     setDirty(true)
-    setEntry(current => current && { ...current, product: { ...current.product, ...patch } })
+    setEntry(current => current && { ...current, product: { ...current.product, ...(typeof patch === 'function' ? patch(current.product) : patch) } })
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!entry || busy) return
+    if (!entry || busy || pendingUploads) return
     if (entry.product.variants.some(variant => missingVariantFields(variant).length)) {
       setFailed(true)
       setFieldIssues([])
@@ -437,7 +444,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
     } finally { setBusy(false) }
   }
   async function reviewVitaminC(variantId: string, approved: boolean) {
-    if (!entry || !entry.version || busy || dirty || role !== 'owner') return
+    if (!entry || !entry.version || busy || pendingUploads || dirty || role !== 'owner') return
     setBusy(true)
     setFailed(false)
     setNotice('')
@@ -625,7 +632,7 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           <NumberField fieldPath="product.servings" label={admin.servings} value={product.servings} onChange={servings => update({ servings })} />
           <FactsEditor fieldPrefix="product.facts" value={product.facts} change={facts => update({ facts })} />
         </fieldset>}
-        <fieldset className="stack"><legend>{tr('Product media')}</legend><ImagesEditor fieldPrefix="product.images" value={product.images} canUpload={role === 'owner'} change={images => update({ images })} /></fieldset>
+        <fieldset className="stack"><legend>{tr('Product media')}</legend><ImagesEditor fieldPrefix="product.images" value={product.images} canUpload={role === 'owner'} disabled={busy} onUploadChange={trackUpload} change={images => update({ images })} /></fieldset>
         {fieldIssues.length > 0 && <section className="admin-note" aria-label={tr('Fields needing attention')}>
           <h2>{tr('Check these fields')}</h2>
           <ul>{fieldIssues.map((issue, index) => <li key={`${issue.path}-${index}`}>
@@ -638,17 +645,18 @@ export function AdminCatalog({ initial, assignments, brands, tree, role, area, i
           </li>)}</ul>
         </section>}
         {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product} canUpload={role === 'owner'}
-          change={value => update({ variants: product.variants.map(item => item.id === variant.id ? value : item) })}
-          reviewBlocked={busy || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
+          mediaBusy={busy} onUploadChange={trackUpload}
+          change={patch => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, ...patch } : item) }))}
+          reviewBlocked={busy || pendingUploads > 0 || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
           reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined}
-          remove={persisted?.product.variants.some(item => item.id === variant.id) ? undefined : () =>
+          remove={pendingUploads > 0 || persisted?.product.variants.some(item => item.id === variant.id) ? undefined : () =>
             update({ variants: product.variants.filter(item => item.id !== variant.id) })} /></div>)}
       <div className="admin-save">
         <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? tr('Unsaved changes') : '')}</p>
         <div className="row">
           <IconAction icon="add" label={admin.addVariant} text={admin.addVariant} tooltip={false}
             onClick={() => update({ variants: [...product.variants, draftVariant()] })} />
-          <Button type="submit" loading={busy}>{busy ? tr('Saving…') : admin.save}</Button>
+          <Button type="submit" loading={busy} disabled={pendingUploads > 0}>{busy ? tr('Saving…') : admin.save}</Button>
         </div>
       </div>
     </form>

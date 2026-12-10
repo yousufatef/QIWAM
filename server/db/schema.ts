@@ -79,3 +79,10 @@ export const loginAttempts = pgTable('login_attempts', {
   ip: text().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 })
+
+export const adminPasswordResets = pgTable('admin_password_resets', {
+  userId: uuid('user_id').primaryKey().references(() => adminUsers.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenVersion: integer('token_version').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+})

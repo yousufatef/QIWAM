@@ -1,12 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { hash } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import app from '../server/app'
 import { SITE } from '../config/site'
 import { database } from '../server/db'
-import { adminUsers, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants } from '../server/db/schema'
+import { exportCatalogCsv, parseCatalogCsv } from '../server/modules/catalog/catalog-csv'
+import { adminUsers, catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants } from '../server/db/schema'
 import type { Product } from '../lib/catalog/types'
+
+vi.mock('next/server', () => ({ after: vi.fn() }))
 
 const url = process.env.QAWAM_CATALOG_TEST_DATABASE_URL
 if (url) {
@@ -19,6 +22,7 @@ if (url) {
 }
 
 const run = randomBytes(5).toString('hex')
+const fixtureBrand = 'owner-fixture-' + run
 let owner = ''
 let staff = ''
 const sku = (patch: Partial<Product['variants'][number]> = {}) => ({
@@ -33,14 +37,17 @@ function api(path: string, method = 'GET', body?: unknown, cookie = owner) {
 
 function product(slug: string, category = 'shampoo', type = 'everyday-shampoo', active = true): Product {
   return {
-    id: randomUUID(), slug, category, type, title: { en: 'Owner managed ' + slug, ar: 'منتج المالك' },
-    description: { en: 'Owner-entered description', ar: 'وصف المالك' }, images: [], goals: [], attributes: {}, facts: [],
+    id: randomUUID(), slug, category, type, brand: fixtureBrand, title: { en: 'Owner managed ' + slug, ar: 'منتج المالك' },
+    description: { en: 'Owner-entered description', ar: 'وصف المالك' },
+    images: [{ url: 'https://example.test/fixture.png', alt: { en: 'Fixture product', ar: 'منتج تجريبي' } }],
+    goals: [], attributes: {}, facts: [],
     featured: false, imported: false, sortOrder: 0, active, createdAt: new Date().toISOString(), variants: [],
   }
 }
 
 describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
   beforeAll(async () => {
+    await database().insert(catalogBrands).values({ slug: fixtureBrand, name: { en: 'Fixture brand', ar: 'علامة تجريبية' } })
     const password = randomBytes(16).toString('hex')
     const passwordHash = await hash(password, 4)
     for (const role of ['owner', 'staff'] as const) {
@@ -71,7 +78,9 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
 
     const exported = await api('/admin/catalog/export')
     expect(exported.status).toBe(200)
-    const csv = (await exported.text()).replace('"price":250', '"price":275')
+    const [edit] = parseCatalogCsv(await exported.text()).filter(item => item.product.slug === draft.slug)
+    edit.product.variants[0].price = 275
+    const csv = exportCatalogCsv([edit])
     const preview = await api('/admin/catalog/import', 'POST', { csv, dryRun: true })
     expect(preview.status).toBe(200)
     expect(await preview.json()).toMatchObject({ dryRun: true, items: [expect.objectContaining({ slug: draft.slug })] })
@@ -115,7 +124,7 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
     })
     expect(createdBrand.status).toBe(200)
 
-    const draft = product('owner-delete-product-' + run)
+    const draft = product('owner-delete-product-' + run, 'shampoo', 'everyday-shampoo', false)
     const variant = sku({ sku: 'OWNER-DELETE-' + run.toUpperCase(), active: false })
     const createdProduct = await api('/admin/products', 'PUT', {
       product: { ...draft, brand: brandSlug, variants: [variant] }, version: 0,

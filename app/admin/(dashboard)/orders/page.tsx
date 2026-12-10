@@ -1,57 +1,106 @@
 import Link from 'next/link'
-import { IconAction } from '@/components/store/icons'
+import { cookies } from 'next/headers'
+import { IconAction, StoreIcon } from '@/components/store/icons'
+import { adminCopy } from '@/components/admin/copy'
+import { OrderStatus } from '@/components/admin/order-status'
+import { Pagination } from '@/components/admin/pagination'
 import { money } from '@/lib/catalog/copy'
-import { egyptPhone, statuses, statusLabels } from '@/lib/commerce'
+import { statuses, statusLabels } from '@/lib/commerce'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { orderQuery } from '@/server/modules/commerce/schemas'
 import { listOrders, orderPageSize } from '@/server/modules/commerce/service'
-import { cookies } from 'next/headers'
-import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin()
-  const locale: AdminLocale = (await cookies()).get('qawam.admin.locale')?.value === 'ar' ? 'ar' : 'en'
+  const locale = (await cookies()).get('qawam.admin.locale')?.value === 'ar' ? 'ar' : 'en'
   const copy = adminCopy[locale].orders
-  const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' })
+  const ar = locale === 'ar'
+  const format = new Intl.NumberFormat(ar ? 'ar-EG' : 'en-EG')
+  const date = new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' })
   const parsed = orderQuery.safeParse(await searchParams)
   const options = parsed.success ? parsed.data : { page: 1 }
-  const { items, total, statusCounts } = await listOrders(options)
-  const { q, status, from, to, page } = options
-  const link = (target: number) => '/admin/orders?' + new URLSearchParams({
-    ...(q ? { q } : {}), ...(status ? { status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), page: String(target),
-  })
-  return <div className="stack">
-    <div className="admin-page-heading"><div><h1>{copy.title}</h1><p>{copy.description}</p></div></div>
-    <section className="commerce-status-counts" aria-label={copy.title}>
-      <h2>{locale === 'ar' ? 'الطلبات حسب الحالة' : 'Orders by status'}</h2>
-      <ul>{statuses.map(item => <li key={item}><span>{statusLabels[item][locale]}</span><strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(statusCounts[item])}</strong></li>)}</ul>
+  const { items, total, statusCounts, page } = await listOrders(options)
+  const { q, status, from, to, sort } = options
+  const query = (target: number, state = status) => {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (state) params.set('status', state)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    if (sort && sort !== 'newest') params.set('sort', sort)
+    if (target > 1) params.set('page', String(target))
+    return params.size ? '/admin/orders?' + params : '/admin/orders'
+  }
+  const activeFilters = [q, status, from, to, sort && sort !== 'newest'].filter(Boolean).length
+  const resultPages = Math.max(1, Math.ceil(total / orderPageSize))
+  const openOrder = ar ? 'عرض الطلب' : 'View order'
+  const actions = ar ? 'الإجراءات' : 'Actions'
+  const countTitle = ar ? 'الطلبات حسب الحالة' : 'Orders by status'
+  return <div className="stack admin-orders">
+    <header className="admin-page-heading"><div><h1>{copy.title}</h1><p>{copy.description}</p></div></header>
+    <section className="commerce-status-counts" aria-label={countTitle}>
+      <h2>{countTitle}</h2>
+      <ul>{statuses.map(item => <li key={item}><Link href={query(1, item)} aria-current={status === item ? 'true' : undefined}>
+        <OrderStatus status={item} locale={locale} /><strong>{format.format(statusCounts[item])}</strong>
+      </Link></li>)}</ul>
     </section>
-    <form className="panel controls">
-      <label>{copy.numberNamePhone}<input type="search" name="q" defaultValue={q} maxLength={100} /></label>
-      <label>{copy.status}<select name="status" defaultValue={status ?? ''}><option value="">{copy.allStatuses}</option>
-        {statuses.map(item => <option key={item} value={item}>{statusLabels[item][locale]}</option>)}</select></label>
-      <label>{copy.from}<input type="date" name="from" defaultValue={from} /></label>
-      <label>{copy.through}<input type="date" name="to" defaultValue={to} /></label>
-      <IconAction icon="filter" label={copy.filter} text={copy.filter} tooltip={false} variant="primary" type="submit" />
-      <Link href="/admin/orders">{copy.clear}</Link>
+    <form className="panel stack admin-order-filters" action="/admin/orders" key={JSON.stringify(options)}>
+      <div className="admin-list-controls">
+        <div className="stack admin-order-search">
+          <label htmlFor="order-search">{copy.numberNamePhone}</label>
+          <div className="admin-table-search"><StoreIcon name="search" />
+            <input id="order-search" type="search" name="q" defaultValue={q} maxLength={100} dir="auto" />
+          </div>
+        </div>
+        <label>{copy.status}<select name="status" defaultValue={status ?? ''}><option value="">{copy.allStatuses}</option>
+          {statuses.map(item => <option key={item} value={item}>{statusLabels[item][locale]}</option>)}
+        </select></label>
+        <label>{copy.from}<input type="date" name="from" defaultValue={from} /></label>
+        <label>{copy.through}<input type="date" name="to" defaultValue={to} /></label>
+        <label>{ar ? 'الترتيب' : 'Sort by'}<select name="sort" defaultValue={sort ?? 'newest'}>
+          <option value="newest">{ar ? 'الأحدث أولًا' : 'Newest first'}</option>
+          <option value="oldest">{ar ? 'الأقدم أولًا' : 'Oldest first'}</option>
+          <option value="total-high">{ar ? 'الأعلى إجماليًا' : 'Highest total'}</option>
+          <option value="total-low">{ar ? 'الأقل إجماليًا' : 'Lowest total'}</option>
+        </select></label>
+      </div>
+      <div className="row admin-filter-actions">
+        <IconAction icon="filter" label={copy.filter} text={copy.filter} tooltip={false} variant="primary" type="submit" />
+        {(activeFilters > 0 || !parsed.success) && <Link className="q-button q-button--secondary" href="/admin/orders">{copy.clear}</Link>}
+        {activeFilters > 0 && <span className="admin-chip admin-chip-active">
+          {ar ? 'عوامل التصفية والترتيب المطبقة' : 'Active filters and sorting'} · {format.format(activeFilters)}
+        </span>}
+      </div>
     </form>
-    {!parsed.success && <p role="alert">{copy.invalidFilters}</p>}
-    <p role="status">{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(total)} {total === 1 && locale === 'en' ? copy.order : copy.orders}</p>
-    {items.length ? <div role="region" aria-label={copy.title} tabIndex={0} className="panel scroll admin-table">
-      <table><caption>{copy.caption}</caption>
-        <thead><tr>{[copy.order, copy.customer, copy.placed, copy.status, copy.total].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-        <tbody>{items.map(order => <tr key={order.id}>
-          <th scope="row"><Link href={'/admin/orders/' + order.number}>{order.number}</Link></th>
-          <td><bdi>{order.customerName}</bdi><br /><small>{egyptPhone(order.phone)}</small></td><td>{date.format(order.createdAt)}</td>
-          <td><span className="admin-chip">{statusLabels[order.status][locale]}</span></td><td>{money(order.total, locale)}</td>
-        </tr>)}</tbody>
-      </table>
-    </div> : <p className="panel">{copy.empty}</p>}
-    {total > orderPageSize && <nav aria-label={copy.pages}>
-      {page > 1 && <IconAction icon="chevron-left" href={link(page - 1)} label={copy.previous + ' ' + copy.orders} text={copy.previous}
-        tooltip={false} variant="quiet" className="icon-action--previous" />}
-      {page * orderPageSize < total && <IconAction icon="chevron-right" href={link(page + 1)} label={copy.next + ' ' + copy.orders} text={copy.next}
-        tooltip={false} variant="quiet" className="icon-action--next" />}
-    </nav>}
+    {!parsed.success && <p className="error" role="alert">{copy.invalidFilters}</p>}
+    <section className="stack admin-order-results" aria-label={copy.caption}>
+      <p role="status">{format.format(total)} {total === 1 && !ar ? copy.order : copy.orders}</p>
+      {items.length ? <div role="region" aria-label={copy.caption} tabIndex={0} className="panel scroll admin-table admin-orders-table">
+        <table role="table"><caption>{copy.caption}</caption>
+          <thead role="rowgroup"><tr role="row">
+            {[ar ? 'رقم الطلب' : 'Order number', copy.customer, copy.placed, copy.status, copy.total, actions]
+              .map(label => <th role="columnheader" key={label} scope="col">{label}</th>)}
+          </tr></thead>
+          <tbody role="rowgroup">{items.map(order => {
+            const href = '/admin/orders/' + order.number
+            return <tr key={order.id} role="row">
+              <th scope="row" role="rowheader"><Link href={href}><bdi>{order.number}</bdi></Link></th>
+              <td role="cell" className="admin-order-customer" data-label={copy.customer}>
+                <strong><bdi>{order.customerName}</bdi></strong><small><bdi>{order.phone}</bdi></small></td>
+              <td role="cell" data-label={copy.placed}><time dateTime={order.createdAt.toISOString()}>{date.format(order.createdAt)}</time></td>
+              <td role="cell" className="admin-order-status-cell"><OrderStatus status={order.status} locale={locale} /></td>
+              <td role="cell" className="admin-order-total" data-label={copy.total}><strong><bdi>{money(order.total, locale)}</bdi></strong></td>
+              <td role="cell" className="admin-order-view"><IconAction icon="external-link" href={href} label={openOrder + ' ' + order.number}
+                text={openOrder} tooltip={false} variant="quiet" /></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div> : <div className="panel admin-empty-list">
+        <p>{activeFilters ? copy.empty : ar ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}</p>
+        {!!activeFilters && <Link href="/admin/orders">{copy.clear}</Link>}
+      </div>}
+      <Pagination page={page} pageCount={resultPages} previous={copy.previous} next={copy.next} label={copy.pages}
+        previousHref={page > 1 ? query(page - 1) : undefined} nextHref={page < resultPages ? query(page + 1) : undefined} />
+    </section>
   </div>
 }
