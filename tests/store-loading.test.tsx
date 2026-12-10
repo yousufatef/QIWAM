@@ -14,7 +14,7 @@ import { ui } from '../lib/catalog/copy'
 import { CompareSkeleton, ProductDetailsSkeleton } from '../components/store/loading-state'
 
 describe('Storefront route loading state', () => {
-  it('renders a spinner icon with an accessible English status label', () => {
+  it('renders a skeleton with an accessible English busy label', () => {
     route.pathname = '/products'
     const html = renderToStaticMarkup(<Loading />)
 
@@ -22,7 +22,7 @@ describe('Storefront route loading state', () => {
     expect(html).toContain('role="status"')
     expect(html).toContain(`aria-label="${ui.loading.en}"`)
     expect(html).not.toContain(`>${ui.loading.en}<`)
-    expect(html).toContain('class="q-spinner"')
+    expect(html).toContain('storefront-skeleton')
     expect(html).not.toContain('loading-grid')
   })
 

@@ -1,6 +1,25 @@
 @use './tokens' as tokens;
 
 .commerce-page { max-inline-size: var(--container-commerce); }
+.checkout-shell { max-inline-size: 72rem; margin-inline: auto; }
+.checkout-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-block:.5rem 1rem; border-block-end:1px solid var(--line); }
+.checkout-header .wordmark { inline-size:7.5rem; }
+.checkout-layout { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(18rem,.9fr); gap:1.25rem; align-items:start; }
+.checkout-fields { gap:.8rem; }
+.checkout-section { min-inline-size:0; border:1px solid var(--line); border-radius:.65rem; padding:1rem; gap:.7rem; }
+.checkout-section legend { display:flex; align-items:center; gap:.55rem; padding-inline:.4rem; font-weight:750; }
+.checkout-section legend span { display:grid; place-items:center; inline-size:1.55rem; block-size:1.55rem; border-radius:50%; background:var(--accent-soft); }
+.checkout-section p { margin:0; }
+.checkout-delivery-info { display:block; }
+.checkout-summary { position:sticky; inset-block-start:1rem; }
+.checkout-mobile-summary { display:none; }
+.checkout-promo > div { display:flex; gap:.5rem; }
+.checkout-quote-products { list-style:none; padding:0; margin:0; }
+.checkout-quote-products li { display:flex; align-items:center; gap:.65rem; padding-block:.5rem; border-block-end:1px solid var(--line); }
+.checkout-quote-products img { inline-size:3.5rem; block-size:3.5rem; object-fit:cover; border-radius:.4rem; }
+.checkout-quote-products span { flex:1; }
+.checkout-quote-products small { display:block; }
+body:has(.checkout-shell) .store-header, body:has(.checkout-shell) .store-footer { display:none; }
 .commerce-page > a { width: fit-content; }
 .commerce-page h1 { margin-block: 0 .4rem; }
 .commerce-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: 1.3rem; }
@@ -23,6 +42,11 @@
 .tracking-again { width: fit-content; }
 .order-timeline time { color: var(--muted); }
 @media (max-width: tokens.$breakpoint-mobile) {
+  .checkout-layout { grid-template-columns:minmax(0,1fr); }
+  .checkout-summary { position:static; }
+  .checkout-summary > h2 { display:none; }
+  .checkout-mobile-summary { display:block; order:-1; }
+  .checkout-mobile-summary summary { display:flex; justify-content:space-between; font-weight:750; }
   .commerce-grid { grid-template-columns: minmax(0, 1fr); }
   .checkout-summary { position: static; }
 }

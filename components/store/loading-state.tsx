@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Spinner } from '../shared/spinner'
 
 export function Skeleton({ className = '' }: { className?: string }) {
   return <span className={'storefront-skeleton ' + className} aria-hidden="true" />
@@ -65,7 +64,10 @@ export function WishlistSkeleton({ label, slugs }: { label: string; slugs: strin
 }
 
 export function PageLoader({ label }: { label: string }) {
-  return <div className="store-route-loading" aria-busy="true">
-    <Spinner label={label} showLabel={false} className="store-route-spinner" />
-  </div>
+  return <LoadingState label={label} className="store-route-loading">
+    <div className="route-loading-content" aria-hidden="true">
+      <Skeleton className="route-skeleton-title" />
+      <div className="route-loading-columns"><Skeleton className="route-loading-block" /><Skeleton className="route-loading-block" /></div>
+    </div>
+  </LoadingState>
 }
