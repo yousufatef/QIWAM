@@ -1,22 +1,22 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { pathFor, ui } from '@/lib/catalog/copy'
-import { defaultVariant, inStock, localized, sale } from '@/lib/catalog/rules'
+import { defaultVariant, inStock, sale } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { ProductCard } from './product-card'
+import { DepartmentCarousel } from './department-carousel'
 import { StoreIcon } from './icons'
-import { RecentlyViewed } from './recently-viewed'
 
 const copy = {
   en: {
     hero: 'Care for every day', description: 'Beauty, personal care, and sports nutrition for your daily routine.',
-    shop: 'Shop products', heroAlt: 'Wellness and personal care packaging on sunlit stone',
+    shop: 'Shop all', heroAlt: 'Wellness and personal care packaging on sunlit stone',
     departments: 'Shop by department', featured: 'Featured products', all: 'View all products',
   },
   ar: {
     hero: 'عناية لكل يوم', description: 'منتجات الجمال والعناية الشخصية والتغذية الرياضية لروتينك اليومي.',
-    shop: 'تسوّق المنتجات', heroAlt: 'عبوات للعناية والعافية على حجر مضاء بأشعة الشمس',
+    shop: 'تسوّق الكل', heroAlt: 'عبوات للعناية والعافية على حجر مضاء بأشعة الشمس',
     departments: 'تسوّق حسب القسم', featured: 'منتجات مختارة', all: 'عرض كل المنتجات',
   },
 }
@@ -42,13 +42,8 @@ export async function Home({ locale }: { locale: Locale }) {
       <Image className="hero-image" src="/brand/qawam-editorial.webp" alt={t.heroAlt} width={1440} height={960}
         sizes="(max-width: 768px) 92vw, (max-width: 1440px) 49vw, 700px" preload />
     </section>
-    <section aria-labelledby="departments" className="home-section">
-      <h2 id="departments">{t.departments}</h2>
-      <div className="department-grid">{departments.map(department => <Link className="department-tile" key={department.code}
-        data-department={department.code} href={pathFor(locale, '/departments/' + department.code)}>
-        <strong>{localized(department.label, locale)}</strong>
-        <StoreIcon name={locale === 'ar' ? 'chevron-left' : 'chevron-right'} />
-      </Link>)}</div>
+    <section aria-label={t.departments} className="home-section">
+      <DepartmentCarousel departments={departments} locale={locale} heading={t.departments} />
     </section>
     {featured.length > 0 && <section className="home-section">
       <div className="section-heading"><h2>{t.featured}</h2><Link href={pathFor(locale, '/products')}>{t.all}</Link></div>
@@ -57,6 +52,5 @@ export async function Home({ locale }: { locale: Locale }) {
         return variant ? [<ProductCard key={product.id} product={product} variant={variant} locale={locale} brand={brands.find(brand => brand.slug === product.brand)?.name} />] : []
       })}</div>
     </section>}
-    <RecentlyViewed locale={locale} />
   </div>
 }

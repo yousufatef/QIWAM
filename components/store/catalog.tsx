@@ -40,7 +40,10 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
   const offers = section === 'offers'
   const t = locale === 'ar'
     ? { shop: 'تسوّق كل المنتجات', search: 'نتائج البحث عن', offers: 'تسوّق التخفيضات الحالية', upTo: 'وفّر حتى', deals: 'تصفّح العروض' }
-    : { shop: 'Shop all products', search: 'Results for', offers: 'Explore current markdowns', upTo: 'Save up to', deals: 'Shop the offers' }
+    : { shop: 'Shop all', search: 'Results for', offers: 'Explore current markdowns', upTo: 'Save up to', deals: 'Shop the offers' }
+  const shopDescription = locale === 'ar'
+    ? 'منتجات مختارة للعناية والجمال والعافية، لكل يوم.'
+    : 'Thoughtful essentials for beauty, wellness and everyday care.'
   const maximumDiscount = offers ? results.reduce((maximum, { product, variant }) => {
     if (product.previewOnly || !inStock(variant) || !sale(variant)) return maximum
     return Math.max(maximum, (variant.compareAt - variant.price) / variant.compareAt)
@@ -60,10 +63,11 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
   const intro = (mode === 'department' || mode === 'category') && tree.find(record => record.code === slug && record.kind === mode && record.active)
   const links = mode === 'department' ? activeCategories.filter(category => categories[category.code]?.department === slug) : []
   return <div className="catalog-page">
-    <header className={'catalog-heading' + (intro ? ' catalog-heading--department' : '') + (offers ? ' catalog-heading--offers' : '')}>
+    <header className={'catalog-heading' + (!section && !selection.q ? ' catalog-heading--all' : '') + (intro ? ' catalog-heading--department' : '') + (offers ? ' catalog-heading--offers' : '')}>
       <div>
         {section && !offers && <Link href={browse} className="catalog-parent">{ui.catalog[locale]}</Link>}
         <h1>{selection.q && !section ? <>{t.search} <bdi>“{selection.q}”</bdi></> : title}</h1>
+        {!section && !selection.q && <p>{shopDescription}</p>}
         {selection.q && section && <p>{t.search} <bdi>“{selection.q}”</bdi></p>}
         {offers && !selection.q && <p>{t.offers}</p>}
         {offers && results.length > 0 && <a className="button offer-browse" href="#catalog-results">{t.deals}<StoreIcon name="chevron-down" /></a>}
@@ -73,6 +77,7 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
         <Link href={pathFor(locale, '/categories') + listingQuery(selection)}>{ui.categories[locale]}</Link>
         <Link href={pathFor(locale, '/brands') + listingQuery(selection)}>{ui.brands[locale]}</Link>
       </nav>}
+      {!section && !selection.q && <Image className="catalog-editorial-image" src="/brand/qawam-editorial.webp" alt="" width={720} height={480} sizes="(max-width: 700px) 100vw, 40vw" />}
       {intro && intro.image && <Image src={intro.image.url} alt={localized(intro.image.alt, locale)} width={520} height={220} loading="eager" unoptimized />}
       {maximumDiscount >= .01 && <div className="offer-savings">
         <StoreIcon name="tag" /><span>{t.upTo}</span>

@@ -4,7 +4,7 @@ import { localized } from './rules'
 
 export const ui = {
   loading: copy('Loading…', 'جارٍ التحميل…'),
-  catalog: copy('Catalog', 'الكتالوج'), compare: copy('Compare', 'قارن'), departments: copy('Departments', 'الأقسام'),
+  catalog: copy('Shop all', 'تسوّق الكل'), compare: copy('Compare', 'قارن'), departments: copy('Departments', 'الأقسام'),
   empty: copy('No products available for this selection.', 'لا توجد منتجات متاحة لهذا الاختيار.'),
   all: copy('All', 'الكل'), category: copy('Category', 'الفئة'), brand: copy('Brand', 'العلامة التجارية'),
   categories: copy('Browse categories', 'تصفح الفئات'), brands: copy('Browse brands', 'تصفح العلامات التجارية'),
