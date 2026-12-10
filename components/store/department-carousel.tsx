@@ -168,9 +168,6 @@ export function DepartmentCarousel({ departments, locale, heading, counts }: {
   })
 
   return <div className="department-carousel">
-    <div className="department-carousel-heading">
-      <div><h2>{heading}</h2></div>
-    </div>
     <div className="department-carousel-stage" ref={stage}>
       {departments.length > 1 && <div className="department-carousel-controls" aria-label={labels[locale].controls}>
         <button type="button" onClick={() => move('previous')} aria-label={labels[locale].previous}>

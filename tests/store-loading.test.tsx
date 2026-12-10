@@ -14,6 +14,19 @@ import { ui } from '../lib/catalog/copy'
 import { CompareSkeleton, ProductDetailsSkeleton } from '../components/store/loading-state'
 
 describe('Storefront route loading state', () => {
+  it.each([['/', 'en'], ['/_en', 'en'], ['/ar', 'ar']] as const)(
+    'renders the localized logo while %s loads',
+    (pathname, locale) => {
+      route.pathname = pathname
+      const html = renderToStaticMarkup(<Loading />)
+
+      expect(html).toContain('class="home-loading"')
+      expect(html).toContain(`aria-label="${ui.loading[locale]}"`)
+      expect(html).toContain(`class="home-loading-logo" lang="${locale}" aria-hidden="true"`)
+      expect(html).not.toMatch(/q-spinner|storefront-skeleton/)
+    },
+  )
+
   it('renders a skeleton with an accessible English busy label', () => {
     route.pathname = '/products'
     const html = renderToStaticMarkup(<Loading />)
@@ -26,7 +39,7 @@ describe('Storefront route loading state', () => {
     expect(html).not.toContain('loading-grid')
   })
 
-  it('localizes the spinner status for Arabic routes', () => {
+  it('localizes the skeleton status for Arabic routes', () => {
     route.pathname = '/ar/products'
     const html = renderToStaticMarkup(<Loading />)
 

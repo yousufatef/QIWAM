@@ -1,6 +1,8 @@
 import { notFound, redirect } from 'next/navigation'
+import { Suspense } from 'react'
 import type { Query } from '@/components/store/catalog'
 import { Home } from '@/components/store/home'
+import { HomeLoader } from '@/components/store/loading-state'
 import { pathFor, storefrontLocale, ui } from '@/lib/catalog/copy'
 import { catalogMetadata } from '@/lib/catalog/metadata'
 
@@ -21,5 +23,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     for (const item of Array.isArray(value) ? value : value ? [value] : []) search.append(key, item)
   }
   if (search.size) redirect(pathFor(locale, '/products') + '?' + search)
-  return <Home locale={locale} />
+  return <div className="home-entry">
+    <HomeLoader locale={locale} label={ui.loading[locale]} />
+    <Suspense fallback={null}>
+      <Home locale={locale} />
+    </Suspense>
+  </div>
 }

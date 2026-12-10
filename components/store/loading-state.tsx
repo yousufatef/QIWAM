@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Locale } from '@/lib/catalog/types'
 
 export function Skeleton({ className = '' }: { className?: string }) {
   return <span className={'storefront-skeleton ' + className} aria-hidden="true" />
@@ -69,5 +70,11 @@ export function PageLoader({ label }: { label: string }) {
       <Skeleton className="route-skeleton-title" />
       <div className="route-loading-columns"><Skeleton className="route-loading-block" /><Skeleton className="route-loading-block" /></div>
     </div>
+  </LoadingState>
+}
+
+export function HomeLoader({ locale, label }: { locale: Locale; label: string }) {
+  return <LoadingState label={label} className="home-loading">
+    <span className="home-loading-logo" lang={locale} aria-hidden="true" />
   </LoadingState>
 }
