@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { governorates } from '../config/delivery'
 
@@ -12,6 +13,15 @@ vi.mock('@/config/site', () => import('../config/site'))
 vi.mock('@/config/admin-areas', () => import('../config/admin-areas'))
 vi.mock('@/components/shared/button', () => import('../components/shared/button'))
 vi.mock('@/components/store/icons', () => import('../components/store/icons'))
+vi.mock('../components/admin/table-ui', async importOriginal => {
+  const table = await importOriginal<typeof import('../components/admin/table-ui')>()
+  return {
+    ...table,
+    // Render the supplied actions so these server-rendered tests can inspect their destinations.
+    AdminRowActions: ({ children }: { children: ReactNode }) => <div className="admin-row-actions">{children}</div>,
+    AdminRowLink: ({ href, text }: { href: string; text: string }) => <a href={href}>{text}</a>,
+  }
+})
 
 import { DeliveryForm, DeliveryList, PromotionForm, PromotionList } from '../components/admin/commerce-settings'
 import { AdminPreferencesProvider } from '../components/admin/navigation'

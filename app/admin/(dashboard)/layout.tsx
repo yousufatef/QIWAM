@@ -1,3 +1,4 @@
+import '@/styles/dashboard.css'
 import type { ReactNode } from 'react'
 import { AdminMobileNavigation, AdminPreferencesProvider, AdminSidebar } from '@/components/admin/navigation'
 import { requireAdmin } from '@/server/modules/auth/admin-page'

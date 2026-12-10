@@ -1,0 +1,14 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/admin";
+
+.admin-field-grid {
+  @apply grid grid-cols-1 items-start gap-5;
+}
+
+@media (width > 40rem) {
+  .admin-field-grid {
+    @apply grid-cols-2;
+  }
+}

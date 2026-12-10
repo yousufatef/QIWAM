@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { cookies } from 'next/headers'
-import { IconAction, StoreIcon } from '@/components/store/icons'
+import { StoreIcon } from '@/components/store/icons'
 import { adminCopy } from '@/components/admin/copy'
+import { AdminQueryFilter, AdminRowActions, AdminRowLink } from '@/components/admin/table-ui'
 import { OrderStatus } from '@/components/admin/order-status'
 import { Pagination } from '@/components/admin/pagination'
 import { money } from '@/lib/catalog/copy'
@@ -44,37 +45,33 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <OrderStatus status={item} locale={locale} /><strong>{format.format(statusCounts[item])}</strong>
       </Link></li>)}</ul>
     </section>
-    <form className="panel stack admin-order-filters" action="/admin/orders" key={JSON.stringify(options)}>
-      <div className="admin-list-controls">
-        <div className="stack admin-order-search">
-          <label htmlFor="order-search">{copy.numberNamePhone}</label>
-          <div className="admin-table-search"><StoreIcon name="search" />
-            <input id="order-search" type="search" name="q" defaultValue={q} maxLength={100} dir="auto" />
-          </div>
+    <form id="admin-order-query" className="admin-table-toolbar" action="/admin/orders" key={JSON.stringify(options)}>
+      <label className="admin-table-search">
+        <StoreIcon name="search" />
+        <span className="visually-hidden">{copy.numberNamePhone}</span>
+        <input type="search" name="q" placeholder={copy.numberNamePhone} defaultValue={q} maxLength={100} dir="auto" />
+      </label>
+      <AdminQueryFilter label={ar ? 'تصفية' : 'Filter'} applyLabel={ar ? 'تطبيق' : 'Apply'} formId="admin-order-query"
+        applied={{ status, from, to, sort: sort === 'newest' ? undefined : sort }}>
+        <div className="admin-filter-fields">
+          <label>{copy.status}<select form="admin-order-query" name="status" defaultValue={status ?? ''}><option value="">{copy.allStatuses}</option>
+            {statuses.map(item => <option key={item} value={item}>{statusLabels[item][locale]}</option>)}
+          </select></label>
+          <label>{copy.from}<input form="admin-order-query" type="date" name="from" defaultValue={from} /></label>
+          <label>{copy.through}<input form="admin-order-query" type="date" name="to" defaultValue={to} /></label>
+          <label>{ar ? 'الترتيب' : 'Sort by'}<select form="admin-order-query" name="sort" defaultValue={sort ?? 'newest'}>
+            <option value="newest">{ar ? 'الأحدث أولًا' : 'Newest first'}</option>
+            <option value="oldest">{ar ? 'الأقدم أولًا' : 'Oldest first'}</option>
+            <option value="total-high">{ar ? 'الأعلى إجماليًا' : 'Highest total'}</option>
+            <option value="total-low">{ar ? 'الأقل إجماليًا' : 'Lowest total'}</option>
+          </select></label>
         </div>
-        <label>{copy.status}<select name="status" defaultValue={status ?? ''}><option value="">{copy.allStatuses}</option>
-          {statuses.map(item => <option key={item} value={item}>{statusLabels[item][locale]}</option>)}
-        </select></label>
-        <label>{copy.from}<input type="date" name="from" defaultValue={from} /></label>
-        <label>{copy.through}<input type="date" name="to" defaultValue={to} /></label>
-        <label>{ar ? 'الترتيب' : 'Sort by'}<select name="sort" defaultValue={sort ?? 'newest'}>
-          <option value="newest">{ar ? 'الأحدث أولًا' : 'Newest first'}</option>
-          <option value="oldest">{ar ? 'الأقدم أولًا' : 'Oldest first'}</option>
-          <option value="total-high">{ar ? 'الأعلى إجماليًا' : 'Highest total'}</option>
-          <option value="total-low">{ar ? 'الأقل إجماليًا' : 'Lowest total'}</option>
-        </select></label>
-      </div>
-      <div className="row admin-filter-actions">
-        <IconAction icon="filter" label={copy.filter} text={copy.filter} tooltip={false} variant="primary" type="submit" />
-        {(activeFilters > 0 || !parsed.success) && <Link className="q-button q-button--secondary" href="/admin/orders">{copy.clear}</Link>}
-        {activeFilters > 0 && <span className="admin-chip admin-chip-active">
-          {ar ? 'عوامل التصفية والترتيب المطبقة' : 'Active filters and sorting'} · {format.format(activeFilters)}
-        </span>}
-      </div>
+      </AdminQueryFilter>
+      {(activeFilters > 0 || !parsed.success) && <Link className="q-button q-button--secondary" href="/admin/orders">{copy.clear}</Link>}
+      <span className="admin-table-count" role="status">{format.format(total)} {total === 1 && !ar ? copy.order : copy.orders}</span>
     </form>
     {!parsed.success && <p className="error" role="alert">{copy.invalidFilters}</p>}
     <section className="stack admin-order-results" aria-label={copy.caption}>
-      <p role="status">{format.format(total)} {total === 1 && !ar ? copy.order : copy.orders}</p>
       {items.length ? <div role="region" aria-label={copy.caption} tabIndex={0} className="panel scroll admin-table admin-orders-table">
         <table role="table"><caption>{copy.caption}</caption>
           <thead role="rowgroup"><tr role="row">
@@ -90,8 +87,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <td role="cell" data-label={copy.placed}><time dateTime={order.createdAt.toISOString()}>{date.format(order.createdAt)}</time></td>
               <td role="cell" className="admin-order-status-cell"><OrderStatus status={order.status} locale={locale} /></td>
               <td role="cell" className="admin-order-total" data-label={copy.total}><strong><bdi>{money(order.total, locale)}</bdi></strong></td>
-              <td role="cell" className="admin-order-view"><IconAction icon="external-link" href={href} label={openOrder + ' ' + order.number}
-                text={openOrder} tooltip={false} variant="quiet" /></td>
+              <td role="cell" className="admin-order-view"><AdminRowActions label={actions}><AdminRowLink icon="external-link" href={href}
+                label={openOrder + ' ' + order.number} text={openOrder} /></AdminRowActions></td>
             </tr>
           })}</tbody>
         </table>

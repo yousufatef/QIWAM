@@ -10,13 +10,15 @@ type ConfirmDialogProps = {
   cancelLabel: string
   dir?: 'ltr' | 'rtl' | 'auto'
   onConfirm: () => void
+  initiallyOpen?: boolean
+  onDismiss?: () => void
   children: (open: () => void) => ReactNode
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, dir, onConfirm, children }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, dir, onConfirm, initiallyOpen = false, onDismiss, children }: ConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen] = useState(initiallyOpen)
 
   useEffect(() => {
     const element = dialog.current
@@ -34,7 +36,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
     {children(() => setIsOpen(true))}
     <dialog ref={dialog} className="admin-confirm-dialog" aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined} dir={dir}
-      onCancel={() => setIsOpen(false)} onClose={() => setIsOpen(false)}>
+      onCancel={() => setIsOpen(false)} onClose={() => { setIsOpen(false); onDismiss?.() }}>
       <div className="stack">
         <h2 id={`${id}-title`}>{title}</h2>
         {description && <p id={`${id}-description`}>{description}</p>}

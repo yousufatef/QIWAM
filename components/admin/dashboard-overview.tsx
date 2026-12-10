@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { IconAction } from '@/components/store/icons'
 import { Pagination } from './pagination'
-import { AdminRowActions, AdminTableFilter, AdminTableSearch } from './table-ui'
+import { AdminRowActions, AdminRowLink, AdminTableFilter, AdminTableSearch, type AdminFilterValues } from './table-ui'
 import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
 
 type DashboardProduct = { slug: string; title: { en: string; ar: string }; category: { en: string; ar: string }; variants: number; active: boolean }
@@ -17,12 +17,12 @@ export function DashboardOverview({ products, published, variants, departments, 
   const locale = useAdminLocale()
   const tr = useAdminText()
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
+  const [filters, setFilters] = useState<AdminFilterValues>({})
   const [page, setPage] = useState(1)
   const pageSize = 8
   const search = query.trim().toLocaleLowerCase()
   const filteredProducts = recentProducts.filter(item =>
-    (!status || item.active === (status === 'published')) &&
+    (!filters.status?.length || filters.status.includes(item.active ? 'published' : 'draft')) &&
     [item.title.en, item.title.ar, item.category.en, item.category.ar, item.slug]
       .some(value => value.toLocaleLowerCase().includes(search)))
   const pageCount = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
@@ -54,10 +54,11 @@ export function DashboardOverview({ products, published, variants, departments, 
         <div className="admin-table-toolbar">
           <AdminTableSearch label={tr('Search records')} placeholder={tr('Search records')} value={query}
             onChange={value => { setQuery(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
-          <AdminTableFilter label={tr('Filter')} fieldLabel={recordsCopy.publicationStatus} value={status}
-            options={[{ value: '', label: recordsCopy.allStatuses }, { value: 'published', label: recordsCopy.published },
-              { value: 'draft', label: recordsCopy.draft }]}
-            onChange={value => { setStatus(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
+          <AdminTableFilter label={tr('Filter')} applyLabel={tr('Apply')} values={filters}
+            groups={[{ key: 'status', label: recordsCopy.publicationStatus, options: [
+              { value: 'published', label: recordsCopy.published }, { value: 'draft', label: recordsCopy.draft }] }]}
+            onChange={value => { setFilters(value); setPage(1) }} />
+          <span className="admin-table-count">{new Intl.NumberFormat(locale).format(filteredProducts.length)}</span>
         </div>
         {filteredProducts.length === 0 ? <p className="panel" role="status">{recordsCopy.noMatches}</p> : <>
         <div className="admin-table" role="region" tabIndex={0} aria-label={copy.recentProducts}>
@@ -69,8 +70,8 @@ export function DashboardOverview({ products, published, variants, departments, 
               <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(item.variants)}</td>
               <td><span className={'admin-chip ' + (item.active ? 'admin-chip-active' : '')}>{item.active ? copy.published : copy.draft}</span></td>
               <td><AdminRowActions label={tr('More actions')}>
-                <IconAction icon="edit" href={'/admin/products/' + encodeURIComponent(item.slug)} label={copy.edit + ' ' + item.title[locale]}
-                  text={copy.edit} tooltip={false} variant="quiet" />
+                <AdminRowLink icon="edit" href={'/admin/products/' + encodeURIComponent(item.slug)} label={copy.edit + ' ' + item.title[locale]}
+                  text={copy.edit} />
               </AdminRowActions></td>
             </tr>)}</tbody>
           </table>

@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { AdminConfirmAction, AdminRowActions, AdminTableFilter, AdminTableSearch } from '../components/admin/table-ui'
-import { IconAction } from '../components/store/icons'
+import { AdminConfirmAction, AdminRowActions, AdminRowLink, AdminTableFilter, AdminTableSearch } from '../components/admin/table-ui'
 
 vi.mock('@/components/store/icons', () => import('../components/store/icons'))
+vi.mock('../components/admin/navigation', () => ({ useAdminLocale: () => 'en' }))
 
 describe('shared Admin table UI', () => {
   it('renders a localized search control with a programmatic label and RTL support', () => {
@@ -16,29 +16,30 @@ describe('shared Admin table UI', () => {
     expect(html).toContain('placeholder="Find a record"')
   })
 
-  it('renders the compact filter disclosure with an accessible labelled select', () => {
+  it('renders a collapsed, localized filter trigger with applied state', () => {
     const html = renderToStaticMarkup(
-      <AdminTableFilter label="Filter" fieldLabel="Publication status" value="draft"
-        options={[{ value: '', label: 'All statuses' }, { value: 'draft', label: 'Draft' }]}
+      <AdminTableFilter label="Filter" applyLabel="Apply" values={{ status: ['draft'] }}
+        groups={[{ key: 'status', label: 'Publication status', options: [{ value: 'draft', label: 'Draft' }] }]}
         onChange={() => undefined} dir="rtl" />,
     )
-    expect(html).toContain('class="admin-table-filter" dir="rtl"')
-    expect(html).toContain('<summary class="admin-table-filter-trigger"')
-    expect(html).toMatch(/aria-controls="[^"]+-panel"/)
-    expect(html).toContain('Publication status')
-    expect(html).toContain('<option value="draft" selected="">Draft</option>')
+    expect(html).toContain('class="admin-table-filter-trigger"')
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('data-active="true"')
+    expect(html).toContain('dir="rtl"')
   })
 
-  it('renders accessible row actions as a shared disclosure with action links', () => {
+  it('renders a named row menu trigger without displaying the actions on initial render', () => {
     const html = renderToStaticMarkup(
       <AdminRowActions label="More actions">
-        <IconAction icon="edit" href="/admin/products/item" label="Edit item" text="Edit" tooltip={false} variant="quiet" />
+        <AdminRowLink icon="edit" href="/admin/products/item" label="Edit item" text="Edit" />
       </AdminRowActions>,
     )
-    expect(html).toContain('class="admin-row-actions"')
-    expect(html).toContain('<summary class="admin-row-actions-trigger" aria-label="More actions"')
-    expect(html).toContain('href="/admin/products/item"')
-    expect(html).toContain('Edit</span>')
+    expect(html).toContain('class="admin-row-actions-trigger"')
+    expect(html).toContain('aria-label="More actions"')
+    expect(html).toContain('aria-haspopup="menu"')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('/admin/products/item')
   })
 
   it('uses the shared confirmation dialog without creating a nested editor form', () => {

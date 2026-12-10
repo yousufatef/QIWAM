@@ -30,4 +30,4 @@ export function neonDemoEnabled() {
 
 export const demoCatalogEnabled = () => loopbackDemoEnabled() || neonDemoEnabled()
 export const neonDemoBrand = (brand?: string | null) => Boolean(brand?.startsWith(demoBrandSlug + '-'))
-export const demoImagePath = (url: string) => /^\/demo\/(sports-supplements|skincare|hair-care|personal-care|health-wellness)\.webp$/.test(url)
+export { demoImagePath } from '../lib/media/constants.ts'

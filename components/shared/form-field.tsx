@@ -1,6 +1,6 @@
 'use client'
 
-import { cloneElement, createContext, useContext, useId, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, createContext, useContext, useId, type AriaAttributes, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 
 type FieldContextValue = {
   id: string
@@ -57,7 +57,7 @@ export function FormLabel({ children, optionalLabel = 'optional', className = ''
   </label>
 }
 
-type ControlProps = { id?: string; disabled?: boolean; required?: boolean; 'aria-invalid'?: boolean | 'true' | 'false'; 'aria-describedby'?: string }
+type ControlProps = { id?: string; disabled?: boolean; required?: boolean; 'aria-invalid'?: AriaAttributes['aria-invalid']; 'aria-describedby'?: string }
 export function FormControl<T extends ControlProps>({ children }: { children: ReactElement<T> }) {
   const field = useField()
   const oldDescription = children.props['aria-describedby']

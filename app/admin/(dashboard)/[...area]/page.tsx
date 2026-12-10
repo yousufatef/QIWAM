@@ -3,7 +3,8 @@ import { IconAction } from '@/components/store/icons'
 import { AdminCatalog } from '@/components/admin/catalog'
 import { adminAreas, type AdminArea } from '@/config/admin-areas'
 import { categories } from '@/config/catalog'
-import { adminCatalog, adminProduct, categoryAssignments, listBrands, taxonomy } from '@/server/modules/catalog/service'
+import { neonDemoBrand, neonFixture } from '@/config/demo'
+import { adminCatalog, adminProduct, categoryAssignments, listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { wellness } from '@/lib/catalog/rules'
 import { CatalogError } from '@/server/shared/errors'
@@ -32,7 +33,7 @@ export default async function AdminAreaPage({ params, searchParams }: {
   if (isAttributeEditor && (!Object.hasOwn(categories, slug) || categories[slug].optional.length === 0)) notFound()
   const isEditor = isProductEditor || isNewProduct
   const template = isNewProduct ? (await searchParams).template : undefined
-  const [items, assignments, brands, tree, entry] = await Promise.all([
+  const [items, assignments, brands, tree, entry, storefrontProducts] = await Promise.all([
     !slug && (area === 'products' || area === 'inventory' || area === 'verification') ? adminCatalog() : [],
     isEditor || area === 'attributes' ? categoryAssignments() : {},
     area === 'brands' || isEditor ? listBrands() : [],
@@ -41,6 +42,7 @@ export default async function AdminAreaPage({ params, searchParams }: {
       if (error instanceof CatalogError && error.status === 404) notFound()
       throw error
     }) : undefined,
+    isProductEditor ? publicCatalog(slug) : [],
   ])
   if (isAttributeEditor && !tree.some(item => item.kind === 'category' && item.code === slug)) notFound()
   if (isVerification && (!entry || !wellness(entry.product))) notFound()
@@ -48,6 +50,9 @@ export default async function AdminAreaPage({ params, searchParams }: {
   if (isTaxonomyEditor && !taxonomyRecord) notFound()
   const brandRecord = isBrandEditor ? brands.find(item => item.slug === slug) : undefined
   if (isBrandEditor && !brandRecord) notFound()
+  const editorBrands = isEditor ? brands.filter(brand => entry?.product.demoFixture === neonFixture
+    ? brand.slug === entry.product.brand
+    : !neonDemoBrand(brand.slug)) : brands
   const locale: AdminLocale = (await cookies()).get('qawam.admin.locale')?.value === 'ar' ? 'ar' : 'en'
   const copy = adminCopy[locale].routes
   const title = copy[area]
@@ -60,18 +65,23 @@ export default async function AdminAreaPage({ params, searchParams }: {
     : isBrandEditor && brandRecord ? localized(brandRecord.name, locale) || title
     : isAttributeEditor ? categories[slug].label[locale]
     : title
+  const editorHeading = isEditor || isTaxonomyEditor || isNewBrand || isBrandEditor ? {
+    title: heading, description, backHref: '/admin/' + area, backLabel: `${copy.back} ${title}`,
+    cancelLabel: adminCopy[locale].shell.cancel,
+  } : undefined
   return <div className={formPage ? 'stack admin-fullscreen' : 'stack'}>
-    {slug && <IconAction icon="chevron-left" href={'/admin/' + area} label={`${copy.back} ${title}`} text={title}
+    {slug && !editorHeading && <IconAction icon="chevron-left" href={'/admin/' + area} label={`${copy.back} ${title}`} text={title}
       tooltip={false} variant="quiet" className="admin-back icon-action--previous" />}
-    <div className="admin-page-heading"><div><h1>{heading}</h1>
+    {!editorHeading && <div className="admin-page-heading"><div><h1>{heading}</h1>
       {!slug && <p>{description}</p>}</div>
       {area === 'products' && !slug && <IconAction icon="add" label={copy.create} text={copy.create} tooltip={false}
         variant="primary" href="/admin/products/create/new" />}
       {area === 'brands' && !slug && <IconAction icon="add" label={copy.create} text={copy.create} tooltip={false}
         variant="primary" href="/admin/brands/create/new" />}
-    </div>
-    <AdminCatalog key={area + ':' + (slug ?? '') + ':' + (extra ?? '')} initial={items} assignments={assignments} brands={brands} tree={tree} role={actor.role}
-      area={catalogArea} initialEntry={entry} isNew={isNewProduct} taxonomyRecord={taxonomyRecord} brandRecord={brandRecord}
+    </div>}
+    <AdminCatalog key={area + ':' + (slug ?? '') + ':' + (extra ?? '')} initial={items} assignments={assignments} brands={editorBrands} tree={tree} role={actor.role}
+      heading={editorHeading} area={catalogArea} initialEntry={entry} isNew={isNewProduct} taxonomyRecord={taxonomyRecord} brandRecord={brandRecord}
+      storefrontVisible={storefrontProducts.length > 0}
       attributeCategory={isAttributeEditor ? slug : undefined}
       template={typeof template === 'string' ? template : undefined} />
   </div>

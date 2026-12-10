@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 import { cookies } from 'next/headers'
-import { IconAction } from '@/components/store/icons'
 import { DeliveryForm } from '@/components/admin/commerce-settings'
 import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 import { governorates, type ZoneCode } from '@/config/delivery'
@@ -19,9 +18,11 @@ export default async function DeliveryZonePage({ params }: { params: Promise<{ c
   const copy = adminCopy[locale].commerce
   const routesCopy = adminCopy[locale].routes
   return <div className="stack admin-fullscreen">
-    <IconAction icon="chevron-left" href="/admin/delivery" label={`${routesCopy.back} ${copy.deliveryTitle}`} text={copy.deliveryTitle}
-      tooltip={false} variant="quiet" className="admin-back icon-action--previous" />
-    <div className="admin-page-heading"><div><h1>{governorates[zone.code as ZoneCode][locale]}</h1></div></div>
-    <DeliveryForm zone={zone} />
+    <DeliveryForm heading={{
+      title: governorates[zone.code as ZoneCode][locale],
+      backHref: '/admin/delivery',
+      backLabel: routesCopy.back + ' ' + copy.deliveryTitle,
+      cancelLabel: adminCopy[locale].shell.cancel,
+    }} zone={zone} />
   </div>
 }

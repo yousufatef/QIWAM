@@ -54,7 +54,8 @@ export default async function ProductPage({ params, searchParams }: {
   const per = pricePerServing(product, variant)
   const serving = localized(servingSize(product, variant), locale)
   const servingsCount = servings(product, variant)
-  const gallery = variant.images.length ? variant.images : product.images
+  const variantImageUrls = new Set(variant.images.map(image => image.url))
+  const gallery = [...variant.images, ...product.images.filter(image => !variantImageUrls.has(image.url))]
   const facts = labelFacts(product, variant)
   const options = sortedVariants(product.variants)
   const requestedQuantity = Number(first(query.qty))

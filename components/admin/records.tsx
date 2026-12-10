@@ -7,13 +7,13 @@ import { categories, departments } from '@/config/catalog'
 import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
 import type { Role } from '@/lib/catalog/types'
-import { IconAction } from '@/components/store/icons'
+import { IconAction, StoreIcon } from '@/components/store/icons'
 import { Button } from '@/components/shared/button'
 import { CatalogCsv } from './catalog-csv'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
 import type { Saved } from './catalog'
 import { localized } from '@/lib/catalog/rules'
-import { AdminConfirmAction, AdminRowActions, AdminTableFilter, AdminTableSearch } from './table-ui'
+import { AdminConfirmAction, AdminRowActions, AdminRowLink, AdminTableFilter, AdminTableSearch, type AdminFilterValues } from './table-ui'
 import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
 import { Pagination } from './pagination'
 import { request } from './shared'
@@ -27,14 +27,18 @@ export function AdminRecords({ area, items, tree, role }: {
   const tr = useAdminText()
   const router = useRouter()
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
+  const [filters, setFilters] = useState<AdminFilterValues>({})
   const [page, setPage] = useState(1)
   const [notice, setNotice] = useState('')
   const pageSize = 25
   const search = query.trim().toLocaleLowerCase()
+  const available = (product: Saved['product']) => product.variants.some(variant => variant.active && (variant.stock == null || variant.stock > 0))
+  const hasFilters = Object.values(filters).some(group => group.length > 0)
   const visible = items.filter(({ product }) => {
     if (area === 'verification' && !wellness(product)) return false
-    if (status && product.active !== (status === 'published')) return false
+    if (filters.category?.length && !filters.category.includes(product.category)) return false
+    if (filters.status?.length && !filters.status.includes(product.active ? 'published' : 'draft')) return false
+    if (filters.availability?.length && !filters.availability.includes(available(product) ? 'available' : 'unavailable')) return false
     return !search || [product.title.en, product.title.ar, product.slug, ...product.variants.map(variant => variant.sku)]
       .some(value => value.toLocaleLowerCase().includes(search))
   })
@@ -66,17 +70,24 @@ export function AdminRecords({ area, items, tree, role }: {
     <div className="admin-table-toolbar">
       <AdminTableSearch label={area === 'inventory' ? copy.searchInventory : copy.searchProducts} placeholder={copy.searchPlaceholder}
         value={query} onChange={value => { setQuery(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />
-      {area === 'products' && <AdminTableFilter label={tr('Filter')} fieldLabel={copy.publicationStatus} value={status}
-        options={[{ value: '', label: copy.allStatuses }, { value: 'published', label: copy.published }, { value: 'draft', label: copy.draft }]}
-        onChange={value => { setStatus(value); setPage(1) }} dir={locale === 'ar' ? 'rtl' : 'ltr'} />}
-      {(query || status) && <Button variant="secondary" onClick={() => {
+      {area === 'products' && <AdminTableFilter label={tr('Filter')} applyLabel={tr('Apply')} values={filters}
+        groups={[
+          { key: 'category', label: copy.category, options: [...new Set(items.map(({ product }) => product.category))]
+            .map(value => ({ value, label: categoryName(value) })).sort((a, b) => a.label.localeCompare(b.label, locale)) },
+          { key: 'availability', label: tr('Availability'), options: [
+            { value: 'available', label: tr('In stock') }, { value: 'unavailable', label: tr('Out of stock') }] },
+          { key: 'status', label: copy.publicationStatus, options: [
+            { value: 'published', label: copy.published }, { value: 'draft', label: copy.draft }] },
+        ]} onChange={value => { setFilters(value); setPage(1) }} />}
+      {(query || hasFilters) && <Button variant="secondary" onClick={() => {
         setQuery('')
-        setStatus('')
+        setFilters({})
         setPage(1)
       }}>{clear}</Button>}
+      <span className="admin-table-count">{new Intl.NumberFormat(locale).format(records.length)} {title}</span>
     </div>
     {(area === 'inventory' ? variants.length === 0 : visible.length === 0) ? <p className="panel" role="status">
-      {search || status ? copy.noMatches : area === 'inventory' ? copy.noVariants : area === 'verification' ? copy.noWellness : copy.noProducts}
+      {search || hasFilters ? copy.noMatches : area === 'inventory' ? copy.noVariants : area === 'verification' ? copy.noWellness : copy.noProducts}
     </p> : <div className="panel scroll admin-table" tabIndex={0} role="region" aria-label={title}>
       <table>
         <caption>{title}</caption>
@@ -85,26 +96,29 @@ export function AdminRecords({ area, items, tree, role }: {
           <tbody>{pagedVariants.map(({ product, variant }) => <tr key={variant.id}>
             <th scope="row"><bdi>{variant.sku || copy.unassigned}</bdi></th>
             <td>{productName(product)}</td><td>{money(variant.price, locale)}</td>
-            <td>{variant.stock ?? copy.unlimited}</td><td>{variant.active ? copy.published : copy.draft}</td>
+            <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{variant.active ? copy.published : copy.draft}</span></td>
             <td><AdminRowActions label={tr('More actions')}>
-              <IconAction icon="edit" href={editPath(product.slug) + '#' + variant.id}
-                label={copy.editSku + ' ' + (variant.sku || copy.unassigned)} text={copy.editSku} tooltip={false} variant="quiet" />
+              <AdminRowLink icon="edit" href={editPath(product.slug) + '#' + variant.id}
+                label={copy.editSku + ' ' + (variant.sku || copy.unassigned)} text={copy.editSku} />
             </AdminRowActions></td>
           </tr>)}</tbody>
         </> : <>
-          <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variants}</th><th scope="col">{copy.status}</th><th scope="col">{tr('More')}</th></tr></thead>
+          <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variants}</th>
+            {area === 'products' && <th scope="col">{tr('Availability')}</th>}<th scope="col">{copy.status}</th><th scope="col">{tr('More')}</th></tr></thead>
           <tbody>{pagedProducts.map(({ product }) => <tr key={product.id}>
-            <th scope="row">{productName(product)}</th>
+            <th scope="row"><span className="admin-record-name"><StoreIcon name="shopping-bag" />{productName(product)}</span></th>
             <td>{categoryName(product.category)}</td>
             <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(product.variants.length)} {copy.saved}</td>
+            {area === 'products' && <td><span className={'admin-chip ' + (available(product) ? 'admin-chip-active' : 'admin-chip-danger')}>
+              {tr(available(product) ? 'In stock' : 'Out of stock')}</span></td>}
             <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? copy.published : copy.draft}</span>
               {product.demoFixture && <><br /><small>{copy.developmentFixture}</small></>}</td>
             <td><AdminRowActions label={tr('More actions')}>
-              {area === 'verification' ? <IconAction icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
-                label={copy.review + ' ' + productName(product)} text={copy.reviewSkus} tooltip={false} variant="quiet" /> :
+              {area === 'verification' ? <AdminRowLink icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
+                label={copy.review + ' ' + productName(product)} text={copy.reviewSkus} /> :
                 <>
-                  <IconAction icon="edit" href={editPath(product.slug)} label={copy.edit + ' ' + productName(product)}
-                    text={copy.edit} tooltip={false} variant="quiet" />
+                  <AdminRowLink icon="edit" href={editPath(product.slug)} label={copy.edit + ' ' + productName(product)}
+                    text={copy.edit} />
                   {role === 'owner' && !product.demoFixture && <AdminConfirmAction label={tr('Delete')} title={tr('Delete product?')}
                     description={tr('This permanently deletes the product and its variants. Products with order history cannot be deleted.')}
                     confirmLabel={tr('Delete')} cancelLabel={tr('Cancel')} dir={locale === 'ar' ? 'rtl' : 'ltr'}

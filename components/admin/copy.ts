@@ -164,6 +164,27 @@ const uiTextAr: Record<string, string> = {
   Action: 'الإجراء',
   More: 'المزيد',
   'More actions': 'إجراءات إضافية',
+  'Brand information': 'معلومات العلامة التجارية',
+  'Category information': 'معلومات الفئة',
+  'Department information': 'معلومات القسم',
+  Create: 'إنشاء',
+  'This field is required.': 'هذا الحقل مطلوب.',
+  'Save draft': 'حفظ المسودة',
+  'Publish product': 'نشر المنتج',
+  'View on storefront': 'عرض في المتجر',
+  'Storefront listing is unavailable. Check the category, department, and SKU eligibility.': 'المنتج غير ظاهر في المتجر حالياً. تحقق من الفئة والقسم وأهلية وحدات التخزين.',
+  'Drafts stay in the dashboard. Publish a ready product to show it in the store.': 'تبقى المسودات في لوحة التحكم. انشر المنتج بعد استيفاء المتطلبات ليظهر في المتجر.',
+  'The category and department must both be active.': 'يجب تفعيل الفئة والقسم.',
+  'Choose a catalog brand or leave the brand empty.': 'اختر علامة تجارية من الكتالوج أو اترك الحقل فارغاً.',
+  'Upload a product image or enter its HTTPS URL.': 'ارفع صورة للمنتج أو أدخل رابطها بصيغة HTTPS.',
+  'Cover image': 'صورة الغلاف',
+  Apply: 'تطبيق',
+  Availability: 'التوفر',
+  'In stock': 'متوفر',
+  'Out of stock': 'نفد المخزون',
+  'Up to 12 images': 'حتى 12 صورة',
+  'Drag and drop cover image here, or click to upload': 'اسحب صورة الغلاف وأفلتها هنا، أو انقر للرفع',
+  'Drag and drop images here, or click to upload': 'اسحب الصور وأفلتها هنا، أو انقر للرفع',
   Filter: 'تصفية',
   'Search records': 'البحث في السجلات',
   Cancel: 'إلغاء',
@@ -233,6 +254,10 @@ const adminExtraAr: Record<string, string> = {
 }
 
 const mediaErrors: Record<string, { en: string; ar: string }> = {
+  DEMO_MEDIA_RESERVED: {
+    en: 'Demo brands and images are reserved for sample products. Choose a catalog brand or replace the sample image in the highlighted fields.',
+    ar: 'العلامات التجارية والصور التجريبية مخصصة للمنتجات النموذجية. اختر علامة من الكتالوج أو استبدل الصورة التجريبية في الحقول المحددة.',
+  },
   MEDIA_PROVIDER_UNAVAILABLE: { en: 'Image uploads are not configured.', ar: 'رفع الصور غير مُعدّ حالياً.' },
   MEDIA_FILE_TOO_LARGE: { en: 'Choose an image smaller than 4 MB.', ar: 'اختر صورة يقل حجمها عن 4 ميغابايت.' },
   MEDIA_INVALID_IMAGE: { en: 'Choose a valid JPG, PNG, or WebP image.', ar: 'اختر صورة صالحة بصيغة JPG أو PNG أو WebP.' },
@@ -286,6 +311,10 @@ export function translateAdmin(locale: AdminLocale, value: string): string {
 export function translateAdminError(locale: AdminLocale, value: string): string {
   const code = value.match(/^[A-Z_]+/)?.[0] ?? value
   const detail = value.includes(' · ') ? value.slice(value.indexOf(' · ') + 3) : ''
+  if (code === 'PUBLICATION_NOT_READY') {
+    const message = locale === 'ar' ? 'استكمل متطلبات النشر.' : 'Complete the publication requirements.'
+    return [message, ...detail.split(', ').filter(Boolean).map(item => translateAdmin(locale, item))].join(' · ')
+  }
   const mediaError = mediaErrors[code]
   if (mediaError) return mediaError[locale]
   const recordError = recordErrors[code]
@@ -300,7 +329,7 @@ export function translateAdminPath(locale: AdminLocale, path: string): string {
   if (locale === 'en') return path
   const parts: Record<string, string> = {
     product: 'المنتج', variants: 'وحدات التخزين', sku: 'رمز SKU', pack: 'العبوة', amount: 'الكمية', unit: 'الوحدة',
-    price: 'السعر', stock: 'المخزون', category: 'الفئة', type: 'النوع', attributes: 'السمات', title: 'العنوان',
+    price: 'السعر', stock: 'المخزون', category: 'الفئة', type: 'النوع', brand: 'العلامة التجارية', attributes: 'السمات', title: 'العنوان',
     description: 'الوصف', images: 'الصور', url: 'الرابط', sortOrder: 'ترتيب العرض', compareAt: 'السعر قبل الخصم',
     bestBefore: 'الأفضل قبل', facts: 'حقائق الملصق', servings: 'عدد الحصص', vitaminCEvidence: 'مستندات فيتامين C',
   }

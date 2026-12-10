@@ -62,6 +62,19 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
     }
   }, 10000)
 
+  it('identifies a reserved demo brand and lets the same draft save with a catalog brand', async () => {
+    const draft = product('owner-brand-correction-' + run, 'shampoo', 'everyday-shampoo', false)
+    const rejected = await api('/admin/products', 'PUT', { product: { ...draft, brand: 'qawam-demo-hair-care' }, version: 0 })
+    expect(rejected.status).toBe(422)
+    await expect(rejected.json()).resolves.toMatchObject({
+      error: { code: 'DEMO_MEDIA_RESERVED', details: ['product.brand: Choose a catalog brand or leave the brand empty.'] },
+    })
+
+    const corrected = await api('/admin/products', 'PUT', { product: draft, version: 0 })
+    expect(corrected.status).toBe(200)
+    await expect(corrected.json()).resolves.toMatchObject({ product: { id: draft.id, brand: fixtureBrand }, version: 1 })
+  })
+
   it('creates and publishes a product with direct owner-entered variant pricing and inventory', async () => {
     const draft = product('owner-shampoo-' + run)
     const variant = sku({ active: true })

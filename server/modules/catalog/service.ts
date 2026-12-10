@@ -305,15 +305,23 @@ export async function clearAssignments(actor: Actor, code: string) {
 }
 
 async function saveInTransaction(tx: Transaction, product: Product, version: number, actor: Actor) {
-  categoryDefinition(product.category)
+  const definition = categoryDefinition(product.category)
   const [existing] = await tx.select().from(catalogProducts).where(eq(catalogProducts.id, product.id))
   if ((existing?.version ?? 0) !== version) throw new CatalogError(409, 'CATALOG_VERSION_CONFLICT')
   if (existing && existing.slug !== product.slug) throw new CatalogError(422, 'PUBLISHED_IDENTITY_IS_STABLE')
   const fixture = existing?.payload.demoFixture === neonFixture
   if (fixture && (!neonDemoEnabled() || product.brand !== existing.brand || product.category !== existing.category ||
     product.type !== existing.payload.type)) throw new CatalogError(422, 'DEMO_IDENTITY_IS_STABLE')
-  if (!fixture && (neonDemoBrand(product.brand) || [...product.images, ...product.variants.flatMap(variant => variant.images)]
-    .some(image => demoImagePath(image.url)))) throw new CatalogError(422, 'DEMO_MEDIA_RESERVED')
+  if (!fixture) {
+    const reservedImageDetails = (images: Product['images'], path: string) => images.flatMap((image, index) =>
+      demoImagePath(image.url) ? [`${path}.${index}.url: Upload a product image or enter its HTTPS URL.`] : [])
+    const reserved = [
+      ...(neonDemoBrand(product.brand) ? ['product.brand: Choose a catalog brand or leave the brand empty.'] : []),
+      ...reservedImageDetails(product.images, 'product.images'),
+      ...product.variants.flatMap((variant, index) => reservedImageDetails(variant.images, `product.variants.${index}.images`)),
+    ]
+    if (reserved.length) throw new CatalogError(422, 'DEMO_MEDIA_RESERVED', reserved)
+  }
   if (fixture) product = { ...product, demoFixture: neonFixture }
   if (product.brand) {
     const [brand] = await tx.select().from(catalogBrands).where(eq(catalogBrands.slug, product.brand))
@@ -327,6 +335,10 @@ async function saveInTransaction(tx: Transaction, product: Product, version: num
     const readiness = publicationReadiness(product, await assigned(tx, product.category), brands,
       [...checks].map(([variantId, record]) => ({ variantId, current: isCurrentApproval(product, product.variants.find(variant => variant.id === variantId)!, record) })))
     const blockers = readiness.checks.filter(check => !check.ready).map(check => check.key)
+    const activeTaxonomy = new Set((await taxonomy(tx)).filter(record => record.active).map(taxonomyKey))
+    if (!activeTaxonomy.has('category:' + product.category) || !activeTaxonomy.has('department:' + definition.department)) {
+      blockers.push('The category and department must both be active.')
+    }
     if (blockers.length) throw new CatalogError(422, 'PUBLICATION_NOT_READY', blockers)
   }
   const storedVariants = existing ? await tx.select().from(catalogVariants).where(eq(catalogVariants.productId, product.id)) : []

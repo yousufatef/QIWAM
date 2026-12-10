@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 import { cookies } from 'next/headers'
-import { IconAction } from '@/components/store/icons'
 import { PromotionForm } from '@/components/admin/commerce-settings'
 import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
@@ -20,14 +19,12 @@ export default async function PromoEditorPage({ params }: { params: Promise<{ pr
   const copy = adminCopy[locale].commerce
   const routesCopy = adminCopy[locale].routes
   return <div className="stack admin-fullscreen">
-    <IconAction icon="chevron-left" href="/admin/promos" label={`${routesCopy.back} ${copy.promotionsTitle}`} text={copy.promotionsTitle}
-      tooltip={false} variant="quiet" className="admin-back icon-action--previous" />
-    <div className="admin-page-heading">
-      <div>
-        <h1>{isNew ? copy.createPromotion : promo!.code}</h1>
-        {promo && <p>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(promo.usedCount)} {copy.used}</p>}
-      </div>
-    </div>
-    <PromotionForm key={promo?.code ?? 'new'} promo={promo ? { ...promo, expiresAt: promo.expiresAt?.toISOString() ?? null } : undefined} />
+    <PromotionForm heading={{
+      title: promo?.code ?? copy.createPromotion,
+      description: promo ? new Intl.NumberFormat(locale).format(promo.usedCount) + ' ' + copy.used : undefined,
+      backHref: '/admin/promos',
+      backLabel: routesCopy.back + ' ' + copy.promotionsTitle,
+      cancelLabel: adminCopy[locale].shell.cancel,
+    }} key={promo?.code ?? 'new'} promo={promo ? { ...promo, expiresAt: promo.expiresAt?.toISOString() ?? null } : undefined} />
   </div>
 }

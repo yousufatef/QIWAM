@@ -1,39 +1,58 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { cloneElement, createContext, useContext, useRef, useState, type InputHTMLAttributes, type ReactElement } from 'react'
 import NextImage from 'next/image'
 import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, maxProductImages, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+import { FormControl, FormField } from '@/components/shared/form-field'
 import { admin, uploadAdminImage } from './shared'
-import { IconAction } from '@/components/store/icons'
+import { IconAction, StoreIcon } from '@/components/store/icons'
 import { useAdminLabels, useAdminLocale } from './navigation'
 import { translateAdmin, translateAdminError } from './copy'
+import type { FieldIssue } from './validation'
 
 export const emptyCopy: Copy = { en: '', ar: '' }
+export const AdminFieldIssues = createContext<readonly FieldIssue[]>([])
 
-export function Bilingual({ label, value = emptyCopy, onChange, long = false, fieldPath }: {
-  label: string; value?: Copy; onChange: (value: Copy) => void; long?: boolean; fieldPath?: string;
+export function AdminField({ label, fieldPath, required, children }: {
+  label: string; fieldPath?: string; required?: boolean
+  children: ReactElement<InputHTMLAttributes<HTMLInputElement> & { 'data-field-path'?: string }>
 }) {
   const locale = useAdminLocale()
-  return <fieldset className="controls"><legend>{translateAdmin(locale, label)}</legend>
-    {(['en', 'ar'] as const).map(fieldLocale => <label key={fieldLocale}>{translateAdmin(locale, admin[fieldLocale === 'en' ? 'english' : 'arabic'])}
-      {long ?
-        <textarea data-field-path={fieldPath ? `${fieldPath}.${fieldLocale}` : undefined} dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} value={value[fieldLocale]} onChange={event => onChange({ ...value, [fieldLocale]: event.target.value })} /> :
-        <input data-field-path={fieldPath ? `${fieldPath}.${fieldLocale}` : undefined} dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} value={value[fieldLocale]} onChange={event => onChange({ ...value, [fieldLocale]: event.target.value })} />}
-    </label>)}
-  </fieldset>
+  const issues = useContext(AdminFieldIssues)
+  const issue = fieldPath ? issues.find(item => item.path === fieldPath) : undefined
+  return <FormField label={label} required={required} optionalLabel={locale === 'ar' ? 'اختياري' : 'optional'}
+    error={issue && translateAdmin(locale, issue.message)}>
+    <FormControl>{cloneElement(children, { 'data-field-path': fieldPath })}</FormControl>
+  </FormField>
 }
 
-export function NumberField({ label, value, onChange, min = 0, step = 1, fieldPath }: {
-  label: string; value?: number; onChange: (value: number | undefined) => void; min?: number; step?: string | number; fieldPath?: string;
+export function Bilingual({ label, value = emptyCopy, onChange, long = false, required, fieldPath }: {
+  label: string; value?: Copy; onChange: (value: Copy) => void; long?: boolean; required?: boolean; fieldPath?: string;
 }) {
   const locale = useAdminLocale()
-  return <label>{translateAdmin(locale, label)}<input data-field-path={fieldPath} type="number" min={min} step={step} value={value ?? ''} onChange={event => {
+  return <div className="admin-field-grid">
+    {(['en', 'ar'] as const).map(fieldLocale => <AdminField key={fieldLocale} required={required}
+      label={`${translateAdmin(locale, label)} (${translateAdmin(locale, admin[fieldLocale === 'en' ? 'english' : 'arabic'])})`}
+      fieldPath={fieldPath ? `${fieldPath}.${fieldLocale}` : undefined}>
+      {long ?
+        <textarea dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} lang={fieldLocale} value={value[fieldLocale]} onChange={event => onChange({ ...value, [fieldLocale]: event.target.value })} /> :
+        <input dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} lang={fieldLocale} value={value[fieldLocale]} onChange={event => onChange({ ...value, [fieldLocale]: event.target.value })} />}
+    </AdminField>)}
+  </div>
+}
+
+export function NumberField({ label, value, onChange, min = 0, step = 1, fieldPath, required }: {
+  label: string; value?: number; onChange: (value: number | undefined) => void; min?: number; step?: string | number; fieldPath?: string; required?: boolean;
+}) {
+  const locale = useAdminLocale()
+  return <AdminField label={translateAdmin(locale, label)} fieldPath={fieldPath} required={required}>
+    <input type="number" min={min} step={step} value={value ?? ''} onChange={event => {
     onChange(event.target.value === '' ? undefined : event.target.valueAsNumber)
-  }} /></label>
+  }} /></AdminField>
 }
 
 export function AttributeInput({ code, value, required, change, fieldPath }: {
@@ -100,12 +119,14 @@ export function ImagesEditor({
   const locale = useAdminLocale()
   const labels = useAdminLabels()
   const ar = locale === 'ar'
+  const uploadLabel = translateAdmin(locale, single ? 'Drag and drop cover image here, or click to upload' : 'Drag and drop images here, or click to upload')
   const replaceLabel = ar ? 'استبدال الصورة' : 'Replace image'
   const limit = single ? 1 : maxProductImages
   const picker = useRef<HTMLInputElement>(null)
   const replacement = useRef<number | undefined>(undefined)
   const uploadLock = useRef(false)
   const [progress, setProgress] = useState<{ index: number; total: number; ratio: number }>()
+  const [dragging, setDragging] = useState(false)
   const [uploaded, setUploaded] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
 
@@ -161,13 +182,29 @@ export function ImagesEditor({
   return <fieldset className="stack admin-media-editor" disabled={disabled || !!progress}>
     <legend>{translateAdmin(locale, admin.images)}</legend>
     {canUpload && <div className="stack">
-      {value.length < limit && <label>{single ? labels.uploadImage : ar ? 'رفع الصور' : 'Upload images'}
-        <input type="file" accept={acceptedProductImageTypes.join(',')} multiple={!single}
+      {!value.length && <label className="admin-image-dropzone" data-dragging={dragging}
+        onDragOver={event => {
+          event.preventDefault()
+          if (!disabled && !progress) setDragging(true)
+        }}
+        onDragLeave={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={event => {
+          event.preventDefault()
+          setDragging(false)
+          void upload(Array.from(event.dataTransfer.files))
+        }}>
+        <input className="visually-hidden" type="file" accept={acceptedProductImageTypes.join(',')} multiple={!single}
           onChange={event => {
             const files = Array.from(event.currentTarget.files ?? [])
             event.currentTarget.value = ''
             void upload(files)
           }} />
+        <span className="admin-upload-icon"><StoreIcon name="upload" /></span>
+        <span><strong>{uploadLabel}</strong>
+          <small>{labels.imageFormats}{!single && ' · ' + translateAdmin(locale, 'Up to 12 images')}</small>
+        </span>
       </label>}
       <input ref={picker} hidden type="file" accept={acceptedProductImageTypes.join(',')} aria-label={replaceLabel}
         onChange={event => {
@@ -175,7 +212,6 @@ export function ImagesEditor({
           event.currentTarget.value = ''
           void upload(files, replacement.current)
         }} />
-      <small>{labels.imageFormats}{!single && (ar ? ' · حتى 12 صورة' : ' · Up to 12 images')}</small>
       {progress && <div className="stack">
         <span role="status">{labels.uploadingImage} {progress.index} / {progress.total}</span>
         <progress aria-label={labels.uploadingImage} max={1} value={progress.ratio < 1 ? progress.ratio : undefined} />
@@ -183,12 +219,16 @@ export function ImagesEditor({
       {uploaded && <p role="status">{labels.imageUploaded}</p>}
       {!!errors.length && <ul role="alert" className="error">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
     </div>}
-    {value.map((image, index) => <div className="panel stack" key={image.publicId ?? index}>
-      {(image.url.startsWith('https://') || image.url.startsWith('/demo/')) &&
-        <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} width={320} height={240} unoptimized referrerPolicy="no-referrer" />}
-      <label>{translateAdmin(locale, admin.imageUrl)}<input data-field-path={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'url' : undefined}
-        type={image.url.startsWith('/demo/') ? 'text' : 'url'} inputMode="url" dir="ltr" value={image.url} readOnly={!!image.publicId}
-        onChange={event => update(index, { ...image, url: event.target.value })} /></label>
+    {value.map((image, index) => <div className="panel stack admin-media-item" key={image.publicId ?? index}>
+      {(image.url.startsWith('https://') || image.url.startsWith('/demo/')) && <div className="admin-image-frame">
+        <NextImage className="admin-media-preview" src={image.url} alt={image.alt[locale]} fill sizes="(max-width: 40rem) 100vw, 64rem"
+          unoptimized referrerPolicy="no-referrer" />
+      </div>}
+      <AdminField label={translateAdmin(locale, admin.imageUrl)} required
+        fieldPath={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'url' : undefined}>
+        <input type={image.url.startsWith('/demo/') ? 'text' : 'url'} inputMode="url" dir="ltr" value={image.url} readOnly={!!image.publicId}
+          onChange={event => update(index, { ...image, url: event.target.value })} />
+      </AdminField>
       <Bilingual fieldPath={fieldPrefix ? fieldPrefix + '.' + (single ? '' : index + '.') + 'alt' : undefined}
         label={admin.alt} value={image.alt} onChange={alt => update(index, { ...image, alt })} />
       {!single && value.length > 1 && <div className="row">
@@ -208,7 +248,18 @@ export function ImagesEditor({
         </ConfirmDialog>
       </div>
     </div>)}
-    {value.length < limit && <IconAction icon="add" label={translateAdmin(locale, admin.addImage)} text={translateAdmin(locale, admin.addImage)} tooltip={false}
-      onClick={() => change([...value, { url: '', alt: emptyCopy }])} />}
+    {value.length < limit && <div className="row">
+      {canUpload && value.length > 0 && <label className="admin-media-add q-button q-button--secondary">
+        <input className="visually-hidden" type="file" accept={acceptedProductImageTypes.join(',')} multiple
+          disabled={disabled || !!progress} onChange={event => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            event.currentTarget.value = ''
+            void upload(files)
+          }} />
+        <StoreIcon name="upload" /><span>{labels.uploadImage}</span>
+      </label>}
+      <IconAction icon="add" label={translateAdmin(locale, admin.addImage)} text={translateAdmin(locale, admin.addImage)} tooltip={false}
+        onClick={() => change([...value, { url: '', alt: emptyCopy }])} />
+    </div>}
   </fieldset>
 }

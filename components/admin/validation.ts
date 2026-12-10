@@ -1,4 +1,18 @@
+import { ar, en } from 'zod/locales'
+import type { AdminLocale } from './copy'
+
 export type FieldIssue = { path: string; message: string }
+
+export function editorValidationOptions(locale: AdminLocale) {
+  return { error: (locale === 'ar' ? ar() : en()).localeError }
+}
+
+export function editorFieldIssues(issues: readonly { path: readonly PropertyKey[]; message: string }[], prefix?: string): FieldIssue[] {
+  return issues.map(issue => ({
+    path: [prefix, ...issue.path].filter(part => part !== undefined).join('.'),
+    message: issue.message,
+  }))
+}
 
 export class AdminRequestError extends Error {
   constructor(message: string, public readonly fieldIssues: FieldIssue[] = []) {
