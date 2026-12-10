@@ -89,7 +89,10 @@ export default async function ProductPage({ params, searchParams }: {
         <h1>{title}</h1>
         {subtitle && subtitle !== description && <p>{subtitle}</p>}
       </header>
-      <div className="product-gallery-area"><ProductGallery key={variant.id} images={gallery} locale={locale} department={product.department} /></div>
+      <div className="product-gallery-area">
+        <ProductGallery key={variant.id} images={gallery} locale={locale} department={product.department} />
+        <div className="product-wishlist-overlay">{wishlist}</div>
+      </div>
       <div className="purchase-panel">
         <div className="product-purchase-details">
           <div className="row detail-price">
@@ -99,8 +102,8 @@ export default async function ProductPage({ params, searchParams }: {
           </div>
           <div className="row detail-stock"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>
             {product.previewOnly ? previewAvailability[locale] : stockAvailability(variant.stock, locale)}</span>
-            {packs.length === 1 && <small>{packLabel(variant, locale)}</small>}
-            {per !== undefined && <small>{ui.perServing[locale]} · {money(per, locale)}</small>}</div>
+            {packs.length === 1 && <small className="detail-pack">{packLabel(variant, locale)}</small>}
+            {per !== undefined && <small className="detail-serving">{ui.perServing[locale]} · {money(per, locale)}</small>}</div>
           {flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
             <h2>{ui.flavor[locale]}</h2>
             <div className="row">{flavors.map(flavor => {
