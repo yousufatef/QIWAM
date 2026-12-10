@@ -7,11 +7,12 @@ import { SITE } from '@/config/site'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
 import { createMutationQueue } from '@/lib/catalog/bag-queue'
 import type { Copy, Locale } from '@/lib/catalog/types'
+import type { DeliveryZone } from '@/lib/commerce'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '@/components/shared/spinner'
-import { IconAction } from './icons'
+import { IconAction, StoreIcon } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
-import { DeliveryEstimate } from './delivery-estimate'
+import { DeliveryEstimate, requestDeliveryZones } from './delivery-estimate'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
 type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number;
@@ -231,6 +232,8 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
   const t = copy[locale]
   const [notice, setNotice] = useState<{ message: string; role: 'status' | 'alert' }>()
   const [refreshing, setRefreshing] = useState(true)
+  const [initializing, setInitializing] = useState(true)
+  const [initialZones, setInitialZones] = useState<DeliveryZone[] | null>()
   const [pending, setPending] = useState<Map<string, PendingOperation>>(new Map())
   const refreshingRef = useRef(true)
   const pendingRef = useRef(new Map<string, PendingOperation>())
@@ -238,18 +241,22 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
   const checkoutPending = useRef(false)
   const [openingCheckout, setOpeningCheckout] = useState(false)
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     refreshingRef.current = true
-    revalidateBag().then(result => {
-      if (!cancelled && result.adjusted) setNotice({ message: t.changed, role: 'status' })
-    }).catch(() => { if (!cancelled) setNotice({ message: ui.cartError[locale], role: 'alert' }) })
-      .finally(() => {
-        if (!cancelled) {
-          refreshingRef.current = false
-          setRefreshing(false)
-        }
-      })
-    return () => { cancelled = true }
+    const zones = parse(snapshot()).length
+      ? requestDeliveryZones(controller.signal).catch(() => null) : Promise.resolve(undefined)
+    const validation = revalidateBag().then(result => {
+      if (result.adjusted) return { message: t.changed, role: 'status' } as const
+    }).catch(() => ({ message: ui.cartError[locale], role: 'alert' } as const))
+    void Promise.all([validation, zones]).then(([message, available]) => {
+      if (controller.signal.aborted) return
+      setInitialZones(available)
+      setNotice(message)
+      refreshingRef.current = false
+      setRefreshing(false)
+      setInitializing(false)
+    })
+    return () => controller.abort()
   }, [locale, t.changed])
   async function update(request: UpdateRequest) {
     if (request.type === 'check') {
@@ -283,7 +290,7 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
     }
   }
   function beginCheckout(event: { preventDefault: () => void }) {
-    if (checkoutPending.current || pendingRef.current.size) {
+    if (checkoutPending.current || refreshingRef.current || pendingRef.current.size) {
       event.preventDefault()
       return
     }
@@ -293,10 +300,15 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
   }
   return <div className={'stack bag-content' + (closeDrawer ? ' bag-content--drawer' : '')}>
     {!closeDrawer && <h1>{ui.bag[locale]}</h1>}
-    {refreshing && !notice ? <p className="muted bag-status"><Spinner label={t.checking} showLabel={false} /></p> :
-      notice ? <p ref={status} tabIndex={-1} role={notice.role} className="muted bag-status">{notice.message}</p> :
-        <p ref={status} tabIndex={-1} aria-hidden="true" className="bag-status bag-status--empty" />}
-    {!lines.length ? <div className="empty-state"><p>{ui.emptyBag[locale]}</p>
+    <p ref={status} tabIndex={-1} role={notice?.role ?? 'status'} className="muted bag-status">{notice?.message}</p>
+    {initializing ? <div className={'bag-layout' + (closeDrawer ? ' bag-layout--drawer' : '')}
+      role="status" aria-label={t.checking} aria-busy="true">
+      <div className="stack bag-line-list" aria-hidden="true">
+        {Array.from({ length: Math.max(1, lines.length) }, (_, index) => <div key={index} className="bag-loading-row storefront-skeleton" />)}
+      </div>
+      <div className="bag-loading-summary storefront-skeleton" aria-hidden="true" />
+    </div> : !lines.length ? <div className="empty-state store-empty"><span className="store-empty-icon"><StoreIcon name="shopping-bag" /></span>
+      <p>{ui.emptyBag[locale]}</p>
       <Link className="button" href={pathFor(locale, '/products')} onNavigate={closeDrawer}>{ui.catalog[locale]}</Link></div> :
       <div className={'bag-layout' + (closeDrawer ? ' bag-layout--drawer' : '')}>
         <div className="stack bag-line-list">{lines.map(line => {
@@ -318,21 +330,22 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
             <div className="bag-line-controls">
               <div className="quantity bag-quantity" role="group" aria-label={t.quantity + ' · ' + title}>
                 <IconAction icon="minus" label={t.decrease + ' · ' + title} loading={pending.get(line.id) === 'decrease'}
-                  disabled={rowPending || line.qty <= 1}
+                  disabled={refreshing || rowPending || line.qty <= 1}
                   onClick={() => update({ type: 'set', id: line.id, quantity: line.qty - 1, operation: 'decrease' })} />
                 <output>{line.qty}</output>
                 <IconAction icon="add" label={t.increase + ' · ' + title} loading={pending.get(line.id) === 'increase'}
-                  disabled={rowPending || line.qty >= (line.maxQuantity ?? 20)}
+                  disabled={refreshing || rowPending || line.qty >= (line.maxQuantity ?? 20)}
                   onClick={() => update({ type: 'set', id: line.id, quantity: line.qty + 1, operation: 'increase' })} />
               </div>
               <IconAction icon="remove" label={ui.removeFromBag[locale] + ' · ' + title}
                 tooltip={ui.removeFromBag[locale]} variant="quiet" className="bag-remove"
-                loading={pending.get(line.id) === 'remove'} disabled={rowPending}
+                loading={pending.get(line.id) === 'remove'} disabled={refreshing || rowPending}
                 onClick={() => update({ type: 'remove', id: line.id })} />
             </div>
           </article>
         })}</div>
         <aside className={'panel bag-summary' + (closeDrawer ? ' bag-summary--drawer' : '')}>
+          <h2>{locale === 'ar' ? 'ملخص الطلب' : 'Order summary'}</h2>
           <div className="bag-subtotal">
             <div><span>{t.subtotal}</span>
               <strong><bdi>{money(lines.reduce((sum, line) => sum + line.price * line.qty, 0), locale)}</bdi></strong>
@@ -340,9 +353,9 @@ export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () 
             {closeDrawer && <IconAction icon="refresh" label={ui.refreshBag[locale]} loading={refreshing}
               disabled={refreshing || pending.size > 0} onClick={() => update({ type: 'check' })} />}
           </div>
-          <DeliveryEstimate lines={lines} locale={locale} />
+          <DeliveryEstimate lines={lines} locale={locale} initialZones={initialZones} />
           <Link className="button bag-checkout" href={pathFor(locale, '/checkout')}
-            aria-busy={openingCheckout || undefined} aria-disabled={openingCheckout || pending.size > 0 || undefined}
+            aria-busy={openingCheckout || undefined} aria-disabled={openingCheckout || refreshing || pending.size > 0 || undefined}
             onNavigate={beginCheckout}>
             {openingCheckout ? <><Spinner label={t.openingCheckout} showLabel={false} className="q-spinner--button" />{t.openingCheckout}</> :
               (locale === 'ar' ? 'إتمام الطلب' : 'Checkout')}

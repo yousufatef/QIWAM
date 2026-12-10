@@ -12,10 +12,10 @@ vi.mock('@/lib/catalog/copy', () => import('../lib/catalog/copy'))
 vi.mock('@/lib/catalog/discovery', () => import('../lib/catalog/discovery'))
 vi.mock('@/lib/catalog/listing-card', () => import('../lib/catalog/listing-card'))
 vi.mock('@/lib/catalog/rules', () => import('../lib/catalog/rules'))
-vi.mock('../components/store/bag', () => ({ QuickAdd: () => null }))
-vi.mock('../components/store/compare-controls', () => ({ CompareToggle: () => null }))
+vi.mock('../components/store/bag', () => ({ QuickAdd: () => <button>Add to bag</button> }))
+vi.mock('../components/store/compare-controls', () => ({ CompareToggle: () => <button>Compare</button> }))
 vi.mock('../components/store/product-card-media', () => ({ ProductCardMedia: () => null }))
-vi.mock('../components/store/wishlist', () => ({ WishlistToggle: () => null }))
+vi.mock('../components/store/wishlist', () => ({ WishlistToggle: () => <button>Save to wishlist</button> }))
 
 import { ProductCard } from '../components/store/product-card'
 
@@ -38,7 +38,17 @@ describe('ProductCard pricing', () => {
 
     expect(html).toContain('class="product-current-price"')
     expect(html).toContain('class="product-offer-price"')
+    expect(html).toContain('class="sale-tag"')
     expect(html).not.toContain('EGP per serving')
+  })
+
+  it('keeps wishlist as the only inline product action', () => {
+    const variant = variantFor()
+    const html = renderToStaticMarkup(<ProductCard product={productFor(variant)} variant={variant} locale="en" />)
+
+    expect(html).toContain('Save to wishlist')
+    expect(html).not.toContain('Add to bag')
+    expect(html).not.toContain('Compare')
   })
 
   it('omits a crossed-out price when compare-at is not greater than current price', () => {

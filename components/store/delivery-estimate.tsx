@@ -59,10 +59,20 @@ export function FreeShippingProgress({ quote, locale }: { quote: QuoteView; loca
 
 type BagLine = { id: string; qty: number; price: number }
 
-export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: Locale }) {
+export async function requestDeliveryZones(signal: AbortSignal): Promise<DeliveryZone[]> {
+  const result = await fetch('/api/delivery-zones', { signal })
+  if (!result.ok) throw Error('Delivery unavailable')
+  return result.json()
+}
+
+export function DeliveryEstimate({ lines, locale, initialZones }: {
+  lines: BagLine[]; locale: Locale; initialZones?: DeliveryZone[] | null;
+}) {
   const [zoneAttempt, setZoneAttempt] = useState(0)
   const [quoteAttempt, setQuoteAttempt] = useState(0)
-  const [delivery, setDelivery] = useState<{ attempt: number; zones?: DeliveryZone[] }>()
+  const [delivery, setDelivery] = useState<{ attempt: number; zones?: DeliveryZone[] } | undefined>(
+    initialZones === undefined ? undefined : { attempt: 0, zones: initialZones ?? undefined },
+  )
   const [response, setResponse] = useState<{ key: string; attempt: number; quote?: QuoteView; error?: string }>()
   const commerce = commerceCopy[locale]
   const zones = delivery?.attempt === zoneAttempt ? delivery.zones : undefined
@@ -72,14 +82,13 @@ export function DeliveryEstimate({ lines, locale }: { lines: BagLine[]; locale: 
   const quote = current?.quote
 
   useEffect(() => {
+    if (initialZones !== undefined && zoneAttempt === 0) return
     const controller = new AbortController()
-    fetch('/api/delivery-zones', { signal: controller.signal }).then(async result => {
-      if (!result.ok) throw Error('Delivery unavailable')
-      const available: DeliveryZone[] = await result.json()
+    requestDeliveryZones(controller.signal).then(available => {
       if (!controller.signal.aborted) setDelivery({ attempt: zoneAttempt, zones: available })
     }).catch(() => { if (!controller.signal.aborted) setDelivery({ attempt: zoneAttempt }) })
     return () => controller.abort()
-  }, [zoneAttempt])
+  }, [initialZones, zoneAttempt])
 
   useEffect(() => {
     if (!request) return

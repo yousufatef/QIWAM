@@ -11,7 +11,7 @@ import { measure, money, pathFor, ui, variantLabel } from '@/lib/catalog/copy'
 import { inStock, localized, sale, servingSize, servings } from '@/lib/catalog/rules'
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
-import { IconAction } from './icons'
+import { IconAction, StoreIcon } from './icons'
 import { QuickAdd } from './bag'
 import { CompareThumbnail } from './compare-thumbnail'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
@@ -28,6 +28,7 @@ const copy = {
     view: 'View product details', pickerTitle: 'Add a product to compare', closePicker: 'Close product picker',
     noProducts: 'No eligible products are available to compare.', noResults: 'No products match your search.',
     emptyTitle: 'Your comparison is empty', emptyBody: 'Add up to two products to compare their details side by side.',
+    scrollHint: 'Swipe or scroll sideways to see both products.',
     added: 'Product added to comparison.', removed: 'Product removed from comparison.',
     cleared: 'Comparison cleared.', swapped: 'Product positions swapped.',
     error: 'Could not update comparison. Try again.', differences: 'Differences only',
@@ -42,6 +43,7 @@ const copy = {
     view: 'عرض تفاصيل المنتج', pickerTitle: 'أضف منتجًا للمقارنة', closePicker: 'أغلق نافذة اختيار المنتج',
     noProducts: 'لا توجد منتجات متاحة للمقارنة.', noResults: 'لا توجد منتجات مطابقة لبحثك.',
     emptyTitle: 'قائمة المقارنة فارغة', emptyBody: 'أضف منتجين كحد أقصى لمقارنة التفاصيل جنبًا إلى جنب.',
+    scrollHint: 'اسحب أو مرّر أفقيًا لرؤية المنتجين.',
     added: 'تمت إضافة المنتج إلى المقارنة.', removed: 'تمت إزالة المنتج من المقارنة.',
     cleared: 'تم مسح المقارنة.', swapped: 'تم تبديل مواضع المنتجات.',
     error: 'تعذّر تحديث المقارنة. حاول مرة أخرى.', differences: 'عرض الاختلافات فقط',
@@ -172,9 +174,11 @@ function AddProductCard({ locale, index, loading, onClick }: {
   locale: Locale; index: number; loading: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
   const label = index === 0 ? copy[locale].addFirst : copy[locale].addAnother
-  return <article className="compare-add-card">
-    <IconAction icon="add" label={label} tooltip={copy[locale].add} loading={loading} disabled={loading} onClick={onClick} />
-  </article>
+  return <div className="compare-add-card">
+    <Button type="button" variant="secondary" loading={loading} disabled={loading} onClick={onClick}>
+      <StoreIcon name="add" />{label}
+    </Button>
+  </div>
 }
 
 export function ComparisonExperience({ locale, initialProducts, choices, initialDifferences }: {
@@ -200,6 +204,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
   const picker = useRef<HTMLDialogElement>(null)
   const pickerTrigger = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
 
   function updateProducts(next: ProductChoice[]) {
     productsRef.current = next
@@ -221,6 +226,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
         return
       }
       updateProducts(next)
+      heading.current?.focus({ preventScroll: true })
       removingRef.current.delete(slug)
       setRemoving(new Set(removingRef.current))
       router.replace(compareUrl(locale, next, differences), { scroll: false })
@@ -240,6 +246,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
         return
       }
       updateProducts([])
+      heading.current?.focus({ preventScroll: true })
       router.replace(compareUrl(locale, [], false), { scroll: false })
       clearingRef.current = false
       setClearing(false)
@@ -330,26 +337,30 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
 
   return <div className="comparison-page">
     <header className="comparison-page-header">
-      <div><h1>{pageTitle}</h1>
-        {products.length === 0 && <p>{t.emptyBody}</p>}
+      <div><Link className="catalog-parent" href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>
+        <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
       </div>
       <div className="comparison-toolbar">
         <span className="comparison-count" aria-live="polite">{countLabel}</span>
         {products.length === 2 && <IconAction icon="swap" label={t.swap} tooltip={t.swap} loading={swapping}
           success={swapSuccess} disabled={swapping || swapSuccess} onClick={swapProducts} />}
-        {products.length > 0 && <IconAction icon="trash-2" label={t.clear} tooltip={t.clear} loading={clearing}
-          disabled={clearing || removing.size > 0} onClick={clearAll} />}
+        {products.length > 0 && <Button type="button" variant="secondary" loading={clearing}
+          disabled={clearing || removing.size > 0} onClick={clearAll}><StoreIcon name="trash-2" />{t.clear}</Button>}
         {products.length === 2 && <Button type="button" variant="secondary" className="comparison-differences"
           aria-pressed={differences} onClick={changeDifferences}>{t.differences}</Button>}
       </div>
     </header>
 
     {comparison.limited && <p className="comparison-limited" role="status">{t.limited}</p>}
-    {products.length === 0 && <section className="comparison-empty-state" aria-labelledby="comparison-empty-title">
+    {products.length === 0 ? <section className="empty-state store-empty" aria-labelledby="comparison-empty-title">
+      <span className="store-empty-icon"><StoreIcon name="compare" /></span>
       <h2 id="comparison-empty-title">{t.emptyTitle}</h2>
-    </section>}
-
-    <section className="comparison-scroll" role="region" aria-label={pageTitle} tabIndex={0}>
+      <p>{t.emptyBody}</p>
+      <Button type="button" onClick={event => openPicker(event, 0)}><StoreIcon name="add" />{t.addFirst}</Button>
+    </section> : <>
+    {products.length === 2 && <p className="comparison-overflow-hint" id="comparison-scroll-hint">{t.scrollHint}</p>}
+    <section className={'comparison-scroll' + (products.length === 2 ? ' comparison-scroll--pair' : '')}
+      role="region" aria-label={pageTitle} aria-describedby={products.length === 2 ? 'comparison-scroll-hint' : undefined} tabIndex={0}>
       <div className="comparison-product-grid">
         <div className="comparison-label-space" aria-hidden="true" />
         {[0, 1].map(index => {
@@ -366,7 +377,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
         <table className="compare-table comparison-details">
           <caption className="visually-hidden">{pageTitle}</caption>
           <colgroup><col className="comparison-label-column" /><col /><col /></colgroup>
-          <thead className="visually-hidden"><tr>
+          <thead><tr>
             <th scope="col">{ui.compare[locale]}</th>
             <th scope="col">{localized(products[0].product.title, locale)}</th>
             <th scope="col">{localized(products[1].product.title, locale)}</th>
@@ -395,6 +406,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
         {differences && visibleRowCount === 0 && <p className="comparison-no-differences" role="status">{t.noDifferences}</p>}
       </>}
     </section>
+    </>}
 
     <dialog ref={picker} className="compare-picker comparison-add-dialog" aria-label={t.pickerTitle}
       onClose={() => {

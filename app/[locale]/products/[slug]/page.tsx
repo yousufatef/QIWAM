@@ -9,7 +9,7 @@ import { WishlistToggle } from '@/components/store/wishlist'
 import { previewAvailability, ProductCard, productHref } from '@/components/store/product-card'
 import { ProductGallery } from '@/components/store/product-gallery'
 import { Purchase } from '@/components/store/product-purchase'
-import { measure, money, pathFor, stockAvailability, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
+import { measure, money, pathFor, stockAvailability, storefrontLocale, ui } from '@/lib/catalog/copy'
 import { catalogMetadata } from '@/lib/catalog/metadata'
 import { defaultVariant, inStock, labelFacts, localized, pricePerServing, sale, servingSize, servings, sortedVariants } from '@/lib/catalog/rules'
 import type { Variant } from '@/lib/catalog/types'
@@ -18,8 +18,8 @@ import { listBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalo
 export const dynamic = 'force-dynamic'
 const loadProduct = cache(async (slug: string) => (await storefrontCatalog(slug))[0])
 const copy = {
-  en: { sku: 'SKU', details: 'Product details', related: 'You may also like', bestBefore: 'Best before', save: 'Save', texture: 'Texture', skinFeel: 'Skin feel', use: 'Intended use', vitaminCForm: 'Vitamin C form' },
-  ar: { sku: 'رمز المنتج', details: 'تفاصيل المنتج', related: 'قد يعجبك أيضًا', bestBefore: 'يفضل استخدامه قبل', save: 'خصم', texture: 'القوام', skinFeel: 'الملمس على البشرة', use: 'الاستخدام', vitaminCForm: 'شكل فيتامين سي' },
+  en: { sku: 'SKU', details: 'Specifications', description: 'Description', related: 'You may also like', bestBefore: 'Best before', save: 'Save', texture: 'Texture', skinFeel: 'Skin feel', use: 'Intended use', vitaminCForm: 'Vitamin C form', shipping: 'Shipping and delivery', returns: 'Returns and refunds' },
+  ar: { sku: 'رمز المنتج', details: 'المواصفات', description: 'الوصف', related: 'قد يعجبك أيضًا', bestBefore: 'يفضل استخدامه قبل', save: 'خصم', texture: 'القوام', skinFeel: 'الملمس على البشرة', use: 'الاستخدام', vitaminCForm: 'شكل فيتامين سي', shipping: 'الشحن والتوصيل', returns: 'الاسترجاع والاسترداد' },
 }
 const packKey = (item: Variant) => [item.pack.amount, item.pack.unit, item.scent?.en].join('/')
 const packLabel = (item: Variant, locale: 'en' | 'ar') => [measure(item.pack, locale), localized(item.scent, locale)].filter(Boolean).join(' · ')
@@ -45,6 +45,8 @@ export default async function ProductPage({ params, searchParams }: {
   const variant = defaultVariant(product.variants, first(query.v))
   if (!variant) notFound()
   const t = copy[locale]
+  const discount = sale(variant) ? Math.round(100 * (variant.compareAt - variant.price) / variant.compareAt) : 0
+  const percent = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { style: 'percent' })
   const category = categories[product.category]
   const categoryLabel = tree.find(record => record.kind === 'category' && record.code === product.category)?.label ?? category.label
   const brand = brands.find(item => item.slug === product.brand)
@@ -60,12 +62,17 @@ export default async function ProductPage({ params, searchParams }: {
   const packs = [...new Map(options.map(option => [packKey(option), option])).values()]
   const comparison = compareChoices(catalog.filter(item => item.category === product.category), locale)
   const anchor = comparison.find(item => item.slug === slug)
+  const title = localized(product.title, locale)
+  const description = localized(product.description, locale)
+  const subtitle = localized(product.subtitle, locale)
+  const wishlist = <WishlistToggle slug={slug} title={title} locale={locale} />
+  const canPurchase = !product.previewOnly && inStock(variant)
   const related = catalog.filter(other => other.id !== product.id && other.department === product.department)
     .sort((a, b) => Number(b.category === product.category) - Number(a.category === product.category)).slice(0, 4)
   const optionLink = (candidate: Variant | undefined, label: string, current: boolean) => {
     return candidate ?
       <Link className={'option' + (current ? ' option--selected' : '')} aria-current={current ? 'true' : undefined}
-        href={productHref(locale, product, candidate)}>{label}{!product.previewOnly && !inStock(candidate) && <small>· {ui.soldOut[locale]}</small>}</Link> :
+        href={productHref(locale, product, candidate)} scroll={false}>{label}{!product.previewOnly && !inStock(candidate) && <small>· {ui.soldOut[locale]}</small>}</Link> :
       <button className="option" type="button" disabled>{label}</button>
   }
   return <article className="product-page">
@@ -74,54 +81,63 @@ export default async function ProductPage({ params, searchParams }: {
       <Link href={pathFor(locale, '/categories/' + product.category)}>{localized(categoryLabel, locale)}</Link>
     </nav>
     <div className="product-detail-grid">
-      <ProductGallery key={variant.id} images={gallery} locale={locale} department={product.department} />
+      <header className="product-heading">
+        {brand ? <Link href={pathFor(locale, '/brands/' + brand.slug)}>{localized(brand.name, locale)}</Link> :
+          <span className="muted">{category.types[product.type][locale]}</span>}
+        <h1>{title}</h1>
+        {subtitle && subtitle !== description && <p>{subtitle}</p>}
+      </header>
+      <div className="product-gallery-area"><ProductGallery key={variant.id} images={gallery} locale={locale} department={product.department} /></div>
       <div className="purchase-panel">
-        <header>
-          {brand ? <Link href={pathFor(locale, '/brands/' + brand.slug)}>{localized(brand.name, locale)}</Link> :
-            <span className="muted">{category.types[product.type][locale]}</span>}
-          <h1>{localized(product.title, locale)}</h1>
-          {localized(product.subtitle, locale) && <p>{localized(product.subtitle, locale)}</p>}
-        </header>
-        <div className="row detail-price">
-          <strong>{money(variant.price, locale)}</strong>
-          {sale(variant) && <><del>{money(variant.compareAt, locale)}</del>
-            <span className="detail-saving">{t.save} {Math.round(100 * (variant.compareAt - variant.price) / variant.compareAt)}%</span></>}
+        <div className="product-purchase-details">
+          <div className="row detail-price">
+            <strong>{money(variant.price, locale)}</strong>
+            {sale(variant) && <del><bdi>{money(variant.compareAt, locale)}</bdi></del>}
+            {discount > 0 && <span className="detail-saving">{t.save} <bdi>{percent.format(discount / 100)}</bdi></span>}
+          </div>
+          <div className="row detail-stock"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>
+            {product.previewOnly ? previewAvailability[locale] : stockAvailability(variant.stock, locale)}</span>
+            {packs.length === 1 && <small>{packLabel(variant, locale)}</small>}
+            {per !== undefined && <small>{ui.perServing[locale]} · {money(per, locale)}</small>}</div>
+          {flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
+            <h2>{ui.flavor[locale]}</h2>
+            <div className="row">{flavors.map(flavor => {
+              const matches = options.filter(option => option.flavor === flavor)
+              const candidate = matches.find(option => inStock(option) && packKey(option) === packKey(variant)) ??
+                matches.find(inStock) ?? matches.find(option => packKey(option) === packKey(variant)) ?? matches[0]
+              return <span key={flavor ?? 'none'}>{optionLink(flavor === variant.flavor ? variant : candidate,
+                flavor ? localized(flavorLabels[flavor], locale) : ui.all[locale], flavor === variant.flavor)}</span>
+            })}</div>
+          </section>}
+          {packs.length > 1 && <section aria-label={ui.pack[locale]}>
+            <h2>{ui.pack[locale]}</h2>
+            <div className="row">{packs.map(pack => {
+              const match = options.find(option => packKey(option) === packKey(pack) && option.flavor === variant.flavor)
+              return <span key={packKey(pack)}>{optionLink(match, packLabel(pack, locale), packKey(pack) === packKey(variant))}</span>
+            })}</div>
+          </section>}
+          {canPurchase && <Purchase key={variant.id + ':' + initialQuantity} locale={locale} id={variant.id}
+            max={Math.min(20, variant.stock ?? 20)} price={variant.price} initialQuantity={initialQuantity} wishlist={wishlist} />}
         </div>
-        <div className="row"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>
-          {product.previewOnly ? previewAvailability[locale] : stockAvailability(variant.stock, locale)}</span>
-          <small>{t.sku} <bdi>{variant.sku}</bdi></small></div>
-        {per !== undefined && <small>{ui.perServing[locale]} · {money(per, locale)}</small>}
-        {flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
-          <h2>{ui.flavor[locale]}</h2>
-          <div className="row">{flavors.map(flavor => {
-            const matches = options.filter(option => option.flavor === flavor)
-            const candidate = matches.find(option => inStock(option) && packKey(option) === packKey(variant)) ??
-              matches.find(inStock) ?? matches.find(option => packKey(option) === packKey(variant)) ?? matches[0]
-            return <span key={flavor ?? 'none'}>{optionLink(flavor === variant.flavor ? variant : candidate,
-              flavor ? localized(flavorLabels[flavor], locale) : ui.all[locale], flavor === variant.flavor)}</span>
-          })}</div>
-        </section>}
-        <section aria-label={ui.pack[locale]}>
-          <h2>{ui.pack[locale]}</h2>
-          <div className="row">{packs.map(pack => {
-            const match = options.find(option => packKey(option) === packKey(pack) && option.flavor === variant.flavor)
-            return <span key={packKey(pack)}>{optionLink(match, packLabel(pack, locale), packKey(pack) === packKey(variant))}</span>
-          })}</div>
-        </section>
-        {!product.previewOnly && <Purchase key={variant.id + ':' + initialQuantity} locale={locale} id={variant.id}
-          max={Math.min(20, variant.stock ?? 20)} price={variant.price} option={variantLabel(variant, locale)} initialQuantity={initialQuantity} />}
-        <div className="row">
+        {!product.previewOnly && <div className="product-policy-links">
+          <Link href={pathFor(locale, '/shipping-and-delivery')}>{t.shipping}</Link>
+          <Link href={pathFor(locale, '/returns-and-refunds')}>{t.returns}</Link>
+        </div>}
+        <div className="row product-detail-actions">
           <CompareToggle slug={slug} locale={locale} />
           {anchor && <ComparePicker locale={locale} anchor={{ ...anchor, sku: variant.sku }} choices={comparison} />}
-          <WishlistToggle slug={slug} title={localized(product.title, locale)} locale={locale} />
+          {!canPurchase && wishlist}
         </div>
+        {description && <details className="product-disclosure product-overview" open={description.length <= 320}>
+          <summary>{t.description}</summary><p className="product-description">{description}</p>
+        </details>}
       </div>
     </div>
     <div className="product-information">
       <section className="panel">
         <h2>{t.details}</h2>
-        {localized(product.description, locale) && <p>{localized(product.description, locale)}</p>}
         <dl className="detail-facts">
+          <div><dt>{t.sku}</dt><dd><bdi>{variant.sku}</bdi></dd></div>
           {product.form && <div><dt>{ui.type[locale]}</dt><dd>{productForms[product.form][locale]}</dd></div>}
           {variant.packCount !== undefined && <div><dt>{ui.packCount[locale]}</dt><dd>{variant.packCount}</dd></div>}
           {variant.bestBefore && <div><dt>{t.bestBefore}</dt><dd><bdi>{variant.bestBefore}</bdi></dd></div>}

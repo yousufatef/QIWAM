@@ -12,6 +12,7 @@ import { BagLink } from './bag'
 import { CompareLink } from './compare-controls'
 import { SearchOverlay } from './search-overlay'
 import { WishlistDrawer } from './wishlist'
+import { StoreIcon } from './icons'
 import type { Locale } from '@/lib/catalog/types'
 
 const copy = {
@@ -26,7 +27,8 @@ const wordmarkImages = {
 
 function Wordmark({ locale, variant }: { locale: Locale; variant: 'header' | 'footer' }) {
   return <Link href={pathFor(locale)} className="wordmark">
-    <Image src={wordmarkImages[variant][locale]} alt={SITE.names[locale]} width={144} height={48} />
+    <Image src={wordmarkImages[variant][locale]} alt={SITE.names[locale]} width={144} height={48}
+      loading={variant === 'header' ? 'eager' : 'lazy'} />
   </Link>
 }
 
@@ -37,8 +39,20 @@ export function StoreHeader({ locale }: { locale: Locale }) {
   const raw = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') || '/'
   const t = copy[locale]
   useEffect(() => {
-    nav.current?.querySelector<HTMLAnchorElement>('[aria-current="page"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const strip = nav.current
+    const active = strip?.querySelector<HTMLAnchorElement>('[aria-current="page"]')
+    if (!strip || !active) return
+    const revealActive = () => {
+      const bounds = strip.getBoundingClientRect()
+      const tab = active.getBoundingClientRect()
+      if (tab.left < bounds.left || tab.right > bounds.right) {
+        strip.scrollBy({ left: (tab.left + tab.right - bounds.left - bounds.right) / 2 })
+      }
+    }
+    revealActive()
+    const observer = new ResizeObserver(revealActive)
+    observer.observe(strip)
+    return () => observer.disconnect()
   }, [raw])
   return <>
     <a className="skip-link" href="#main-content">{t.skip}</a>
@@ -62,11 +76,13 @@ export function StoreHeader({ locale }: { locale: Locale }) {
       </div>
       <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
         <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
+        <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>
+          <StoreIcon name="tag" />{ui.offers[locale]}
+        </Link>
         {Object.entries(departments).map(([code, label]) => {
           const href = '/departments/' + code
           return <Link key={code} href={pathFor(locale, href)} aria-current={raw === href ? 'page' : undefined}>{label[locale]}</Link>
         })}
-        <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>{ui.offers[locale]}</Link>
       </nav></div>
     </header>
   </>

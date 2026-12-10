@@ -4,7 +4,7 @@ import { Spinner } from '../shared/spinner'
 
 export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
   'search' | 'filter' | 'account' | 'globe' | 'logout' | 'menu' | 'minus' | 'chevron-left' | 'chevron-right' |
-  'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2'
+  'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2' | 'tag'
 
 export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -27,6 +27,7 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     </>}
     {name === 'search' && <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>}
     {name === 'filter' && <path d="M4 6h16M7 12h10m-7 6h4" />}
+    {name === 'tag' && <><path d="M3 4h8.5L21 13.5 13.5 21 4 11.5 3 4Z" /><circle cx="8" cy="8" r="1" /></>}
     {name === 'account' && <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></>}
     {name === 'globe' && <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>}
     {name === 'logout' && <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>}

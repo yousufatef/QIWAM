@@ -10,8 +10,8 @@ export function MediaFallback() {
   return <span className="media-fallback" aria-hidden="true"><span className="brand-mark"><i /><i /><i /></span></span>
 }
 
-export function ProductCardMedia({ href, title, department, locale, primary, secondary }: {
-  href: string; title: string; department: string; locale: Locale; primary?: Image; secondary?: Image;
+export function ProductCardMedia({ href, title, department, locale, primary, secondary, eager }: {
+  href: string; title: string; department: string; locale: Locale; primary?: Image; secondary?: Image; eager?: boolean;
 }) {
   const [failed, setFailed] = useState<string[]>([])
   const [loadedAlternate, setLoadedAlternate] = useState('')
@@ -24,6 +24,7 @@ export function ProductCardMedia({ href, title, department, locale, primary, sec
     {images.map((image, index) => <NextImage key={image.url}
       className={index ? 'product-image-secondary' : 'product-image-primary'}
       src={image.url} width={448} height={390} alt={localized(image.alt, locale) || title} unoptimized
+      loading={eager && !index ? 'eager' : 'lazy'}
       onLoad={index ? () => setLoadedAlternate(image.url) : undefined}
       onError={() => setFailed(previous => [...previous, image.url])} />)}
   </Link>

@@ -5,11 +5,12 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { SITE } from '@/config/site'
+import { categories, departments } from '@/config/catalog'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
-import { inStock, localized } from '@/lib/catalog/rules'
+import { inStock, localized, sale } from '@/lib/catalog/rules'
 import { createSearchHistory } from '@/lib/catalog/search-history'
 import { cleanSearchQuery, searchKey, searchQueryLimit } from '@/lib/catalog/search-query'
-import { requestSearch, type SearchResponse } from '@/lib/catalog/search-request'
+import { requestSearch, type SearchResponse, type SearchResults } from '@/lib/catalog/search-request'
 import type { Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction, StoreIcon } from './icons'
@@ -19,16 +20,18 @@ const copy = {
   en: {
     title: 'Search products and brands', close: 'Close search', clearInput: 'Clear search',
     recent: 'Recent searches', clear: 'Clear history',
-    remove: 'Remove search', empty: 'Enter a product, brand or category to search.', pending: 'Searching…',
+    remove: 'Remove search', pending: 'Searching…',
     noResults: 'No products match this search.', error: 'Could not load search results.', retry: 'Try again',
-    all: 'View all results', available: 'Matching products',
+    all: 'View all results', available: 'Products', discover: 'Explore the store', offers: 'View matching offers',
+    placeholder: 'Search products, brands, offers…',
   },
   ar: {
     title: 'ابحث عن المنتجات والعلامات التجارية', close: 'أغلق البحث', clearInput: 'امسح البحث',
     recent: 'عمليات البحث الأخيرة', clear: 'امسح السجل',
-    remove: 'احذف البحث', empty: 'أدخل اسم منتج أو علامة تجارية أو فئة للبحث.', pending: 'جارٍ البحث…',
+    remove: 'احذف البحث', pending: 'جارٍ البحث…',
     noResults: 'لا توجد منتجات مطابقة لهذا البحث.', error: 'تعذّر تحميل نتائج البحث.', retry: 'حاول مرة أخرى',
-    all: 'عرض كل النتائج', available: 'نتائج البحث',
+    all: 'عرض كل النتائج', available: 'المنتجات', discover: 'استكشف المتجر', offers: 'عرض العروض المطابقة',
+    placeholder: 'ابحث عن منتج أو عرض…',
   },
 }
 
@@ -48,6 +51,29 @@ function HighlightedTitle({ text, query }: { text: string; query: string }) {
   </>
 }
 
+function SearchPreview({ item, locale, query, onNavigate }: {
+  item: SearchResults['items'][number]; locale: Locale; query: string; onNavigate: () => void;
+}) {
+  const { product, variant } = item
+  const photo = variant.images[0] ?? product.images[0]
+  const href = pathFor(locale, '/products/' + product.slug) + '?' + new URLSearchParams({ v: variant.sku })
+  return <li>
+    <Link href={href} prefetch={false} onClick={() => history.remember(query)} onNavigate={onNavigate}>
+      <span className="search-result-image" data-department={product.department}>
+        {photo ? <Image src={photo.url} alt="" width={56} height={56} loading="eager" unoptimized /> :
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>}
+      </span>
+      <span className="search-result-copy"><strong><HighlightedTitle text={localized(product.title, locale)} query={query} /></strong>
+        <small>{localized(categories[product.category]?.types[product.type], locale)} · {ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
+      </span>
+      <span className="search-result-price">
+        {sale(variant) && <del><bdi>{money(variant.compareAt, locale)}</bdi></del>}
+        <bdi>{money(variant.price, locale)}</bdi>
+      </span>
+    </Link>
+  </li>
+}
+
 export function SearchOverlay({ locale }: { locale: Locale }) {
   const t = copy[locale]
   const router = useRouter()
@@ -64,17 +90,48 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
   const query = composing ? '' : activeQuery(text)
   const response = received?.attempt === attempt ? received.response : undefined
   const listing = pathFor(locale, '/products') + '?' + new URLSearchParams({ q: query })
+  const items = response?.kind === 'results' ? response.data.items : []
+  const offerItems = items.filter(item => sale(item.variant))
+  const regularItems = items.filter(item => !sale(item.variant))
+  const number = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG')
+  const offerListing = pathFor(locale, '/offers') + '?' + new URLSearchParams({ q: query })
 
   useEffect(() => {
     if (opened && query) return requestSearch(query, response => setReceived({ attempt, response }))
   }, [opened, query, attempt])
 
+  function positionPanel() {
+    const anchor = trigger.current?.getBoundingClientRect()
+    const element = dialog.current
+    if (!anchor || !element) return
+    const viewport = window.visualViewport
+    const top = viewport?.offsetTop ?? 0
+    const height = viewport?.height ?? window.innerHeight
+    element.style.setProperty('--search-anchor-top', `${anchor.top}px`)
+    element.style.setProperty('--search-viewport-top', `${top}px`)
+    element.style.setProperty('--search-viewport-height', `${height}px`)
+  }
+
+  useEffect(() => {
+    if (!opened) return
+    const viewport = window.visualViewport
+    window.addEventListener('resize', positionPanel)
+    viewport?.addEventListener('resize', positionPanel)
+    viewport?.addEventListener('scroll', positionPanel)
+    return () => {
+      window.removeEventListener('resize', positionPanel)
+      viewport?.removeEventListener('resize', positionPanel)
+      viewport?.removeEventListener('scroll', positionPanel)
+    }
+  }, [opened])
+
   function openPanel() {
     if (dialog.current?.open) return
     if (!opened) setRecent(history.read())
+    positionPanel()
     dialog.current?.showModal()
     setOpened(true)
-    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+    input.current?.focus({ preventScroll: true })
   }
 
   function closePanel() {
@@ -87,9 +144,14 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
     setText(value)
   }
 
+  function finishSearch() {
+    edit('')
+    closePanel()
+  }
+
   function suggestionItems() {
     if (!panel.current) return []
-    return Array.from(panel.current.querySelectorAll<HTMLElement>('.search-recent-query, .search-results a'))
+    return Array.from(panel.current.querySelectorAll<HTMLElement>('.search-discover a, .search-recent-query, .search-results a'))
   }
 
   return <div className="global-search">
@@ -131,37 +193,44 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
       }
     }}>
       <div className="search-sheet">
+      <div className="search-bar">
       <form className="search-form" role="search" onSubmit={event => {
         event.preventDefault()
         if (!query) return
         history.remember(query)
-        closePanel()
+        finishSearch()
         router.push(listing)
       }}>
         <label htmlFor="store-search-input" className="visually-hidden">{t.title}</label>
         <StoreIcon name="search" />
         <input ref={input} id="store-search-input" type="search" dir="auto" name="q" autoComplete="off" enterKeyHint="search"
-          role="combobox" aria-autocomplete="list" aria-expanded={opened} aria-controls="store-search-suggestions"
-          maxLength={searchQueryLimit} value={text} placeholder={ui.search[locale]}
+          aria-controls="store-search-suggestions"
+          maxLength={searchQueryLimit} value={text} placeholder={t.placeholder}
           onChange={event => {
             edit(event.target.value)
           }}
           onCompositionStart={() => { setAttempt(previous => previous + 1); setComposing(true) }}
           onCompositionEnd={event => { edit(event.currentTarget.value); setComposing(false) }} />
-        {(text || opened) && <IconAction icon="close" label={text ? t.clearInput : t.close} variant="quiet" className="search-close"
+        {text && <IconAction icon="close" label={t.clearInput} variant="quiet" className="search-close"
           onClick={() => {
-            if (text) {
-              edit('')
-              setRecent(history.read())
-              openPanel()
-              input.current?.focus()
-            } else {
-              closePanel()
-            }
+            edit('')
+            setRecent(history.read())
+            input.current?.focus()
           }} />}
       </form>
+      <IconAction icon="close" label={t.close} variant="quiet" className="search-dismiss" onClick={closePanel} />
+      </div>
         <div ref={panel} id="store-search-suggestions" className="search-content" role="region" aria-label={t.title}>
-          {!query && !composing && (recent.length ? <section aria-labelledby="recent-searches">
+          {!query && !composing && <>
+            <section className="search-discover" aria-labelledby="search-discover-title">
+              <h3 id="search-discover-title">{t.discover}</h3>
+              <nav aria-labelledby="search-discover-title">
+                {Object.entries(departments).map(([key, label]) =>
+                  <Link key={key} prefetch={false} onNavigate={finishSearch} href={pathFor(locale, '/departments/' + key)}>{label[locale]}</Link>)}
+                <Link prefetch={false} onNavigate={finishSearch} href={pathFor(locale, '/offers')}>{ui.offers[locale]}</Link>
+              </nav>
+            </section>
+            {recent.length > 0 && <section aria-labelledby="recent-searches">
             <div className="search-recent-heading"><h3 id="recent-searches">{t.recent}</h3>
               <Button type="button" className="secondary" onClick={() => { input.current?.focus(); setRecent(history.clear()) }}>{t.clear}</Button></div>
             <ul>{recent.map(value => <li className="search-recent-row" key={value}>
@@ -175,35 +244,36 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
                 setRecent(history.remove(value))
               }} />
             </li>)}</ul>
-          </section> : <p className="muted">{t.empty}</p>)}
+          </section>}
+          </>}
           {query && <p className="muted search-status" role="status">
             {!response ? t.pending : response.kind === 'error' ? t.error : !response.data.total ? t.noResults :
-              <>{t.available} <bdi>{response.data.total}</bdi></>}
+              <><bdi>{number.format(response.data.total)}</bdi> {ui.results[locale]}</>}
           </p>}
           {query && response?.kind === 'error' && <Button type="button" className="secondary" onClick={() => {
             input.current?.focus()
             setAttempt(previous => previous + 1)
           }}>{t.retry}</Button>}
-          {query && response?.kind === 'results' && response.data.total > 0 && <>
-            <ul className="search-results">
-              {response.data.items.map(({ product, variant }) => {
-                const photo = variant.images[0] ?? product.images[0]
-                const href = pathFor(locale, '/products/' + product.slug) + '?' + new URLSearchParams({ v: variant.sku })
-                return <li key={product.id}>
-                  <Link href={href} prefetch={false} onClick={() => history.remember(query)} onNavigate={closePanel}>
-                    <span className="search-result-image" data-department={product.department}>
-                      {photo ? <Image src={photo.url} alt="" width={56} height={56} unoptimized /> :
-                        <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>}
-                    </span>
-                    <span><strong><HighlightedTitle text={localized(product.title, locale)} query={query} /></strong>
-                      <small><bdi>{money(variant.price, locale)}</bdi> · {ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small></span>
-                  </Link>
-                </li>
-              })}
-            </ul>
-            <Link className="button secondary" href={listing} prefetch={false} onClick={() => history.remember(query)} onNavigate={closePanel}>{t.all}</Link>
+          {query && items.length > 0 && <>
+            <section className="search-result-section" aria-labelledby="search-products-title">
+              <h3 id="search-products-title">{t.available}</h3>
+              <ul className="search-results">
+                {(regularItems.length ? regularItems : offerItems).map(item =>
+                  <SearchPreview key={item.product.id} item={item} locale={locale} query={query} onNavigate={finishSearch} />)}
+              </ul>
+            </section>
+            {regularItems.length > 0 && offerItems.length > 0 && <section className="search-result-section" aria-labelledby="search-offers-title">
+              <h3 id="search-offers-title">{ui.offers[locale]}</h3>
+              <ul className="search-results search-offer-results">
+                {offerItems.map(item => <SearchPreview key={item.product.id} item={item} locale={locale} query={query} onNavigate={finishSearch} />)}
+              </ul>
+            </section>}
           </>}
         </div>
+        {query && items.length > 0 && <div className="search-footer">
+          {offerItems.length > 0 && <Link href={offerListing} prefetch={false} onClick={() => history.remember(query)} onNavigate={finishSearch}>{t.offers}</Link>}
+          <Link href={listing} prefetch={false} onClick={() => history.remember(query)} onNavigate={finishSearch}>{t.all}</Link>
+        </div>}
       </div>
     </dialog>
   </div>

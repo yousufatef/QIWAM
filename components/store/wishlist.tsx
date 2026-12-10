@@ -6,12 +6,12 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SITE } from '@/config/site'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
-import { inStock, localized } from '@/lib/catalog/rules'
+import { inStock, localized, sale } from '@/lib/catalog/rules'
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { readWishlist, toggleWishlist } from '@/lib/catalog/wishlist'
 import { Button } from '@/components/shared/button'
-import { Spinner } from '@/components/shared/spinner'
-import { IconAction } from './icons'
+import { IconAction, StoreIcon } from './icons'
+import { CompareThumbnail } from './compare-thumbnail'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
 const key = SITE.storageKey + ':wishlist'
@@ -23,14 +23,16 @@ const copy = {
   en: {
     title: 'Wishlist', add: 'Save to wishlist', remove: 'Remove from wishlist', added: 'Added to your wishlist.',
     updateError: 'Could not update your wishlist. Try again.', close: 'Close wishlist',
-    empty: 'Your wishlist is empty.', loading: 'Loading saved products…', error: 'Could not load saved products.',
+    empty: 'Your wishlist is empty.', emptyHint: 'Save products you want to come back to.', browse: 'Explore the catalog',
+    loading: 'Loading saved products…', error: 'Could not load saved products.',
     retry: 'Try again', unavailable: 'A saved product is no longer listed.', removed: 'Removed from your wishlist.',
     preview: 'Preview only',
   },
   ar: {
     title: 'المفضلة', add: 'احفظ في المفضلة', remove: 'أزل من المفضلة', added: 'تمت الإضافة إلى المفضلة.',
     updateError: 'تعذّر تحديث المفضلة. حاول مرة أخرى.', close: 'أغلق المفضلة',
-    empty: 'قائمة المفضلة فارغة.', loading: 'جارٍ تحميل المنتجات المحفوظة…', error: 'تعذّر تحميل المنتجات المحفوظة.',
+    empty: 'قائمة المفضلة فارغة.', emptyHint: 'احفظ المنتجات التي تود الرجوع إليها.', browse: 'تصفّح المنتجات',
+    loading: 'جارٍ تحميل المنتجات المحفوظة…', error: 'تعذّر تحميل المنتجات المحفوظة.',
     retry: 'حاول مرة أخرى', unavailable: 'أحد المنتجات المحفوظة لم يعد معروضًا.', removed: 'تمت الإزالة من المفضلة.',
     preview: 'للمعاينة فقط',
   },
@@ -129,34 +131,47 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
   return <>
     <IconAction icon="heart" label={`${t.title} (${count})`} tooltip={t.title} variant="quiet" className="header-icon-action wishlist-nav"
       aria-haspopup="dialog" aria-controls="wishlist-drawer" badge={count} badgeClassName="header-icon-count" onClick={open} />
-    <dialog ref={dialog} id="wishlist-drawer" className="bag-drawer" aria-labelledby="wishlist-heading"
+    <dialog ref={dialog} id="wishlist-drawer" className="bag-drawer wishlist-drawer" aria-labelledby="wishlist-heading"
       onClose={() => setOpened(false)} onClick={event => { if (event.target === event.currentTarget) close() }}>
       <div className="bag-drawer-panel">
         <header className="bag-drawer-header"><h2 id="wishlist-heading">{t.title}</h2>
           <IconAction ref={closeButton} icon="close" label={t.close} className="drawer-icon-action" onClick={close} />
         </header>
         <div role="status" className="muted wishlist-status">{notice}</div>
-        {!hasItems ? <div className="empty-state"><p>{t.empty}</p>
-          <Link className="button" href={pathFor(locale, '/products')} onNavigate={close}>{ui.catalog[locale]}</Link></div> :
-          results === undefined ? <p className="wishlist-loading"><Spinner label={t.loading} showLabel={false} /></p> :
-            results === null ? <div><p role="alert">{t.error}</p>
+        <div className="wishlist-content">
+        {!hasItems ? <div className="empty-state store-empty"><span className="store-empty-icon"><StoreIcon name="heart" /></span>
+          <h3>{t.empty}</h3><p>{t.emptyHint}</p>
+          <Link className="button" href={pathFor(locale, '/products')} onNavigate={close}>{t.browse}</Link></div> :
+          results === undefined ? <div role="status" aria-label={t.loading} aria-busy="true">
+            <ul className="wishlist-lines" aria-hidden="true">{slugs.map(slug => <li className="wishlist-line" key={slug}>
+              <span className="wishlist-photo storefront-skeleton" /><span className="wishlist-item">
+                <span className="skeleton-line storefront-skeleton" /><span className="skeleton-line storefront-skeleton" />
+                <span className="skeleton-line storefront-skeleton" /></span>
+              <span className="wishlist-placeholder-action storefront-skeleton" />
+            </li>)}</ul>
+          </div> :
+            results === null ? <div className="empty-state store-empty"><p role="alert">{t.error}</p>
               <Button type="button" className="secondary" onClick={() => { setResults(undefined); setAttempt(attempt + 1) }}>{t.retry}</Button></div> :
               <ul className="wishlist-lines">{slugs.map(slug => {
                 const { product, variant } = results.get(slug) ?? {}
                 const title = localized(product?.title, locale)
                 const image = variant?.images[0] ?? product?.images[0]
-                return <li key={slug} className="panel wishlist-line">
+                return <li key={slug} className="wishlist-line">
+                  {image ? <Image src={image.url} alt="" className="wishlist-photo" width={76} height={80} unoptimized /> :
+                    <span className="wishlist-photo"><CompareThumbnail /></span>}
                   <div className="wishlist-item">
-                    {image && <Image src={image.url} alt="" width={56} height={56} unoptimized />}
-                    {product && variant ? <div>
+                    {product && variant ? <>
                       <Link prefetch={false} onNavigate={close} href={pathFor(locale, '/products/' + slug) + '?v=' + encodeURIComponent(variant.sku)}>{title}</Link>
-                      <small><bdi>{money(variant.price, locale)}</bdi> · {product.previewOnly ? t.preview : ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
-                    </div> : <div><p>{t.unavailable}</p><small><bdi>{slug}</bdi></small></div>}
+                      <span className="wishlist-price"><strong><bdi>{money(variant.price, locale)}</bdi></strong>
+                        {sale(variant) && <del><bdi>{money(variant.compareAt, locale)}</bdi></del>}</span>
+                      <small>{product.previewOnly ? t.preview : ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
+                    </> : <><p>{t.unavailable}</p><small><bdi>{slug}</bdi></small></>}
                   </div>
                   <IconAction icon="remove" label={t.remove + ' · ' + (title || slug)} tooltip={t.remove}
                     className="wishlist-remove" variant="destructive" onClick={() => remove(slug, title)} />
                 </li>
               })}</ul>}
+        </div>
       </div>
     </dialog>
   </>

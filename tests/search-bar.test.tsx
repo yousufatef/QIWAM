@@ -5,6 +5,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => {} }),
 }))
 vi.mock('@/config/site', () => import('../config/site'))
+vi.mock('@/config/catalog', () => import('../config/catalog'))
 vi.mock('@/lib/catalog/copy', () => import('../lib/catalog/copy'))
 vi.mock('@/lib/catalog/rules', () => import('../lib/catalog/rules'))
 vi.mock('@/lib/catalog/search-history', () => import('../lib/catalog/search-history'))
@@ -15,7 +16,7 @@ vi.mock('@/components/shared/button', () => import('../components/shared/button'
 import { SearchOverlay } from '../components/store/search-overlay'
 
 describe('Storefront search sheet', () => {
-  it('renders a search trigger and combobox inside a closed dialog', () => {
+  it('renders a search trigger and a labelled search input inside a closed dialog', () => {
     const html = renderToStaticMarkup(<SearchOverlay locale="en" />)
     expect(html).toContain('search-trigger')
     expect(html).toContain('q-button--secondary search-trigger')
@@ -24,7 +25,8 @@ describe('Storefront search sheet', () => {
     expect(html).toContain('id="store-search-dialog"')
     expect(html).toContain('id="store-search-input"')
     expect(html).toContain('type="search"')
-    expect(html).toContain('role="combobox"')
+    expect(html).toContain('for="store-search-input"')
+    expect(html).toContain('aria-label="Close search"')
     expect(html).toContain('aria-controls="store-search-suggestions"')
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('class="responsive-sheet search-dialog"')

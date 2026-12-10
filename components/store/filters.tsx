@@ -1,12 +1,13 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { attributes, categories, flavorLabels, productForms } from '@/config/catalog'
 import { bands, sorts, ui } from '@/lib/catalog/copy'
 import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { listingQuery } from '@/lib/catalog/listing'
 import { localized } from '@/lib/catalog/rules'
+import { normalizeSearch } from '@/lib/catalog/search-query'
 import type { Copy, Locale, PublicProduct } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction, StoreIcon } from './icons'
@@ -14,8 +15,37 @@ import { IconAction, StoreIcon } from './icons'
 export type Facet = 'department' | 'category' | 'brand' | 'goal' | 'type' | 'form' | 'flavor' | 'price' | 'sort'
 export type Facets = Partial<Record<Facet, Record<string, Copy>>>
 const menus = {
-  en: { filter: 'Filters', close: 'Close filters', view: 'View results', sort: 'Sort by', noForms: 'No product forms available' },
-  ar: { filter: 'الفلاتر', close: 'أغلق الفلاتر', view: 'عرض النتائج', sort: 'ترتيب حسب', noForms: 'لا توجد أشكال منتجات متوفرة' },
+  en: { filter: 'Filters', close: 'Close filters', view: 'Show products', sort: 'Sort by', remove: 'Remove filter', applied: 'Applied filters', find: 'Find an option', none: 'No matching options' },
+  ar: { filter: 'تصفية', close: 'أغلق التصفية', view: 'عرض المنتجات', sort: 'ترتيب حسب', remove: 'إزالة الفلتر', applied: 'الفلاتر المطبّقة', find: 'ابحث في الخيارات', none: 'لا توجد خيارات مطابقة' },
+}
+
+function FilterFacet({ name, title, options, value, locale, expanded, onChange }: {
+  name: Facet; title: string; options: Record<string, Copy>; value: string; locale: Locale;
+  expanded: boolean; onChange: (value: string) => void;
+}) {
+  const [query, setQuery] = useState('')
+  const choices = Object.entries(options)
+  const term = normalizeSearch(query).trim()
+  const matched = choices.filter(([code, label]) => code === value ||
+    normalizeSearch(localized(label, locale)).includes(term))
+  return <details className="filter-facet" data-facet={name} open={expanded}>
+    <summary>
+      <span>{title}{value && <small>{localized(options[value], locale) || value}</small>}</span>
+      <StoreIcon name="chevron-down" />
+    </summary>
+    <div className="filter-facet-content">
+      {choices.length > 8 && <input type="search" aria-label={menus[locale].find + ' · ' + title} placeholder={menus[locale].find}
+        value={query} onChange={event => setQuery(event.target.value)} />}
+      <div className="filter-options" role="group" aria-label={title}>
+        <label><input type="radio" name={name} value="" checked={!value} onChange={() => onChange('')} />{ui.all[locale]}</label>
+        {matched.map(([code, label]) => <label key={code}>
+          <input type="radio" name={name} value={code} checked={value === code} onChange={() => onChange(code)} />
+          {localized(label, locale)}
+        </label>)}
+        {!matched.length && <small role="status">{menus[locale].none}</small>}
+      </div>
+    </div>
+  </details>
 }
 
 function changed(filters: Filters, field: Facet, value: string) {
@@ -39,6 +69,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   const [draft, setDraft] = useState(selection)
   const [opened, setOpened] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const sortMenu = useRef<HTMLDetailsElement>(null)
   const router = useRouter()
   const t = menus[locale]
   const dept = draft.department ?? (draft.category ? categories[draft.category]?.department : undefined)
@@ -57,35 +88,62 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
     ...(dept === 'sports-supplements' ? [['type', ui.type[locale], types], ['flavor', ui.flavor[locale], flavors]] : []),
     ['price', ui.price[locale], bands],
   ] as [Facet, string, Record<string, Copy> | undefined][]
-  const visible = filterCatalog(products, draft, brandNames).length
+  const formatCount = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG')
+  const applied = applicable.flatMap(([key, title, values]) => {
+    const value = selection[key]
+    return value && !Object.hasOwn(locked, key) ? [{
+      key, label: localized(values?.[value], locale) || title, next: changed(selection, key, ''),
+    }] : []
+  })
+  const selectedSkin = skinField.kind === 'multiple' ? selection.skinType?.map(code => ({
+    key: code, label: localized(skinField.choices[code], locale) || code,
+    next: { ...selection, skinType: selection.skinType?.filter(value => value !== code) },
+  })) ?? [] : []
+  const active = [...applied, ...selectedSkin,
+    ...(selection.available ? [{ key: 'available', label: ui.inStock[locale], next: { ...selection, available: false } }] : []),
+    ...(selection.sale && !locked.sale ? [{ key: 'sale', label: ui.offers[locale], next: { ...selection, sale: false } }] : []),
+  ]
+  const hasChanges = listingQuery(draft, locked) !== listingQuery(selection, locked)
+  const visible = hasChanges ? filterCatalog(products, draft, brandNames).length : results
+  const selectedSort = selection.sort ?? 'featured'
 
-  function close() {
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 60rem)')
+    const closeOnDesktop = () => { if (desktop.matches) dialog.current?.close() }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  }, [])
+  useEffect(() => {
+    const menu = sortMenu.current
+    if (!menu) return
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    return () => document.removeEventListener('pointerdown', dismissOutside)
+  }, [])
+
+  function apply(next: Filters) {
     dialog.current?.close()
-    setOpened(false)
-  }
-
-  function apply() {
-    close()
-    router.push(action + listingQuery(draft, locked), { scroll: false })
+    setDraft(next)
+    router.push(action + listingQuery(next, locked), { scroll: false })
   }
   function clear() {
-    close()
-    setDraft({ ...locked, q: selection.q })
-    router.push(action + listingQuery({ q: selection.q }, locked), { scroll: false })
+    setDraft({ ...locked, q: selection.q, sort: selection.sort })
+  }
+  function dismiss() {
+    setDraft(selection)
+    dialog.current?.close()
   }
   const fields = <>
-    {applicable.filter(([key, , values]) => !Object.hasOwn(locked, key) && (key === 'form' || values && Object.keys(values).length > 0)).map(([key, title, values]) => {
-      const disabled = !Object.keys(values ?? {}).length
-      return <label key={key}>{title}
-        <select name={key} value={draft[key] ?? ''} disabled={disabled} onChange={event => setDraft(current => changed(current, key, event.target.value))}>
-          <option value="">{disabled ? t.noForms : ui.all[locale]}</option>
-          {Object.entries(values ?? {}).map(([code, label]) => {
-            const next = changed(draft, key, code)
-            return <option key={code} value={code}>{localized(label, locale)} ({filterCatalog(products, next, brandNames).length})</option>
-          })}
-        </select>
-      </label>
-    })}
+    <div className="filter-availability">
+      <label className="inline"><input type="checkbox" checked={!!draft.available} onChange={event => setDraft({ ...draft, available: event.target.checked })} />{ui.inStock[locale]}</label>
+      {locked.sale === undefined && <label className="inline"><input type="checkbox" checked={!!draft.sale} onChange={event => setDraft({ ...draft, sale: event.target.checked })} />{ui.offers[locale]}</label>}
+    </div>
+    {applicable.map(([key, title, values]) => !Object.hasOwn(locked, key) && values && Object.keys(values).length > 0 &&
+      <FilterFacet key={key} name={key} title={title} options={values} locale={locale} value={draft[key] ?? ''}
+        expanded={key === 'price' || Boolean(selection[key])}
+        onChange={value => setDraft(current => changed(current, key, value))} />)}
     {dept === 'skincare' && skinField.kind === 'multiple' && <fieldset className="filter-skin">
       <legend>{skinField.label[locale]}</legend>
       {Object.entries(skinField.choices).map(([code, label]) => <label className="inline" key={code}>
@@ -95,10 +153,9 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
         }} />{label[locale]}
       </label>)}
     </fieldset>}
-    <label className="inline"><input type="checkbox" checked={!!draft.available} onChange={event => setDraft({ ...draft, available: event.target.checked })} />{ui.inStock[locale]}</label>
-    {locked.sale === undefined && <label className="inline"><input type="checkbox" checked={!!draft.sale} onChange={event => setDraft({ ...draft, sale: event.target.checked })} />{ui.offers[locale]}</label>}
   </>
   return <>
+    <div className="catalog-controls">
     <div className="catalog-toolbar">
       <Button type="button" className="filter-open secondary" aria-haspopup="dialog" aria-controls="catalog-filter-dialog"
         aria-expanded={opened} onClick={() => {
@@ -107,28 +164,51 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
             setOpened(true)
           }
         }}>
-        <StoreIcon name="filter" />{t.filter}
+        <StoreIcon name="filter" />{t.filter}{active.length > 0 && <bdi className="filter-count">{formatCount.format(active.length)}</bdi>}
       </Button>
-      <span className="muted" role="status">{ui.results[locale]} · {results}</span>
-      <label className="sort-control">{t.sort}
-        <select value={selection.sort ?? 'featured'} onChange={event =>
-          router.push(action + listingQuery(changed(selection, 'sort', event.target.value), locked), { scroll: false })}>
-          {Object.entries(sorts).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
-        </select>
-      </label>
+      <p className="catalog-count" role="status">{locale === 'ar' ? <>{ui.results.ar} <bdi>{formatCount.format(results)}</bdi></> :
+        <><bdi>{formatCount.format(results)}</bdi> {results === 1 ? 'result' : 'results'}</>}</p>
+      <details className="sort-control" ref={sortMenu} onKeyDown={event => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return
+        event.stopPropagation()
+        event.currentTarget.open = false
+        event.currentTarget.querySelector('summary')?.focus()
+      }} onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+      }}>
+        <summary><span><small>{t.sort}</small><strong>{sorts[selectedSort][locale]}</strong></span><StoreIcon name="chevron-down" /></summary>
+        <ul aria-label={t.sort}>
+          {Object.entries(sorts).map(([code, label]) => <li key={code}><button type="button" value={code}
+            aria-pressed={code === selectedSort} onClick={() => {
+              if (sortMenu.current) {
+                sortMenu.current.open = false
+                sortMenu.current.querySelector('summary')?.focus()
+              }
+              if (code !== selectedSort) apply(changed(selection, 'sort', code))
+            }}>
+            {label[locale]}{code === selectedSort && <StoreIcon name="check" />}
+          </button></li>)}
+        </ul>
+      </details>
+    </div>
+    {active.length > 0 && <ul className="catalog-applied" aria-label={t.applied}>
+      {active.map(filter => <li key={filter.key}><Button type="button" variant="secondary" onClick={() => apply(filter.next)}
+        aria-label={t.remove + ' · ' + filter.label}>{filter.label}<StoreIcon name="close" /></Button></li>)}
+    </ul>}
     </div>
     <dialog id="catalog-filter-dialog" className="responsive-sheet filter-dialog" aria-labelledby="filter-dialog-title" ref={dialog}
-      onClose={() => setOpened(false)} onClick={event => {
-      if (event.target === event.currentTarget) dialog.current?.close()
+      onClose={() => setOpened(false)} onCancel={() => setDraft(selection)} onClick={event => {
+      if (event.target === event.currentTarget) dismiss()
     }}>
       <div className="filter-sheet">
         <div className="section-heading filter-sheet-heading"><h2 id="filter-dialog-title">{t.filter}</h2>
-          <IconAction icon="close" label={t.close} onClick={() => dialog.current?.close()} />
+          <IconAction className="filter-dismiss" icon="close" label={t.close} onClick={dismiss} />
         </div>
         <div className="filter-fields">{fields}</div>
         <div className="filter-commands">
-          <Button type="button" onClick={apply}>{t.view} ({visible})</Button>
-          <Button type="button" className="secondary" onClick={clear}>{ui.clear[locale]}</Button>
+          <Button type="button" disabled={!hasChanges} onClick={() => apply(draft)}>{t.view} <bdi>({formatCount.format(visible)})</bdi></Button>
+          <Button type="button" className="secondary" disabled={!listingQuery({ ...draft, q: undefined, sort: undefined }, locked)}
+            onClick={clear}>{ui.clear[locale]}</Button>
         </div>
       </div>
     </dialog>
