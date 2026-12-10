@@ -628,6 +628,7 @@ html:has(.bag-drawer[open]) { overflow:hidden; }
 .wishlist-status { margin:0; }
 .wishlist-status:empty { display:none; }
 .wishlist-content { grid-row:3; overflow:auto; overscroll-behavior:contain; padding:2px; }
+.wishlist-content > .store-empty .button { color:var(--on-accent); }
 .wishlist-lines { display:grid; gap:.65rem; list-style:none; padding:0; margin:0; }
 .wishlist-line { display:grid; grid-template-columns:clamp(3.25rem,17vw,4.75rem) minmax(0,1fr) var(--control-target);
   align-items:center; gap:.55rem; min-block-size:6.7rem; padding:.55rem; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
