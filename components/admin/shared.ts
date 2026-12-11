@@ -8,7 +8,7 @@ export const admin = {
   taxonomy: 'Departments and categories', saveTaxonomy: 'Save display settings',
   published: 'Published', draft: 'Draft', category: 'Category', type: 'Product type', slug: 'Product slug',
   brand: 'Brand', brandName: 'Brand display name', addBrand: 'Save brand', attributes: 'Attributes',
-  apply: 'Save assignments', verification: 'SKU verification', evidence: 'Submit evidence',
+  apply: 'Save assignments', verification: 'Health & Wellness review', evidence: 'Submit evidence',
   approve: 'Approve verification', reject: 'Reject verification', save: 'Save product', saved: 'Saved.',
   variant: 'Variant', variants: 'Variants', addVariant: 'Add variant', remove: 'Remove',
   active: 'Active', sku: 'SKU', pack: 'Net content', unit: 'Unit', packCount: 'Units per pack',
@@ -24,10 +24,10 @@ export const admin = {
   featured: 'Featured', imported: 'Imported', vegan: 'Vegan', country: 'Country',
   title: 'Title', description: 'Description', subtitle: 'Subtitle', badge: 'Badge', ingredients: 'Ingredients',
   directions: 'Directions', warnings: 'Warnings', texture: 'Texture', skinFeel: 'Skin feel', intendedUse: 'Intended use',
-  vitaminC: 'Vitamin C evidence', form: 'Form on SKU label', concentration: 'Concentration (%)',
+  vitaminC: 'Vitamin C evidence', form: 'Form on product label', concentration: 'Concentration (%)',
   stability: 'Stability evidence', claims: 'Claims evidence', failed: 'The request failed.', updatedEvidence: 'Review saved.',
-  pending: 'Pending review', approved: 'Approved', rejected: 'Rejected', stale: 'Approval no longer matches this SKU.',
-  auditHint: 'Save the exact SKU as inactive before submitting evidence. After approval, activate the SKU and publish the product.',
+  pending: 'Pending review', approved: 'Approved', rejected: 'Rejected', stale: 'Approval no longer matches this product option.',
+  auditHint: 'Save the product option as inactive before submitting evidence. After approval, activate the option and publish the product.',
 }
 export const evidenceLabels = {
   classification: 'Egyptian product classification', authorization: 'Registration or authorization reference',

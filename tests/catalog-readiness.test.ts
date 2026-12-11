@@ -22,7 +22,8 @@ describe('commercial publication readiness', () => {
     const result = publicationReadiness({ ...product, title: { en: '', ar: '' }, images: [], variants: [{ ...product.variants[0], price: 0, stock: 0 }] }, ['skinType'], [])
     expect(result.ready).toBe(false)
     expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('Existing brand selected')
-    expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('Active SKU has positive price and available stock')
+    expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('At least one active option has a price and available stock')
+    expect(result.checks.map(check => check.key).join(' ')).not.toContain('SKU')
   })
 
   it('never treats demo SKU fixtures as commercially approved', () => {

@@ -21,7 +21,9 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
   const attributes = z.record(token, z.union([z.string().max(1000), z.array(token).max(20), z.number(), z.boolean()]))
   const variantFields = z.object({
     id: z.uuid(),
-    sku: token,
+    // Kept as a backward compatible internal identifier. New owner forms omit it;
+    // the stable variant UUID supplies the generated value below.
+    sku: token.optional(),
     pack: z.object({ amount: z.number().positive(), unit: z.enum(['g', 'kg', 'mL', 'L', 'count']) }).optional(),
     packCount: positive.optional(),
     flavor: token.optional(),
@@ -47,7 +49,9 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
   })
   const wholePack = (value: { pack?: { unit: string; amount: number } }) => value.pack?.unit !== 'count' || Number.isInteger(value.pack.amount)
   const packError = { path: ['pack'], message: 'Pack count must be a whole number' }
-  const variant = variantFields.refine(wholePack, packError)
+  const variant = variantFields
+    .transform(value => ({ ...value, sku: value.sku ?? `QW-${value.id.replaceAll('-', '')}` }))
+    .refine(wholePack, packError)
   const variantPatch = variantFields.omit({ id: true }).partial().extend({ compareAt: integer.nullable().optional() }).refine(wholePack, packError)
 
   const productInput = z.object({

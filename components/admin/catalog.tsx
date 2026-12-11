@@ -10,7 +10,7 @@ import { AdminRecords } from './records'
 import { CatalogActions, CatalogDetails, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
 import type { VariantHistory } from '@/server/modules/catalog/service'
 import { AdminEditorHeader, type AdminEditorTitle } from './editor-ui'
-import { attributes, categories, flavorLabels, goals, productForms } from '@/config/catalog'
+import { attributes, categories, flavorLabels, goals } from '@/config/catalog'
 import { wellness } from '@/lib/catalog/rules'
 import { pathFor } from '@/lib/catalog/copy'
 import { catalogEditorSchemas, publicationCopyInput } from '@/lib/catalog/editor-schemas'
@@ -28,6 +28,10 @@ const { saveInput } = catalogEditorSchemas(demoImagePath)
 function fieldPathFrom(event: FormEvent<HTMLFormElement>) {
   return event.target instanceof HTMLElement ? event.target.dataset.fieldPath : undefined
 }
+function slugFromTitle(value: string) {
+  return value.toLocaleLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
 
 export type Saved = { product: Product; version: number }
 type Review = Verification & { current: boolean; reviewVersion: string }
@@ -41,14 +45,14 @@ type Brand = { slug: string; name: Copy }
 type Evidence = Record<keyof typeof evidenceLabels, string> & { expiresOn: string }
 const blankEvidence: Evidence = { classification: '', authorization: '', labelReference: '', warnings: '', allowedClaims: '', channelEvidence: '', extraEvidence: '', expiresOn: '' }
 
-function draftVariant(): EditVariant {
-  return { id: crypto.randomUUID(), sku: '', price: undefined, stock: undefined,
+function draftVariant(): Variant {
+  const id = crypto.randomUUID()
+  return { id, sku: `QW-${id.replaceAll('-', '')}`, price: 0, stock: 0,
     images: [], sortOrder: 0, active: false }
 }
 
 function missingVariantFields(variant: EditVariant, requiresPack: boolean) {
   return [
-    !variant.sku.trim() && englishAdmin.sku,
     (requiresPack && (!(variant.pack?.amount && variant.pack.amount > 0) || !variant.pack.unit)) && 'exact pack amount and unit',
     variant.price === undefined && englishAdmin.price,
     variant.stock === undefined && 'confirmed stock',
@@ -62,7 +66,7 @@ function draft(definitions: CatalogContext['categories'], template?: (typeof pro
     product: { id: crypto.randomUUID(), slug: template?.type ?? '', category, type: template?.type ?? definitions[category]?.defaultType ?? Object.keys(definitions[category]?.types ?? {})[0] ?? '',
       title: template?.title ?? emptyCopy, description: emptyCopy,
       attributes: {}, facts: [], images: [], goals: [], featured: false, imported: false, sortOrder: 0, active: false,
-      createdAt: new Date().toISOString(), variants: [] },
+      createdAt: new Date().toISOString(), variants: [draftVariant()] },
   }
 }
 
@@ -94,12 +98,12 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
     } catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
   }
   if (record?.fixture) return <section className="panel stack">
-    <h3>{admin.verification} · {variant.sku}</h3>
+    <h3>{admin.verification} · {variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Product option')}</h3>
     <p>{tr('Development-only regulatory fixture. No commercial or regulatory approval was granted.')}</p>
     <p>{record.classification} · {record.current ? tr('Current for demo only') : tr('Inactive or stale fixture')}</p>
   </section>
   return <section className="panel stack">
-    <h3>{admin.verification} · {variant.sku}</h3>
+    <h3>{admin.verification} · {variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Product option')}</h3>
     <p>{record ? admin[record.status] : admin.draft}{record?.status === 'approved' && !record.current ? ' · ' + admin.stale : ''}</p>
     <form className="controls" onSubmit={submit}>
       {(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field => <label key={field}>{tr(evidenceLabels[field])}
@@ -141,10 +145,9 @@ function VariantEditor({ variant, product, change, reviewVitaminC, reviewBlocked
     patch({ options: values })
   }
   const vitaminEvidence = variant.vitaminCEvidence ?? { form: emptyCopy, concentration: 0, stabilityReference: '', claimsReference: '' }
-  return <fieldset className="stack"><legend>{admin.variant} {variant.sku}</legend>
+  return <fieldset className="stack"><legend>{admin.variant} {variant.pack ? `${variant.pack.amount} ${variant.pack.unit ?? ''}` : (locale === 'ar' ? 'خيار المنتج' : 'Product option')}</legend>
     {missing.length > 0 && <p className="admin-note">{tr('Missing information')} · {missing.map(tr).join('، ')}</p>}
     <div className="controls">
-      <AdminField label={admin.sku} fieldPath={`${fieldPrefix}.sku`} required><input value={variant.sku} onChange={event => patch({ sku: event.target.value })} /></AdminField>
       {(requiresPack || variant.pack) && <><NumberField required={requiresPack} fieldPath={`${fieldPrefix}.pack.amount`} label={admin.pack} value={variant.pack?.amount} step="any" onChange={amount => patch({ pack: { ...variant.pack, amount } })} />
       <AdminField label={admin.unit} fieldPath={`${fieldPrefix}.pack.unit`} required={requiresPack}><select value={variant.pack?.unit ?? ''} onChange={event => patch({ pack: { ...variant.pack, unit: (event.target.value || undefined) as NonNullable<EditVariant['pack']>['unit'] } })}>
         <option value="">{admin.choose}</option>
@@ -161,7 +164,7 @@ function VariantEditor({ variant, product, change, reviewVitaminC, reviewBlocked
       <NumberField fieldPath={`${fieldPrefix}.sortOrder`} label={admin.order} value={variant.sortOrder} onChange={sortOrder => patch({ sortOrder: sortOrder ?? 0 })} />
       <label>{admin.bestBefore}<input data-field-path={`${fieldPrefix}.bestBefore`} type="date" value={variant.bestBefore ?? ''} onChange={event => patch({ bestBefore: event.target.value || undefined })} /></label>
       <label className="inline"><input type="checkbox" checked={variant.stock === null} onChange={event => patch({ stock: event.target.checked ? null : undefined })} />{admin.unlimited}</label>
-      <label className="inline"><input type="checkbox" checked={variant.active} disabled={variant.status === 'archived' || (!variant.active && missing.length > 0)} onChange={event => patch({ active: event.target.checked })} />{admin.active}</label>
+      <label className="inline"><input data-field-path={`${fieldPrefix}.active`} type="checkbox" checked={variant.active} disabled={variant.status === 'archived' || (!variant.active && missing.length > 0)} onChange={event => patch({ active: event.target.checked })} />{admin.active}</label>
     </div>
     {(category.department === 'personal-care' || variant.scent) &&
       <Bilingual fieldPath={`${fieldPrefix}.scent`} label={admin.scent} value={variant.scent} onChange={scent => patch({ scent: scent.en || scent.ar ? scent : undefined })} />}
@@ -187,10 +190,10 @@ function VariantEditor({ variant, product, change, reviewVitaminC, reviewBlocked
       <label>{admin.stability}<input data-field-path={`${fieldPrefix}.vitaminCEvidence.stabilityReference`} value={vitaminEvidence.stabilityReference} onChange={event => patch({ vitaminCEvidence: { ...vitaminEvidence, stabilityReference: event.target.value } })} /></label>
       <label>{admin.claims}<input data-field-path={`${fieldPrefix}.vitaminCEvidence.claimsReference`} value={vitaminEvidence.claimsReference} onChange={event => patch({ vitaminCEvidence: { ...vitaminEvidence, claimsReference: event.target.value } })} /></label>
       <p className="admin-note">{product.demoFixture ? tr('Development example. Public Vitamin C claims are withheld.') :
-        reviewBlocked ? tr('Save SKU changes before reviewing this evidence.') :
-          variant.vitaminCReview ? tr('Approved for public display for this SKU.') : tr('Awaiting owner review. Check the exact SKU label and both supporting references before approving.')}</p>
-      {reviewVitaminC && <Button type="button" className="secondary" disabled={reviewBlocked} onClick={() => reviewVitaminC(!variant.vitaminCReview)}>
-        {variant.vitaminCReview ? tr('Withdraw Vitamin C approval') : tr('Approve Vitamin C for this SKU')}
+        reviewBlocked ? tr('Save option changes before reviewing this evidence.') :
+          variant.vitaminCReview ? tr('Approved for public display for this option.') : tr('Awaiting owner review. Check the product label and both supporting references before approving.')}</p>
+      {reviewVitaminC && <Button data-field-path={`${fieldPrefix}.vitaminCReview`} type="button" className="secondary" disabled={reviewBlocked} onClick={() => reviewVitaminC(!variant.vitaminCReview)}>
+        {variant.vitaminCReview ? tr('Withdraw Vitamin C approval') : tr('Approve Vitamin C for this option')}
       </Button>}
     </fieldset>}
     <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} disabled={mediaBusy} onUploadChange={onUploadChange} change={images => patch({ images })} />
@@ -224,7 +227,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [pendingUploads, setPendingUploads] = useState(0)
-  const [editingVariant, setEditingVariant] = useState(initialVariant)
+  const [editingVariant, setEditingVariant] = useState(initialVariant ?? (isNew ? entry?.product.variants[0]?.id : undefined))
   const [pendingNavigation, setPendingNavigation] = useState<string>()
   function trackUpload(uploading: boolean) {
     setPendingUploads(count => count + (uploading ? 1 : -1))
@@ -343,12 +346,14 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   }
   if (!entry || !product) return null
   if (!definition) return <p role="status">{locale === 'ar' ? 'أنشئ فئة قبل إضافة منتج.' : 'Create a category before adding a product.'}</p>
+  const optionalAttributes = definition.assignments?.filter(row => row.scope === 'product' && !row.required).map(row => row.attribute) ?? definition.optional
+  const relevantAttributes = [...new Set([...definition.required, ...optionalAttributes])]
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))
   const readiness = publicationReadiness(product as Product, definition.optional, brands.map(brand => brand.slug), entry.verification ?? [], context)
   if (area === 'evidence') return <div className="stack admin-record-form">
-    <p>{tr(admin.auditHint)} {tr('Evidence is private. An owner must approve the current SKU before it can be made available.')}</p>
+    <p>{tr(admin.auditHint)} {tr('Evidence is private. An owner must approve each Health & Wellness option before it can be made available.')}</p>
     <Link href={'/admin/products/' + encodeURIComponent(product.slug)}>{tr('Open product editor')}</Link>
-    {product.variants.length === 0 && <p className="panel">{tr('Add and save an inactive SKU before submitting evidence.')}</p>}
+    {product.variants.length === 0 && <p className="panel">{tr('Add and save an inactive option before submitting evidence.')}</p>}
     {persisted?.product.variants.map(variant => {
       const record = entry.verification?.find(item => item.variantId === variant.id)
       return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} reload={() => load(product.slug)} />
@@ -374,24 +379,23 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           <Button type="submit" value="publish" loading={busy} disabled={pendingUploads > 0}>{tr('Publish product')}</Button>} />}
       {wellness(product, context) && <aside className="admin-note">
         <p>{tr(admin.auditHint)}</p>
-        {entry.version > 0 && <Link href={'/admin/verification/' + encodeURIComponent(product.slug)}>{tr('Open SKU verification')}</Link>}
+        {entry.version > 0 && <Link href={'/admin/verification/' + encodeURIComponent(product.slug)}>{tr('Open Health & Wellness review')}</Link>}
       </aside>}
       <section className="panel stack"><h2>{tr('Product readiness')}</h2>
         {persisted?.product.active && storefrontVisible
           ? <a href={pathFor(locale, '/products/' + encodeURIComponent(product.slug))}>{tr('View on storefront')}</a>
           : <p>{persisted?.product.active
-            ? tr('Storefront listing is unavailable. Check the category, department, and SKU eligibility.')
+            ? tr('Storefront listing is unavailable. Check that the category and department are active.')
             : tr('Drafts stay in the dashboard. Publish a ready product to show it in the store.')}</p>}
         <p role="status">{readiness.ready ? tr('Ready for commercial publication') : tr('Not ready for commercial publication')}</p>
-        <ul>{readiness.checks.map(check => <li key={check.key}>{check.ready ? '✓' : '•'} {tr(check.key)}</li>)}</ul>
-        {readiness.categoryProblems.length > 0 && <p className="admin-note">{tr('Category rules need attention')}: {readiness.categoryProblems.join(', ')}</p>}
-        {!product.variants.some(item => item.active) && <p className="admin-note">{tr('Publication requires at least one eligible active variant.')}</p>}
-        {missingAttributes.length > 0 && <p className="admin-note">{tr('Required attributes missing')} · {missingAttributes.map(code => context.attributes[code]?.label[locale] ?? code).join('، ')}</p>}
-        <p>{tr('Set each SKU, pack, price and stock directly below. Health & Wellness variants still require owner approval.')}</p>
+        <ul>{readiness.checks.map(check => <li key={check.key}>{check.ready ? '✓' : '○'} {tr(check.key)} {!check.ready && !check.key.includes('Demo fixtures') && <Button type="button" className="secondary" onClick={() => { if (check.key.includes('Health & Wellness')) { router.push('/admin/verification/' + encodeURIComponent(product.slug)); return } const target = check.key.toLowerCase().includes('vitamin c') ? 'product.variants.0.vitaminCReview' : check.key.toLowerCase().includes('image') ? 'product.images.0.url' : check.key.includes('options') ? 'product.variants.0.' + (product.variants.some(item => item.active) ? 'price' : 'active') : check.key.includes('Required product details') ? 'product.attributes.' + (missingAttributes[0] ?? '') : check.key.toLowerCase().includes('brand') ? 'product.brand' : check.key.includes('description') ? 'product.description.en' : 'product.title.en'; if (target.startsWith('product.variants.') && product.variants[0]) setEditingVariant(product.variants[0].id); requestAnimationFrame(() => { const field = document.querySelector<HTMLElement>(`[data-field-path="${target}"]`); field?.focus(); field?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }) }}>{tr('Fix this')}</Button>}</li>)}</ul>
+
+
+
       </section>
-      <fieldset className="stack"><legend>{tr('Product identity')}</legend>
+      <fieldset className="stack"><legend>{tr('Basic information')}</legend>
         <div className="controls admin-product-identity-grid">
-          <AdminField label={admin.slug} fieldPath="product.slug" required><input dir="ltr" value={product.slug} readOnly={entry.version !== 0} onChange={event => update({ slug: event.target.value })} /></AdminField>
+          {entry.version > 0 && <AdminField label={admin.slug} fieldPath="product.slug" required><input dir="ltr" value={product.slug} readOnly /></AdminField>}
           <AdminField label={admin.category} fieldPath="product.category" required><select value={product.category} disabled={role !== 'owner' && entry.version > 0} onChange={event => {
             const category = event.target.value
             const next = definitions[category]
@@ -399,13 +403,9 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           }}>
             {Object.entries(definitions).map(([code, category]) => <option key={code} value={code}>{category.label[locale]}</option>)}
           </select></AdminField>
-          <AdminField label={admin.type} fieldPath="product.type" required><select value={product.type} onChange={event => update({ type: event.target.value })}>
+          {Object.keys(definition.types).length > 1 && <AdminField label={admin.type} fieldPath="product.type" required><select value={product.type} onChange={event => update({ type: event.target.value })}>
             {Object.entries(definition.types).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
-          </select></AdminField>
-          <AdminField label={admin.form} fieldPath="product.form"><select value={product.form ?? ''} onChange={event => update({ form: (event.target.value || undefined) as Product['form'] })}>
-            <option value="">{admin.choose}</option>
-            {Object.entries(productForms).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
-          </select></AdminField>
+          </select></AdminField>}
           <AdminField label={admin.brand} fieldPath="product.brand"><select value={product.brand ?? ''} disabled={Boolean(product.demoFixture)}
             onChange={event => update({ brand: event.target.value || undefined })}>
             <option value="">{admin.none}</option>
@@ -413,18 +413,20 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
               <option value={product.brand} disabled>{product.brand}</option>}
             {brands.map(brand => <option key={brand.slug} value={brand.slug}>{brand.name[locale]}</option>)}
           </select></AdminField>
-          <NumberField fieldPath="product.sortOrder" label={admin.order} value={product.sortOrder} onChange={sortOrder => update({ sortOrder: sortOrder ?? 0 })} />
-          <AdminField label={admin.country} fieldPath="product.country"><input value={product.country ?? ''} onChange={event => update({ country: event.target.value || undefined })} /></AdminField>
         </div>
       </fieldset>
-      <fieldset className="stack"><legend>{tr('Bilingual product content')}</legend>
-        {localizedFields.map(field => <Bilingual key={field} fieldPath={`product.${field}`} label={admin[field]} value={product[field]} long={field !== 'title' && field !== 'subtitle' && field !== 'badge'}
-          onChange={value => update({ [field]: value })} />)}
-        {product.category === 'body-moisturizers' && (['texture', 'skinFeel', 'intendedUse'] as const).map(field =>
-          <Bilingual key={field} fieldPath={`product.${field}`} label={admin[field]} value={product[field]} onChange={value => update({ [field]: value })} />)}
+      <fieldset className="stack"><legend>{tr('Product name and description')}</legend>
+        {(['title', 'description'] as const).map(field => <Bilingual key={field} fieldPath={`product.${field}`} label={admin[field]} value={product[field]} long={field === 'description'}
+          onChange={value => update({ [field]: value, ...(field === 'title' && entry.version === 0 ? { slug: slugFromTitle(value.en) || `product-${product.id.slice(0, 8)}` } : {}) })} />)}
       </fieldset>
+      <details className="admin-optional-details"><summary>{tr('Additional product details (optional)')}</summary><div className="stack">
+        {localizedFields.filter(field => field !== 'title' && field !== 'description').map(field => <Bilingual key={field} fieldPath={`product.${field}`} label={admin[field]} value={product[field]} long={field !== 'subtitle' && field !== 'badge'} onChange={value => update({ [field]: value })} />)}
+        {product.category === 'body-moisturizers' && (['texture', 'skinFeel', 'intendedUse'] as const).map(field => <Bilingual key={field} fieldPath={`product.${field}`} label={admin[field]} value={product[field]} onChange={value => update({ [field]: value })} />)}
+        <AdminField label={admin.country} fieldPath="product.country"><input value={product.country ?? ''} onChange={event => update({ country: event.target.value || undefined })} /></AdminField>
+        <NumberField fieldPath="product.sortOrder" label={admin.order} value={product.sortOrder} onChange={sortOrder => update({ sortOrder: sortOrder ?? 0 })} />
+      </div></details>
         <fieldset className="controls"><legend>{admin.attributes}</legend>
-          {[...definition.required, ...(definition.optional)].map(code =>
+          {definition.required.map(code =>
             <AttributeInput key={code} fieldPath={`product.attributes.${code}`} code={code} definition={context.attributes[code]} value={product.attributes[code]} required={definition.required.includes(code)} change={value => {
               const attributes = { ...product.attributes }
               if (value === undefined) delete attributes[code]
@@ -432,7 +434,15 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
               update({ attributes })
             }} />)}
         </fieldset>
-        {Object.keys(product.attributes).filter(code => ![...definition.required, ...(definition.optional)].includes(code)).map(code =>
+        {optionalAttributes.length > 0 && <details><summary>{tr('Optional category details')}</summary><div className="controls">
+          {optionalAttributes.map(code => <AttributeInput key={code} fieldPath={`product.attributes.${code}`} code={code} definition={context.attributes[code]} value={product.attributes[code]} required={false} change={value => {
+            const attributes = { ...product.attributes }
+            if (value === undefined) delete attributes[code]
+            else attributes[code] = value
+            update({ attributes })
+          }} />)}
+        </div></details>}
+        {Object.keys(product.attributes).filter(code => !relevantAttributes.includes(code)).map(code =>
           <Button type="button" key={code} variant="secondary" onClick={() => {
             const attributes = { ...product.attributes }
             delete attributes[code]
@@ -481,20 +491,20 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           {dirty && Boolean(persisted?.product.variants.length) && <p className="admin-note">
             {t('Save your changes before deleting a saved variant.', 'احفظ تغييراتك قبل حذف متغير محفوظ.')}
           </p>}
-          <CatalogTable title={admin.variants} rows={product.variants} identify={variant => variant.id} name={variant => <bdi>{variant.sku || t('New variant', 'متغير جديد')}</bdi>}
+          <CatalogTable title={admin.variants} rows={product.variants} identify={variant => variant.id} name={variant => <bdi>{variant.pack?.amount ? `${variant.pack.amount} ${variant.pack.unit ?? ''}` : tr('Default option')}</bdi>}
             headers={[admin.price, admin.stock]} cells={variant => [variant.price ?? '—', variant.stock === null ? admin.unlimited : variant.stock ?? '—']}
-            filter={(variant, needle) => variant.sku.toLocaleLowerCase().includes(needle)}
+            filter={(variant, needle) => `${variant.pack?.amount ?? ''} ${variant.pack?.unit ?? ''}`.toLocaleLowerCase().includes(needle)}
             actions={variant => {
               const saved = persisted?.product.variants.some(row => row.id === variant.id)
               const related = t('Order references', 'ارتباطات الطلبات') + ' (' + (history[variant.id]?.orders ?? 0) + ') · ' +
                 t('Verification records', 'سجلات التحقق') + ' (' + ((history[variant.id]?.approvals ?? 0) + Number(Boolean(variant.vitaminCReview))) + ')'
               const remove = saved ? (role === 'owner' && !product.demoFixture && !dirty ? () => removeSavedVariant(variant.id) : undefined)
                 : () => update({ variants: product.variants.filter(row => row.id !== variant.id) })
-              return <CatalogActions kind="variant" name={variant.sku || t('New variant', 'متغير جديد')}
+              return <CatalogActions kind="variant" name={variant.pack?.amount ? `${variant.pack.amount} ${variant.pack.unit ?? ''}` : tr('Default option')}
                 related={saved ? related : t('This variant has not been saved.', 'لم يُحفظ هذا المتغير بعد.')}
                 edit={() => { setEditingVariant(variant.id); requestAnimationFrame(() => document.getElementById(variant.id)?.scrollIntoView({ block: 'nearest' })) }}
                 remove={busy || pendingUploads > 0 ? undefined : remove}
-                details={<CatalogDetails fields={[[admin.sku, variant.sku], [admin.price, variant.price], [admin.compareAt, variant.compareAt],
+                details={<CatalogDetails fields={[[admin.price, variant.price], [admin.compareAt, variant.compareAt],
                   [admin.stock, variant.stock === null ? admin.unlimited : variant.stock], [t('History', 'السجل'), saved ? related : undefined]]} />} />
             }} />
         </CatalogSection></div>

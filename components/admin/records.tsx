@@ -48,11 +48,11 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
     if (filters.category?.length && !filters.category.includes(product.category)) return false
     if (filters.status?.length && !filters.status.includes(stateOf(product))) return false
     if (filters.availability?.length && !filters.availability.includes(available(product) ? 'available' : 'unavailable')) return false
-    return !search || [product.title.en, product.title.ar, product.slug, ...product.variants.map(variant => variant.sku)]
+    return !search || [product.title.en, product.title.ar, product.slug, ...product.variants.map(variant => `${variant.pack?.amount ?? ''} ${variant.pack?.unit ?? ''}`)]
       .some(value => value.toLocaleLowerCase().includes(search))
   })
   const variants = visible.flatMap(({ product, version }) =>
-    product.variants.filter(variant => !search || [product.title.en, product.title.ar, product.slug, variant.sku]
+    product.variants.filter(variant => !search || [product.title.en, product.title.ar, product.slug, `${variant.pack?.amount ?? ''} ${variant.pack?.unit ?? ''}`]
       .some(value => value.toLocaleLowerCase().includes(search))).map(variant => ({ product, variant, version })))
   const records = area === 'inventory' ? variants : visible
   const pageCount = Math.max(1, Math.ceil(records.length / pageSize))
@@ -110,27 +110,27 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
       <table>
         <caption>{title}</caption>
         {area === 'inventory' ? <>
-          <thead><tr><th scope="col">{copy.sku}</th><th scope="col">{copy.product}</th><th scope="col">{copy.price}</th><th scope="col">{copy.stock}</th><th scope="col">{copy.state}</th><th scope="col">{tr('More')}</th></tr></thead>
+          <thead><tr><th scope="col">{tr('Option')}</th><th scope="col">{copy.product}</th><th scope="col">{copy.price}</th><th scope="col">{copy.stock}</th><th scope="col">{copy.state}</th><th scope="col">{tr('More')}</th></tr></thead>
           <tbody>{pagedVariants.map(({ product, variant, version }) => <tr key={variant.id}>
-            <th scope="row"><bdi>{variant.sku || copy.unassigned}</bdi></th>
+            <th scope="row"><bdi>{variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option')}</bdi></th>
             <td>{productName(product)}</td><td>{money(variant.price, locale)}</td>
             <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{states[variant.status ?? (variant.active ? 'active' : 'inactive')]}</span></td>
             <td>{!product.demoFixture && <InventoryEditor key={version} slug={product.slug} variant={variant} version={version} />}
-            <CatalogActions kind="variant" name={variant.sku || copy.unassigned}
+            <CatalogActions kind="variant" name={variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option')}
               edit={editPath(product.slug) + '?variant=' + variant.id} related={relations(product, variant)}
               remove={role === 'owner' && !product.demoFixture ? async () => {
                 await request('/products/' + encodeURIComponent(product.slug) + '/variants/' + variant.id, 'DELETE', { version })
               } : undefined} onDeleted={() => changed(t('Deleted.', 'تم الحذف.'))}
               extra={role === 'owner' && !product.demoFixture && variant.status !== 'archived' && <AdminConfirmAction
                 icon="archive" label={t('Archive', 'أرشفة')} title={t('Archive variant?', 'هل تريد أرشفة المتغير؟')}
-                description={<><bdi>{variant.sku}</bdi><br />{t('The SKU is removed from sale. Order and verification records are retained.', 'سيُزال المتغير من البيع وتبقى الطلبات وسجلات التحقق.')}</>}
+                description={<>{t('This option is removed from sale. Order and verification records are retained.', 'سيُزال هذا الخيار من البيع وتبقى الطلبات وسجلات التحقق.')}</>}
                 dir={locale === 'ar' ? 'rtl' : 'ltr'} confirmLabel={t('Archive variant', 'أرشفة المتغير')} cancelLabel={t('Cancel', 'إلغاء')}
                 errorMessage={error => error instanceof Error ? translateAdminError(locale, error.message) : t('Archiving failed.', 'تعذّرت الأرشفة.')}
                 onConfirm={async () => {
                   await request('/products/' + encodeURIComponent(product.slug) + '/variants/' + variant.id, 'PATCH', { version, variant: { active: false, status: 'archived' } })
                   changed(t('Archived.', 'تمت الأرشفة.'))
                 }} />}
-              details={<CatalogDetails fields={[[copy.product, productName(product)], [copy.sku, <bdi key="sku">{variant.sku}</bdi>],
+              details={<CatalogDetails fields={[[copy.product, productName(product)], [tr('Option'), variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option')],
                 [copy.price, money(variant.price, locale)], [copy.stock, variant.stock ?? copy.unlimited],
                 [copy.state, states[variant.status ?? (variant.active ? 'active' : 'inactive')]], [t('History', 'السجل'), relations(product, variant)]]} />} /></td>
           </tr>)}</tbody>

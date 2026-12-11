@@ -207,6 +207,10 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 .admin-product-form fieldset { padding: clamp(.65rem, 2vw, 1rem); }
 .admin-product-form :is(legend, label) { overflow-wrap: anywhere; }
 .admin-product-form legend { font-weight: 750; }
+.admin-product-form > details { border-block-start: 1px solid var(--line); padding-block: .9rem; }
+.admin-product-form details > summary { cursor: pointer; font-weight: 700; padding-block: .35rem; }
+.admin-product-form details > .stack, .admin-product-form details > .controls { padding-block: .8rem; }
+.admin-product-form .admin-product-identity-grid { align-items: end; }
 .admin-variant { scroll-margin-block-start: 1rem; }
 .admin-variant:target > fieldset { outline: 2px solid var(--focus); }
 .admin-save { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; padding: .65rem; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: .65rem; }

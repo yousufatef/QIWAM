@@ -4,6 +4,7 @@ import { categories, departments } from '../config/catalog'
 import { demoCatalogEnabled, demoPin, neonDemoEnabled, neonFixture } from '../config/demo'
 import { compareCatalog, filterCatalog } from '../lib/catalog/discovery'
 import { validateBag } from '../lib/catalog/bag'
+import { catalogEditorSchemas } from '../lib/catalog/editor-schemas'
 import { localized, validateProduct } from '../lib/catalog/rules'
 import type { Product, PublicProduct, Variant, Verification } from '../lib/catalog/types'
 import { isCurrentApproval, productFingerprint } from '../server/modules/catalog/verification'
@@ -28,6 +29,18 @@ function label(product: Product) {
 }
 
 describe('approved launch configuration', () => {
+  it('generates a stable internal variant identifier when an owner omits SKU', () => {
+    const variantId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const productId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const source = product('facial-cleansers', 'gentle-hydrating')
+    const parsed = catalogEditorSchemas().saveInput.safeParse({
+      version: 0,
+      product: { ...source, id: productId, slug: 'cleanser', variants: [{ ...source.variants[0], id: variantId, sku: undefined }] },
+    })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) expect(parsed.data.product.variants[0].sku).toBe(`QW-${variantId.replaceAll('-', '')}`)
+  })
+
   it('keeps API reads explicitly uncacheable and noindexed', async () => {
     const response = await app.request('/api/health')
     expect(response.headers.get('cache-control')).toBe('no-store')
