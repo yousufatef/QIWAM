@@ -85,7 +85,7 @@ export function AdminTableFilter({ label, applyLabel, groups, values, onChange, 
 type Confirmation = {
   label: string; title: string; description: ReactNode; confirmLabel: string; cancelLabel: string
   dir?: 'ltr' | 'rtl' | 'auto'; icon?: IconName; onConfirm: () => void | Promise<void>
-  errorMessage?: (error: unknown) => string; pendingLabel?: string
+  errorMessage?: (error: unknown) => string; pendingLabel?: string; className?: string
 }
 const RowConfirmation = createContext<((confirmation: Confirmation) => void) | null>(null)
 

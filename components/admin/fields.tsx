@@ -57,6 +57,42 @@ export function NumberField({ label, value, onChange, min = 0, step = 1, fieldPa
   }} /></AdminField>
 }
 
+async function prepareProductImage(file: File): Promise<File> {
+  if (acceptedProductImageTypes.includes(file.type as typeof acceptedProductImageTypes[number]) && file.size <= maxProductImageBytes) return file
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const source = new window.Image()
+    await new Promise<void>((resolve, reject) => {
+      source.onload = () => resolve()
+      source.onerror = () => reject(new Error('MEDIA_INVALID_IMAGE'))
+      source.src = objectUrl
+    })
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    if (!context || !source.naturalWidth || !source.naturalHeight) throw new Error('MEDIA_INVALID_IMAGE')
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const maxSide = 2200 * (0.82 ** attempt)
+      const scale = Math.min(1, maxSide / Math.max(source.naturalWidth, source.naturalHeight))
+      canvas.width = Math.max(1, Math.round(source.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(source.naturalHeight * scale))
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(source, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.84 - attempt * 0.06))
+      if (blob && acceptedProductImageTypes.includes(blob.type as typeof acceptedProductImageTypes[number]) && blob.size <= maxProductImageBytes) {
+        const name = file.name.replace(/\.[^.]+$/, '') || 'product-image'
+        const extension = blob.type === 'image/jpeg' ? '.jpg' : blob.type === 'image/png' ? '.png' : '.webp'
+        return new File([blob], `${name}${extension}`, { type: blob.type, lastModified: Date.now() })
+      }
+    }
+    throw new Error('MEDIA_FILE_TOO_LARGE')
+  } catch (error) {
+    if (error instanceof Error && error.message === 'MEDIA_FILE_TOO_LARGE') throw error
+    throw new Error('MEDIA_INVALID_IMAGE')
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
 export function AttributeInput({ code, value, required, change, fieldPath, definition }: {
   code: string; definition?: AttributeDefinition; value?: AttributeValue; required: boolean; change: (value: AttributeValue | undefined) => void; fieldPath?: string;
 }) {
@@ -164,9 +200,9 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
       const next: Image[] = []
       if (files.length) {
         for (const file of files) {
-          if (file.size > maxProductImageBytes) throw new Error('MEDIA_FILE_TOO_LARGE')
-          if (!acceptedProductImageTypes.includes(file.type as typeof acceptedProductImageTypes[number])) throw new Error('MEDIA_INVALID_IMAGE')
-            next.push({ ...await uploadAdminImage(file, ratio => setProgress(Math.round(ratio * 100))), alt: image.alt })
+          const prepared = await prepareProductImage(file)
+          if (prepared.size > maxProductImageBytes) throw new Error('MEDIA_FILE_TOO_LARGE')
+          next.push({ ...await uploadAdminImage(prepared, ratio => setProgress(Math.round(ratio * 100))), alt: image.alt })
         }
       } else {
         next.push(image)
@@ -204,7 +240,7 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
               [t('Arabic alt text', 'النص البديل بالعربية'), image.alt.ar], [t('Display order', 'ترتيب العرض'), index + 1]]} /></>} />} />
       {!!fieldErrors.length && <ul role="alert" className="error">{fieldErrors.map((issue, index) => <li key={index}>{translateAdmin(locale, issue.message)}</li>)}</ul>}
     </CatalogSection>
-    {editing && <CatalogDialog title={editing.index === undefined ? t('Create image', 'إضافة صورة') : t('Edit image', 'تعديل الصورة')}
+    {editing && <CatalogDialog className="admin-media-dialog" title={editing.index === undefined ? t('Create image', 'إضافة صورة') : t('Edit image', 'تعديل الصورة')}
       onClose={() => { if (!lock.current) { setEditing(undefined); selectFiles([]) } }}>
       <form className="stack" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void save() }}>
         <fieldset className="stack" disabled={busy}>
@@ -213,7 +249,7 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
           <label className={'admin-image-dropzone' + (dragging ? ' is-dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true) }}
             onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); selectFiles(Array.from(event.dataTransfer.files).slice(0, single ? 1 : limit - value.length || 1)) }}>
             <span>{t('Upload image', 'رفع صورة')} · {t('Choose image files', 'اختر ملفات الصور')}</span>
-            <input type="file" accept={acceptedProductImageTypes.join(',')} multiple={editing.index === undefined && !single}
+            <input type="file" accept="image/*" multiple={editing.index === undefined && !single}
               onChange={event => selectFiles(Array.from(event.currentTarget.files ?? []))} />
           </label>
           {!!files.length && <p>{files.map(file => file.name).join(', ')}</p>}

@@ -32,7 +32,7 @@ export function useCatalogText() {
   return (english: string, arabic: string) => locale === 'ar' ? arabic : english
 }
 
-export function CatalogDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function CatalogDialog({ title, children, onClose, className }: { title: string; children: ReactNode; onClose: () => void; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   const t = useCatalogText()
@@ -42,7 +42,7 @@ export function CatalogDialog({ title, children, onClose }: { title: string; chi
     if (element && !element.open) element.showModal()
     return () => { if (element?.open) element.close() }
   }, [])
-  return createPortal(<dialog ref={dialog} className="admin-confirm-dialog" dir={locale === 'ar' ? 'rtl' : 'ltr'} aria-labelledby={id}
+  return createPortal(<dialog ref={dialog} className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} dir={locale === 'ar' ? 'rtl' : 'ltr'} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); onClose() }}>
     <div className="stack">
       <div className="admin-page-heading"><h2 id={id}>{title}</h2><IconAction icon="close" label={t('Close', 'إغلاق')} onClick={onClose} /></div>
@@ -71,9 +71,10 @@ export function CatalogActions({ kind, name, details, edit, remove, related, onD
         : edit && <AdminRowCommand icon="edit" label={t('Edit', 'تعديل')} onSelect={edit} />}
       {remove && <AdminConfirmAction label={t('Delete', 'حذف')} icon="trash-2"
         title={t('Delete ' + entity.toLowerCase() + '?', 'حذف ' + entity + '؟')}
-        description={<><strong><bdi>{name}</bdi></strong><br />{t(...deletionMessages[kind])}{related && <><br />{related}</>}</>}
+        description={<div className="admin-delete-description"><strong><bdi>{name}</bdi></strong><span>{t(...deletionMessages[kind])}</span></div>}
         confirmLabel={t('Delete ' + entity.toLowerCase(), 'حذف ' + entity)} cancelLabel={t('Cancel', 'إلغاء')}
         dir={locale === 'ar' ? 'rtl' : 'ltr'} pendingLabel={t('Deleting…', 'جارٍ الحذف…')}
+        className="admin-confirm-dialog--compact"
         errorMessage={error => error instanceof Error ? translateAdminError(locale, error.message) : t('Deletion failed.', 'تعذّر الحذف.')}
         onConfirm={async () => { await remove(); onDeleted?.() }} />}
       {extra}

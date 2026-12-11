@@ -113,10 +113,11 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
           <thead><tr><th scope="col">{tr('Option')}</th><th scope="col">{copy.product}</th><th scope="col">{copy.price}</th><th scope="col">{copy.stock}</th><th scope="col">{copy.state}</th><th scope="col">{tr('More')}</th></tr></thead>
           <tbody>{pagedVariants.map(({ product, variant, version }) => <tr key={variant.id}>
             <th scope="row"><bdi>{localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option'))}</bdi></th>
-            <td>{productName(product)}</td><td>{money(variant.price, locale)}</td>
+            <td>{productName(product)}</td><td>{!product.demoFixture
+              ? <InventoryEditor key={version} slug={product.slug} variant={variant} version={version} display={money(variant.price, locale)} />
+              : money(variant.price, locale)}</td>
             <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{states[variant.status ?? (variant.active ? 'active' : 'inactive')]}</span></td>
-            <td>{!product.demoFixture && <InventoryEditor key={version} slug={product.slug} variant={variant} version={version} />}
-            <CatalogActions kind="variant" name={localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option'))}
+            <td><CatalogActions kind="variant" name={localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option'))}
               edit={editPath(product.slug) + '?variant=' + variant.id} related={relations(product, variant)}
               remove={role === 'owner' && !product.demoFixture ? async () => {
                 await request('/products/' + encodeURIComponent(product.slug) + '/variants/' + variant.id, 'DELETE', { version })
@@ -185,8 +186,7 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
       label={copy.pages} onPageChange={setPage} />}
   </div>
 }
-
-function InventoryEditor({ slug, variant, version }: { slug: string; variant: Variant; version: number }) {
+function InventoryEditor({ slug, variant, version, display }: { slug: string; variant: Variant; version: number; display: string }) {
   const locale = useAdminLocale()
   const router = useRouter()
   const [price, setPrice] = useState<number | undefined>(variant.price)
@@ -194,27 +194,39 @@ function InventoryEditor({ slug, variant, version }: { slug: string; variant: Va
   const [stock, setStock] = useState<number | null | undefined>(variant.stock)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [open, setOpen] = useState(false)
   const t = (english: string, arabic: string) => locale === 'ar' ? arabic : english
-  return <details><summary>{t('Edit inventory', 'تعديل المخزون')}</summary>
-    <form className="stack" onSubmit={async event => {
-      event.preventDefault()
-      if (stock === undefined || price === undefined) return
-      setBusy(true)
-      setError('')
-      try {
-        await request('/products/' + encodeURIComponent(slug) + '/variants/' + variant.id, 'PATCH', { version, variant: { price, stock, compareAt: compareAt ?? null } })
-        router.refresh()
-      } catch (error) {
-        setError(error instanceof Error ? translateAdminError(locale, error.message) : t('Request failed.', 'تعذّر تنفيذ الطلب.'))
-      } finally { setBusy(false) }
-    }}>
-      <NumberField required label={t('Price (EGP)', 'السعر (ج.م)')} value={price} onChange={setPrice} />
-      <NumberField label={t('Compare-at price (EGP)', 'السعر قبل الخصم (ج.م)')} value={compareAt} onChange={setCompareAt} />
-      {stock !== null && <NumberField required label={t('Stock', 'المخزون')} value={stock} onChange={setStock} />}
-      <label className="inline"><input type="checkbox" checked={stock === null} onChange={event => setStock(event.target.checked ? null : 0)} />
-        {t('Unlimited stock', 'مخزون غير محدود')}</label>
-      <Button type="submit" variant="secondary" disabled={busy}>{t('Save', 'حفظ')}</Button>
-      {error && <p role="alert">{error}</p>}
-    </form>
-  </details>
+  return <>
+    <Button type="button" variant="secondary" className="admin-inventory-edit-flag"
+      aria-label={t('Edit price and stock', 'تعديل السعر والمخزون')} title={t('Tap to edit price and stock', 'اضغط لتعديل السعر والمخزون')}
+      onClick={() => { setError(''); setOpen(true) }}>
+      <span>{display}</span><StoreIcon name="edit" />
+    </Button>
+    {open && <CatalogDialog title={t('Edit price and stock', 'تعديل السعر والمخزون')} onClose={() => { if (!busy) setOpen(false) }}>
+      <form className="stack admin-inventory-editor-form" onSubmit={async event => {
+        event.preventDefault()
+        if (stock === undefined || price === undefined || busy) return
+        setBusy(true)
+        setError('')
+        try {
+          await request('/products/' + encodeURIComponent(slug) + '/variants/' + variant.id, 'PATCH', { version, variant: { price, stock, compareAt: compareAt ?? null } })
+          setOpen(false)
+          router.refresh()
+        } catch (error) {
+          setError(error instanceof Error ? translateAdminError(locale, error.message) : t('Request failed.', 'تعذر تنفيذ الطلب.'))
+        } finally { setBusy(false) }
+      }}>
+        <NumberField required label={t('Price (EGP)', 'السعر (ج.م)')} value={price} onChange={setPrice} />
+        <NumberField label={t('Compare-at price (EGP)', 'السعر قبل الخصم (ج.م)')} value={compareAt} onChange={setCompareAt} />
+        {stock !== null && <NumberField required label={t('Stock', 'المخزون')} value={stock} onChange={setStock} />}
+        <label className="inline"><input type="checkbox" checked={stock === null} onChange={event => setStock(event.target.checked ? null : 0)} />
+          {t('Unlimited stock', 'مخزون غير محدود')}</label>
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="row admin-inventory-editor-actions">
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>{t('Cancel', 'إلغاء')}</Button>
+          <Button type="submit" loading={busy} disabled={price === undefined || stock === undefined}>{t('Save', 'حفظ')}</Button>
+        </div>
+      </form>
+    </CatalogDialog>}
+  </>
 }

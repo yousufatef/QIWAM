@@ -190,6 +190,8 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 .admin-confirm-dialog h2 { margin: 0; font-size: 1.1rem; }
 .admin-confirm-dialog p { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .admin-confirm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.admin-inventory-editor-form { inline-size: 100%; }
+.admin-inventory-editor-actions { justify-content: flex-end; }
 .admin-catalog-details { display: grid; gap: .6rem; margin: 0; }
 .admin-catalog-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: .75rem; }
 .admin-catalog-details dt { color: var(--color-text-muted); }

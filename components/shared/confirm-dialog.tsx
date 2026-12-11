@@ -12,12 +12,13 @@ type ConfirmDialogProps = {
   onConfirm: () => void | Promise<void>
   errorMessage?: (error: unknown) => string
   pendingLabel?: string
+  className?: string
   initiallyOpen?: boolean
   onDismiss?: () => void
   children: (open: () => void) => ReactNode
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, dir, onConfirm, errorMessage, pendingLabel, initiallyOpen = false, onDismiss, children }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, dir, onConfirm, errorMessage, pendingLabel, initiallyOpen = false, onDismiss, children, className }: ConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   const [isOpen, setIsOpen] = useState(initiallyOpen)
@@ -50,7 +51,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
 
   return <>
     {children(() => { setError(''); setIsOpen(true) })}
-    <dialog ref={dialog} className="admin-confirm-dialog" aria-labelledby={`${id}-title`}
+    <dialog ref={dialog} className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined} dir={dir}
       onCancel={event => { if (lock.current) event.preventDefault(); else setIsOpen(false) }}
       onClose={() => { setIsOpen(false); onDismiss?.() }}>
