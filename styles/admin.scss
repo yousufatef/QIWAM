@@ -211,6 +211,32 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 .admin-product-form details > summary { cursor: pointer; font-weight: 700; padding-block: .35rem; }
 .admin-product-form details > .stack, .admin-product-form details > .controls { padding-block: .8rem; }
 .admin-product-form .admin-product-identity-grid { align-items: end; }
+.admin-creation-wizard { inline-size: min(100%, 54rem); margin-inline: auto; }
+.admin-creation-heading { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; }
+.admin-creation-heading h1, .admin-creation-heading p { margin: 0; }
+.admin-creation-heading > a { color: var(--muted); }
+.admin-creation-heading > span { color: var(--muted); font-size: .9rem; white-space: nowrap; }
+.admin-creation-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; list-style: none; margin: 0; padding: 0; }
+.admin-creation-progress li { display: flex; align-items: center; gap: .65rem; min-width: 0; padding-block: .6rem; color: var(--muted); border-block-end: 2px solid var(--line); }
+.admin-creation-progress li.is-current { color: var(--text); border-color: var(--accent); font-weight: 700; }
+.admin-creation-progress li.is-complete { color: var(--accent); border-color: var(--accent); }
+.admin-creation-step-number { display: grid; flex: 0 0 1.75rem; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid currentColor; border-radius: 50%; }
+.admin-creation-step { padding-block: clamp(.75rem, 3vw, 1.5rem); }
+.admin-creation-step > div:first-child h2, .admin-creation-step > div:first-child p { margin-block: 0 .45rem; }
+.admin-creation-step > div:first-child p, .admin-creation-hint { color: var(--muted); }
+.admin-creation-option { display: grid; gap: .5rem; padding-block: 1rem; border-block-end: 1px solid var(--line); }
+.admin-creation-option-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.admin-creation-summary { display: flex; align-items: center; gap: 1rem; }
+.admin-creation-summary img { border-radius: .65rem; object-fit: cover; }
+.admin-creation-summary h3, .admin-creation-summary p { margin: 0; }
+.admin-creation-option-summary { display: grid; gap: .65rem; margin: 0; padding: 0; list-style: none; }
+.admin-creation-option-summary li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1rem; align-items: center; padding-block: .75rem; border-block-end: 1px solid var(--line); }
+.admin-creation-requirements { padding-block-start: .75rem; }
+.admin-creation-requirements h3 { margin-block: 0 .5rem; }
+.admin-creation-requirements ul { display: grid; gap: .65rem; padding-inline-start: 1.25rem; }
+.admin-creation-requirements li { padding-inline-start: .2rem; }
+.admin-creation-actions { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .65rem; padding: .75rem; background: var(--surface); border-block-start: 1px solid var(--line); }
+.admin-creation-actions > :first-child { margin-inline-end: auto; }
 .admin-variant { scroll-margin-block-start: 1rem; }
 .admin-variant:target > fieldset { outline: 2px solid var(--focus); }
 .admin-save { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; padding: .65rem; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: .65rem; }
@@ -248,6 +274,13 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
   .admin-sidebar--mobile .admin-session-message { flex-basis: auto; }
 }
 @media (max-width: 38rem) {
+  .admin-creation-heading { grid-template-columns: auto 1fr; }
+  .admin-creation-heading > span { grid-column: 2; }
+  .admin-creation-progress { gap: .25rem; }
+  .admin-creation-progress li { flex-direction: column; align-items: flex-start; gap: .35rem; font-size: .78rem; }
+  .admin-creation-option-values, .admin-creation-option-summary li { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  .admin-creation-actions { justify-content: stretch; }
+  .admin-creation-actions > button { flex: 1 1 auto; }
   .admin-table-toolbar { justify-content: flex-start; }
   .admin-table-search { inline-size: auto; min-inline-size: 0; flex: 1 1 12rem; }
   .admin-workspace fieldset.controls { grid-template-columns: minmax(0, 1fr); }

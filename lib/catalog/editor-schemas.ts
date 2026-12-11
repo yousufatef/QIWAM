@@ -24,6 +24,7 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
     // Kept as a backward compatible internal identifier. New owner forms omit it;
     // the stable variant UUID supplies the generated value below.
     sku: token.optional(),
+    label: bilingual.optional(),
     pack: z.object({ amount: z.number().positive(), unit: z.enum(['g', 'kg', 'mL', 'L', 'count']) }).optional(),
     packCount: positive.optional(),
     flavor: token.optional(),

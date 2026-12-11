@@ -159,6 +159,17 @@ export const adminCopy = {
   },
 } as const
 
+Object.assign(adminCopy.ar.routes, {
+  inventoryDescription: 'راجع المخزون والأسعار لكل خيار من خيارات المنتج وافتح الخيار لتعديله.',
+})
+Object.assign(adminCopy.ar.records, {
+  inventoryTitle: 'المخزون وأسعار الخيارات',
+  searchPlaceholder: 'اسم المنتج أو حجم الخيار',
+  sku: 'الخيار',
+  reviewSkus: 'مراجعة الخيارات',
+  editSku: 'تحرير الخيار',
+})
+
 const uiTextAr: Record<string, string> = {
   Status: 'الحالة',
   Action: 'الإجراء',
@@ -234,6 +245,28 @@ const uiTextAr: Record<string, string> = {
 }
 
 const adminExtraAr: Record<string, string> = {
+  'Step': 'الخطوة', 'of': 'من', 'Back': 'رجوع', 'Continue': 'متابعة', 'Save as draft': 'حفظ كمسودة',
+  'Untitled product': 'منتج بلا اسم', 'Product creation steps': 'خطوات إنشاء المنتج',
+  'Product basics': 'أساسيات المنتج', 'Options & pricing': 'الخيارات والأسعار', 'Review & publish': 'المراجعة والنشر',
+  'Start with the name, category, and main image.': 'ابدأ باسم المنتج وفئته وصورته الرئيسية.',
+  'Set a price and available stock for each option.': 'حدد السعر والمخزون المتاح لكل خيار.',
+  'Check the product and its options before publishing.': 'راجع المنتج وخياراته قبل النشر.',
+  'The first image is used as the main product image.': 'تُستخدم الصورة الأولى كصورة رئيسية للمنتج.',
+  'For packaged products, include the size and unit in the option label, for example 200 mL or 1 kg.': 'للمنتجات المعبأة، اكتب الحجم ووحدته في اسم الخيار، مثل 200 مل أو 1 كجم.',
+  'Default option label': 'اسم الخيار الافتراضي', 'Option label': 'اسم الخيار', 'For example, 200 mL': 'مثال: 200 مل',
+  'Add another option': 'إضافة خيار آخر', 'Remove option': 'إزالة الخيار', 'Add a product image to continue.': 'أضف صورة للمنتج للمتابعة.',
+  'Enter the product name in at least one language.': 'أدخل اسم المنتج بلغة واحدة على الأقل.',
+  'Enter an option label.': 'أدخل اسم الخيار.', 'Enter a price greater than zero.': 'أدخل سعرًا أكبر من صفر.',
+  'Enter the available stock.': 'أدخل كمية المخزون المتاحة.', 'Enter a size and unit, such as 200 mL or 1 kg.': 'أدخل الحجم والوحدة، مثل 200 مل أو 1 كجم.',
+  'To publish, complete these items': 'أكمل هذه المتطلبات للنشر', 'Fix options': 'تعديل الخيارات',
+  'Fix product basics': 'تعديل أساسيات المنتج', 'Save draft and complete details': 'حفظ المسودة واستكمال التفاصيل',
+  'Required category detail': 'تفصيل مطلوب للفئة', 'Add the option size or required choice.': 'أدخل حجم الخيار أو الاختيار المطلوب.',
+  'Add the number of items in this option.': 'أدخل عدد الوحدات في هذا الخيار.',
+  'Add serving size and servings in product details.': 'أدخل حجم الحصة وعدد الحصص في تفاصيل المنتج.',
+  'Choose a flavor in product details.': 'اختر النكهة في تفاصيل المنتج.',
+  'Complete the required label facts in product details.': 'أكمل بيانات الملصق المطلوبة في تفاصيل المنتج.',
+  'Complete the product use details in product editing.': 'أكمل تفاصيل استخدام المنتج في صفحة التحرير.',
+  'Complete the required category details in product editing.': 'أكمل تفاصيل الفئة المطلوبة في صفحة تحرير المنتج.',
   'At least one active option has a price and available stock': 'يجب تفعيل خيار واحد على الأقل وتحديد سعر ومخزون متاح له',
   'Required product details are complete': 'اكتملت تفاصيل المنتج المطلوبة',
   'Product name is provided in English and Arabic': 'اسم المنتج متوفر بالإنجليزية والعربية',

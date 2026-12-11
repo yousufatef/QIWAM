@@ -5,7 +5,9 @@ import { demoCatalogEnabled, demoPin, neonDemoEnabled, neonFixture } from '../co
 import { compareCatalog, filterCatalog } from '../lib/catalog/discovery'
 import { validateBag } from '../lib/catalog/bag'
 import { catalogEditorSchemas } from '../lib/catalog/editor-schemas'
+import { parseOptionMeasure } from '../lib/catalog/creation'
 import { localized, validateProduct } from '../lib/catalog/rules'
+import { variantLabel } from '../lib/catalog/copy'
 import type { Product, PublicProduct, Variant, Verification } from '../lib/catalog/types'
 import { isCurrentApproval, productFingerprint } from '../server/modules/catalog/verification'
 import { reviewEvidence } from '../server/modules/catalog/service'
@@ -29,6 +31,23 @@ function label(product: Product) {
 }
 
 describe('approved launch configuration', () => {
+  it('derives package measures from simple option labels', () => {
+    expect(parseOptionMeasure('200 mL')).toEqual({ amount: 200, unit: 'mL' })
+    expect(parseOptionMeasure('1,5 kg')).toEqual({ amount: 1.5, unit: 'kg' })
+    expect(parseOptionMeasure('٢٠٠ مل')).toEqual({ amount: 200, unit: 'mL' })
+    expect(parseOptionMeasure('30 count')).toEqual({ amount: 30, unit: 'count' })
+    expect(parseOptionMeasure('1.5 count')).toBeUndefined()
+    expect(parseOptionMeasure('Large')).toBeUndefined()
+  })
+
+  it('uses localized option labels without hiding other storefront variant details', () => {
+    const option = sku({ label: bilingual('1 kg', '١ كجم'), flavor: 'chocolate', pack: { amount: 1, unit: 'kg' } })
+    expect(variantLabel(option, 'en')).toContain('1 kg')
+    expect(variantLabel(option, 'en')).not.toContain('1 kg · 1 kg')
+    expect(variantLabel(option, 'en').toLowerCase()).toContain('chocolate')
+    expect(variantLabel(option, 'ar')).toContain('١ كجم')
+  })
+
   it('generates a stable internal variant identifier when an owner omits SKU', () => {
     const variantId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const productId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'

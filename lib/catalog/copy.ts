@@ -1,6 +1,7 @@
 import type { Copy, Locale, Measure, Variant } from './types'
 import { copy, flavorLabels } from '../../config/catalog'
-import { localized } from './rules'
+import { localized, normalizedMeasure } from './rules'
+import { parseOptionMeasure } from './creation'
 
 export const ui = {
   loading: copy('Loading…', 'جارٍ التحميل…'),
@@ -60,7 +61,16 @@ export function stockAvailability(stock: Variant['stock'], locale: Locale) {
 }
 export const pathFor = (locale: Locale, path = '/') => locale === 'ar' ? '/ar' + (path === '/' ? '' : path) : path
 export const storefrontLocale = (segment: string): Locale | undefined => segment === '_en' ? 'en' : segment === 'ar' ? 'ar' : undefined
-export const variantLabel = (variant: Variant & { optionLabels?: Copy[]; flavorLabel?: Copy }, locale: Locale) => ([
-  variant.flavor && localized(variant.flavorLabel ?? flavorLabels[variant.flavor], locale), localized(variant.scent, locale), measure(variant.pack, locale),
-  ...(variant.optionLabels ?? []).map(label => localized(label, locale)),
-].filter(Boolean).join(' · ') || variant.sku)
+export function variantLabel(variant: Variant & { optionLabels?: Copy[]; flavorLabel?: Copy }, locale: Locale) {
+  const label = localized(variant.label, locale)
+  const packInLabel = label && variant.pack && parseOptionMeasure(label)
+  const samePack = packInLabel && variant.pack && JSON.stringify(normalizedMeasure(packInLabel)) === JSON.stringify(normalizedMeasure(variant.pack))
+  const parts = [
+    label,
+    variant.flavor && localized(variant.flavorLabel ?? flavorLabels[variant.flavor], locale),
+    localized(variant.scent, locale),
+    samePack ? '' : measure(variant.pack, locale),
+    ...(variant.optionLabels ?? []).map(option => localized(option, locale)),
+  ].filter(Boolean)
+  return parts.join(' · ') || variant.sku
+}

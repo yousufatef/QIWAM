@@ -31,7 +31,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
   const [ready, setReady] = useState(false)
   const [zone, setZone] = useState('')
   const [promo, setPromo] = useState('')
-  const [review, setReview] = useState<{ quote: QuoteView; lines: string }>()
+  const [review, setReview] = useState<{ quote: QuoteView; key: string }>()
   const [busy, setBusy] = useState<'quote' | 'place'>()
   const [message, setMessage] = useState('')
   const [validation, setValidation] = useState<Field[]>([])
@@ -45,7 +45,8 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
   const placing = useRef(false)
   const lines = bag.map(({ id, qty }) => ({ id, qty }))
   const lineKey = JSON.stringify(bag.map(({ id, qty, price }) => ({ id, qty, price })))
-  const reviewed = review?.lines === lineKey && review.quote.zone.code === zone ? review.quote : undefined
+  const quoteKey = JSON.stringify({ lines: lineKey, zone, promo: promo.trim() })
+  const reviewed = review?.key === quoteKey ? review.quote : undefined
 
   const complete = useCallback(async (receipt: OrderReceipt) => {
     if (finish.current) return
@@ -85,9 +86,8 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
     if (!ready || !zone || !bag.length) return
     let active = true
     const controller = new AbortController()
-    setReview(undefined)
     commerceRequest<QuoteView>('/quote', { lines, zone, promo: promo.trim() || undefined }, undefined, controller.signal)
-      .then(quote => { if (active) { setReview({ quote, lines: lineKey }); setMessage(quotePriceChanged(quote, bag) ? t.changed : '') } })
+      .then(quote => { if (active) { setReview({ quote, key: quoteKey }); setMessage(quotePriceChanged(quote, bag) ? t.changed : '') } })
       .catch(error => { if (active) { setReview(undefined); setMessage(commerceMessage(error, locale)) } })
     return () => { active = false; controller.abort() }
   }, [ready, zone, lineKey, promo, locale])
@@ -111,7 +111,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
     setReview(undefined)
     try {
       const quote = await commerceRequest<QuoteView>('/quote', { lines, zone, promo: promo.trim() || undefined })
-      setReview({ quote, lines: lineKey })
+      setReview({ quote, key: quoteKey })
       if (quotePriceChanged(quote, bag)) setMessage(t.changed)
     } catch (error) { setMessage(commerceMessage(error, locale)) }
     finally { setBusy(undefined) }

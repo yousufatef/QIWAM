@@ -25,7 +25,8 @@ export function combination(variant: Variant) {
   const pack = variant.pack ? normalizedMeasure(variant.pack) : undefined
   const options = Object.entries(variant.options ?? {}).sort(([a], [b]) => a.localeCompare(b))
     .map(([code, value]) => [code, Array.isArray(value) ? [...value].sort() : value])
-  return JSON.stringify([pack?.amount, pack?.unit, variant.flavor ?? '', localized(variant.scent, 'en').toLowerCase(), variant.packCount ?? null, options])
+  return JSON.stringify([pack?.amount, pack?.unit, variant.flavor ?? '', localized(variant.scent, 'en').toLowerCase(),
+    localized(variant.label, 'en').toLowerCase(), localized(variant.label, 'ar').toLowerCase(), variant.packCount ?? null, options])
 }
 
 export function pricePerServing(product: Product, variant: Variant) {

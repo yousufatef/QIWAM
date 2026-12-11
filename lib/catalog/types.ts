@@ -57,6 +57,7 @@ export interface Product {
 export interface Variant {
   id: string
   sku: string
+  label?: Copy
   demoFixture?: 'neon-development-v1'
   pack?: Measure
   packCount?: number
