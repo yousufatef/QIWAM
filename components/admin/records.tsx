@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { useState } from 'react'
 import { categories } from '@/config/catalog'
 import { money } from '@/lib/catalog/copy'
@@ -18,18 +19,22 @@ import { Pagination } from './pagination'
 import { request } from './shared'
 import { translateAdminError } from './copy'
 import { NumberField } from './fields'
+import { CatalogActions, CatalogDetails, CatalogDialog, useCatalogText } from './catalog-actions'
+import type { VariantHistory } from '@/server/modules/catalog/service'
 
-export function AdminRecords({ area, items, tree, role, context }: {
-  area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[]; role: Role; context?: CatalogContext
+export function AdminRecords({ area, items, tree, role, context, history }: {
+  area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[]; role: Role; context?: CatalogContext; history: VariantHistory
 }) {
-  const { records: copy, orders: { clear } } = useAdminCopy()
+  const { records: copy, routes, orders: { clear } } = useAdminCopy()
   const locale = useAdminLocale()
+  const t = useCatalogText()
   const tr = useAdminText()
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<AdminFilterValues>({})
   const [page, setPage] = useState(1)
   const [notice, setNotice] = useState('')
+  const [choosingProduct, setChoosingProduct] = useState(false)
   const pageSize = 25
   const search = query.trim().toLocaleLowerCase()
   const productTemplates = Object.entries(context?.categories ?? categories)
@@ -59,17 +64,27 @@ export function AdminRecords({ area, items, tree, role, context }: {
   const title = area === 'inventory' ? copy.inventoryTitle : area === 'verification' ? copy.verificationTitle : copy.productsTitle
   const productName = (product: Saved['product']) => localized(product.title, locale) || product.slug
   const categoryName = (code: string) => localized(tree.find(item => item.kind === 'category' && item.code === code)?.label ?? categories[code]?.label, locale) || code
-  async function removeProduct(slug: string) {
-    setNotice('')
-    try {
-      await request('/products/' + encodeURIComponent(slug), 'DELETE')
-      router.refresh()
-    } catch (error) {
-      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : tr('The request failed.'))
-    }
+  function changed(message: string) {
+    setNotice(message)
+    router.refresh()
+  }
+  function relations(product: Saved['product'], variant?: Variant) {
+    const rows = variant ? [variant] : product.variants
+    const orders = rows.reduce((count, row) => count + (history[row.id]?.orders ?? 0), 0)
+    const approvals = rows.reduce((count, row) => count + (history[row.id]?.approvals ?? 0) + Number(Boolean(row.vitaminCReview)), 0)
+    return t('Order references', 'ارتباطات الطلبات') + ' (' + orders + ') · ' + t('Verification records', 'سجلات التحقق') + ' (' + approvals + ')'
   }
   return <div className="stack">
-    {notice && <p className="error" role="alert">{notice}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {area === 'inventory' && <div className="admin-page-heading"><div><h1>{routes.inventory}</h1><p>{routes.inventoryDescription}</p></div>
+      <IconAction icon="add" label={t('Create variant', 'إنشاء متغير')}
+      text={t('Create', 'إنشاء')} variant="primary" tooltip={false} onClick={() => setChoosingProduct(true)} /></div>}
+    {choosingProduct && <CatalogDialog title={t('Choose a product', 'اختر منتجًا')} onClose={() => setChoosingProduct(false)}>
+      <ul>{items.filter(({ product }) => !product.demoFixture && product.status !== 'archived').map(({ product }) => <li key={product.id}>
+        <Link href={editPath(product.slug) + '#variant-create'}>{productName(product)}</Link>
+      </li>)}</ul>
+      <Link href="/admin/products/create/new">{t('Create a product', 'إنشاء منتج')}</Link>
+    </CatalogDialog>}
     {area === 'products' && <CatalogCsv />}
     <div className="admin-table-toolbar">
       <AdminTableSearch label={area === 'inventory' ? copy.searchInventory : copy.searchProducts} placeholder={copy.searchPlaceholder}
@@ -101,15 +116,28 @@ export function AdminRecords({ area, items, tree, role, context }: {
             <td>{productName(product)}</td><td>{money(variant.price, locale)}</td>
             <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{states[variant.status ?? (variant.active ? 'active' : 'inactive')]}</span></td>
             <td>{!product.demoFixture && <InventoryEditor key={version} slug={product.slug} variant={variant} version={version} />}
-            <AdminRowActions label={tr('More actions')}>
-              <AdminRowLink icon="edit" href={editPath(product.slug) + '#' + variant.id}
-                label={copy.editSku + ' ' + (variant.sku || copy.unassigned)} text={copy.editSku} />
-            </AdminRowActions></td>
+            <CatalogActions kind="variant" name={variant.sku || copy.unassigned}
+              edit={editPath(product.slug) + '?variant=' + variant.id} related={relations(product, variant)}
+              remove={role === 'owner' && !product.demoFixture ? async () => {
+                await request('/products/' + encodeURIComponent(product.slug) + '/variants/' + variant.id, 'DELETE', { version })
+              } : undefined} onDeleted={() => changed(t('Deleted.', 'تم الحذف.'))}
+              extra={role === 'owner' && !product.demoFixture && variant.status !== 'archived' && <AdminConfirmAction
+                icon="archive" label={t('Archive', 'أرشفة')} title={t('Archive variant?', 'هل تريد أرشفة المتغير؟')}
+                description={<><bdi>{variant.sku}</bdi><br />{t('The SKU is removed from sale. Order and verification records are retained.', 'سيُزال المتغير من البيع وتبقى الطلبات وسجلات التحقق.')}</>}
+                dir={locale === 'ar' ? 'rtl' : 'ltr'} confirmLabel={t('Archive variant', 'أرشفة المتغير')} cancelLabel={t('Cancel', 'إلغاء')}
+                errorMessage={error => error instanceof Error ? translateAdminError(locale, error.message) : t('Archiving failed.', 'تعذّرت الأرشفة.')}
+                onConfirm={async () => {
+                  await request('/products/' + encodeURIComponent(product.slug) + '/variants/' + variant.id, 'PATCH', { version, variant: { active: false, status: 'archived' } })
+                  changed(t('Archived.', 'تمت الأرشفة.'))
+                }} />}
+              details={<CatalogDetails fields={[[copy.product, productName(product)], [copy.sku, <bdi key="sku">{variant.sku}</bdi>],
+                [copy.price, money(variant.price, locale)], [copy.stock, variant.stock ?? copy.unlimited],
+                [copy.state, states[variant.status ?? (variant.active ? 'active' : 'inactive')]], [t('History', 'السجل'), relations(product, variant)]]} />} /></td>
           </tr>)}</tbody>
         </> : <>
           <thead><tr><th scope="col">{copy.product}</th><th scope="col">{copy.category}</th><th scope="col">{copy.variants}</th>
             {area === 'products' && <th scope="col">{tr('Availability')}</th>}<th scope="col">{copy.status}</th><th scope="col">{tr('More')}</th></tr></thead>
-          <tbody>{pagedProducts.map(({ product }) => <tr key={product.id}>
+          <tbody>{pagedProducts.map(({ product, version }) => <tr key={product.id}>
             <th scope="row"><span className="admin-record-name"><StoreIcon name="shopping-bag" />{productName(product)}</span></th>
             <td>{categoryName(product.category)}</td>
             <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(product.variants.length)} {copy.saved}</td>
@@ -117,18 +145,25 @@ export function AdminRecords({ area, items, tree, role, context }: {
               {tr(available(product) ? 'In stock' : 'Out of stock')}</span></td>}
             <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{states[stateOf(product)]}</span>
               {product.demoFixture && <><br /><small>{copy.developmentFixture}</small></>}</td>
-            <td><AdminRowActions label={tr('More actions')}>
-              {area === 'verification' ? <AdminRowLink icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
-                label={copy.review + ' ' + productName(product)} text={copy.reviewSkus} /> :
-                <>
-                  <AdminRowLink icon="edit" href={editPath(product.slug)} label={copy.edit + ' ' + productName(product)}
-                    text={copy.edit} />
-                  {role === 'owner' && !product.demoFixture && <AdminConfirmAction label={tr('Delete')} title={tr('Delete product?')}
-                    description={tr('This permanently deletes the product and its variants. Products with order history cannot be deleted.')}
-                    confirmLabel={tr('Delete')} cancelLabel={tr('Cancel')} dir={locale === 'ar' ? 'rtl' : 'ltr'}
-                    onConfirm={() => removeProduct(product.slug)} />}
-                </>}
-            </AdminRowActions></td>
+            <td>{area === 'verification' ? <AdminRowActions label={tr('More actions')}>
+              <AdminRowLink icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
+                label={copy.review + ' ' + productName(product)} text={copy.reviewSkus} />
+            </AdminRowActions> : <CatalogActions kind="product" name={productName(product)} edit={editPath(product.slug)}
+              related={relations(product)} remove={role === 'owner' && !product.demoFixture ? async () => {
+                await request('/products/' + encodeURIComponent(product.slug), 'DELETE')
+              } : undefined} onDeleted={() => changed(t('Deleted.', 'تم الحذف.'))}
+              details={<CatalogDetails fields={[[copy.category, categoryName(product.category)], [t('Slug', 'الرابط المختصر'), product.slug],
+                [t('Description', 'الوصف'), localized(product.description, locale)], [copy.variants, product.variants.length],
+                [copy.status, states[stateOf(product)]], [t('History', 'السجل'), relations(product)]]} />}
+              extra={role === 'owner' && !product.demoFixture && product.status !== 'archived' && <AdminConfirmAction
+                icon="archive" label={t('Archive', 'أرشفة')} title={t('Archive product?', 'هل تريد أرشفة المنتج؟')}
+                description={<><bdi>{productName(product)}</bdi><br />{t('The product leaves the storefront. Orders and verification records are retained.', 'سيُزال المنتج من المتجر مع الاحتفاظ بالطلبات وسجلات التحقق.')}</>}
+                dir={locale === 'ar' ? 'rtl' : 'ltr'} confirmLabel={t('Archive product', 'أرشفة المنتج')} cancelLabel={t('Cancel', 'إلغاء')}
+                errorMessage={error => error instanceof Error ? translateAdminError(locale, error.message) : t('Archiving failed.', 'تعذّرت الأرشفة.')}
+                onConfirm={async () => {
+                  await request('/products', 'PUT', { version, product: { ...product, active: false, status: 'archived' } })
+                  changed(t('Archived.', 'تمت الأرشفة.'))
+                }} />} />}</td>
           </tr>)}</tbody>
         </>}
       </table>

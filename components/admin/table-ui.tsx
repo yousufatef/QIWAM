@@ -83,8 +83,9 @@ export function AdminTableFilter({ label, applyLabel, groups, values, onChange, 
 }
 
 type Confirmation = {
-  label: string; title: string; description: string; confirmLabel: string; cancelLabel: string
-  dir?: 'ltr' | 'rtl' | 'auto'; icon?: IconName; onConfirm: () => void
+  label: string; title: string; description: ReactNode; confirmLabel: string; cancelLabel: string
+  dir?: 'ltr' | 'rtl' | 'auto'; icon?: IconName; onConfirm: () => void | Promise<void>
+  errorMessage?: (error: unknown) => string; pendingLabel?: string
 }
 const RowConfirmation = createContext<((confirmation: Confirmation) => void) | null>(null)
 
@@ -115,6 +116,12 @@ export function AdminRowLink({ href, icon, label, text }: { href: string; icon: 
     <Link className="admin-row-action" href={href} aria-label={label}>
       <StoreIcon name={icon} /><span>{text}</span>
     </Link>
+  </DropdownMenuItem>
+}
+
+export function AdminRowCommand({ icon, label, onSelect }: { icon: IconName; label: string; onSelect: () => void }) {
+  return <DropdownMenuItem className="admin-row-action" onSelect={onSelect}>
+    <StoreIcon name={icon} /><span>{label}</span>
   </DropdownMenuItem>
 }
 

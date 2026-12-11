@@ -208,13 +208,19 @@ export async function writeType(actor: Actor, category: string, code: string, la
   })
 }
 
-export async function writeAttribute(actor: Actor, code: string, definition: AttributeDefinition | null, create = false) {
+export async function writeAttribute(actor: Actor, code: string, change: AttributeDefinition | null | ((current: AttributeDefinition) => AttributeDefinition), create = false) {
   requireCatalogOwner(actor)
   return database().transaction(async tx => {
     await lockCatalog(tx)
     const [previous] = await tx.select().from(catalogAttributeDefinitions).where(eq(catalogAttributeDefinitions.code, code))
     if (create && previous) throw new CatalogError(409, 'ATTRIBUTE_EXISTS')
     if (!create && !previous) throw new CatalogError(404, 'ATTRIBUTE_NOT_FOUND')
+    let definition: AttributeDefinition | null
+    if (typeof change === 'function') {
+      if (!previous) throw new CatalogError(404, 'ATTRIBUTE_NOT_FOUND')
+      const { label, kind, choices, unit } = previous
+      definition = change({ label, kind, choices: choices ?? undefined, unit: unit ?? undefined })
+    } else definition = change
     const assigned = await tx.select().from(catalogCategoryAttributes).where(eq(catalogCategoryAttributes.attribute, code))
     if (code === 'flavor' && (!definition || definition.kind !== 'single' || !Object.hasOwn(definition.choices ?? {}, 'unflavored'))) {
       throw new CatalogError(409, 'ATTRIBUTE_KIND_IN_USE')
@@ -244,7 +250,23 @@ export async function writeAttribute(actor: Actor, code: string, definition: Att
   })
 }
 
-export async function writeAssignments(actor: Actor, category: string, requested: AttributeAssignment[] | string[], legacy = false) {
+export async function writeAttributeValue(actor: Actor, attribute: string, code: string, label: Copy | null, create = false) {
+  return writeAttribute(actor, attribute, current => {
+    if (current.kind !== 'single' && current.kind !== 'multiple') throw new CatalogError(422, 'ATTRIBUTE_CHOICES_UNAVAILABLE')
+    const choices = { ...current.choices }
+    const exists = Object.hasOwn(choices, code)
+    if (create && exists) throw new CatalogError(409, 'ATTRIBUTE_VALUE_EXISTS')
+    if (!create && !exists) throw new CatalogError(404, 'ATTRIBUTE_VALUE_NOT_FOUND')
+    if (label) choices[code] = label
+    else {
+      if (Object.keys(choices).length === 1) throw new CatalogError(409, 'ATTRIBUTE_VALUE_REQUIRED')
+      delete choices[code]
+    }
+    return { ...current, choices }
+  })
+}
+
+export async function writeAssignments(actor: Actor, category: string, requested: AttributeAssignment[] | string[] | ((current: AttributeAssignment[]) => AttributeAssignment[]), legacy = false) {
   requireCatalogOwner(actor)
   return database().transaction(async tx => {
     await lockCatalog(tx)
@@ -252,7 +274,7 @@ export async function writeAssignments(actor: Actor, category: string, requested
     if (!Object.hasOwn(context.categories, category)) throw new CatalogError(404, 'CATEGORY_NOT_FOUND')
     const definition = context.categories[category]
     const existing = definition.assignments ?? []
-    const assignments = legacy
+    const assignments = typeof requested === 'function' ? requested(existing) : legacy
       ? [...existing.filter(row => row.required || row.scope === 'variant'),
           ...(requested as string[]).map((attribute, sortOrder) => ({ attribute, scope: 'product' as const, required: false, sortOrder }))]
       : requested as AttributeAssignment[]
@@ -274,5 +296,16 @@ export async function writeAssignments(actor: Actor, category: string, requested
     await tx.delete(catalogCategoryAttributes).where(eq(catalogCategoryAttributes.category, category))
     if (assignments.length) await tx.insert(catalogCategoryAttributes).values(assignments.map(row => ({ category, ...row })))
     return assignments
+  })
+}
+
+export async function writeAssignment(actor: Actor, category: string, key: Pick<AttributeAssignment, 'attribute' | 'scope'>,
+  fields: Pick<AttributeAssignment, 'required' | 'sortOrder'> | null, create = false) {
+  return writeAssignments(actor, category, rows => {
+    const index = rows.findIndex(row => row.attribute === key.attribute && row.scope === key.scope)
+    if (create && index >= 0) throw new CatalogError(409, 'ASSIGNMENT_EXISTS')
+    if (!create && index < 0) throw new CatalogError(404, 'ASSIGNMENT_NOT_FOUND')
+    const next = rows.filter((_, order) => order !== index)
+    return fields ? [...next, { ...key, ...fields }] : next
   })
 }

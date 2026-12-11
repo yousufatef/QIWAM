@@ -7,14 +7,14 @@ import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 import { adminAreas, type AdminArea } from '@/config/admin-areas'
 import { neonDemoBrand, neonFixture } from '@/config/demo'
 import { catalogContext } from '@/server/modules/catalog/definitions'
-import { adminCatalog, adminProduct, listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
+import { adminCatalog, adminProduct, adminVariantHistory, listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { localized, wellness } from '@/lib/catalog/rules'
 import { CatalogError } from '@/server/shared/errors'
 import type { Image } from '@/lib/catalog/types'
 
 export default async function AdminAreaPage({ params, searchParams }: {
-  params: Promise<{ area: string[] }>; searchParams: Promise<{ template?: string | string[] }>;
+  params: Promise<{ area: string[] }>; searchParams: Promise<{ template?: string | string[]; variant?: string }>;
 }) {
   const actor = await requireAdmin()
   const segments = (await params).area
@@ -36,8 +36,31 @@ export default async function AdminAreaPage({ params, searchParams }: {
     })) : area === 'attributes' ? Object.entries(context.attributes).map(([code, definition]) => ({ code, label: definition.label, definition }))
       : tree.filter(row => row.kind === (area === 'categories' ? 'category' : 'department'))
     if (code && !creating && !rows.some(row => row.code === code)) notFound()
+    const usage: Record<string, number> = {}
+    const add = (key: string) => { usage[key] = (usage[key] ?? 0) + 1 }
+    if (area === 'departments') {
+      for (const item of tree) if (item.kind === 'category' && item.department) add(item.department)
+    } else if (area === 'attributes' && !code) {
+      for (const category of Object.values(context.categories)) for (const row of category.assignments ?? []) add(row.attribute)
+    } else if (!creating) {
+      for (const { product } of await adminCatalog()) {
+        if (area === 'brands' && product.brand) add(product.brand)
+        if (area === 'categories' && !code) add(product.category)
+        if (area === 'categories' && code === product.category) {
+          add(product.type)
+          for (const key of Object.keys(product.attributes)) add('product:' + key)
+          for (const variant of product.variants) for (const key of Object.keys(variant.options ?? {})) add('variant:' + key)
+        }
+        if (area === 'attributes' && code) {
+          for (const value of [product.attributes[code], ...product.variants.map(variant => code === 'flavor' ? variant.options?.[code] ?? variant.flavor : variant.options?.[code])]) {
+            if (typeof value === 'string') add(value)
+            else if (Array.isArray(value)) for (const option of value) add(option)
+          }
+        }
+      }
+    }
     return <CatalogManagement key={area + ':' + (code ?? '')} area={area} code={creating ? undefined : code}
-      rows={rows} tree={tree} context={context} role={actor.role} creating={creating} title={title} />
+      rows={rows} tree={tree} context={context} role={actor.role} creating={creating} title={title} usage={usage} />
   }
 
   if (area !== 'products' && area !== 'inventory' && area !== 'verification') notFound()
@@ -52,9 +75,10 @@ export default async function AdminAreaPage({ params, searchParams }: {
       throw error
     }) : undefined,
     editor && !creating ? publicCatalog(code) : [],
-    creating ? searchParams : undefined,
+    editor ? searchParams : undefined,
   ])
   if (evidence && (!entry || !wellness(entry.product, context))) notFound()
+  const history = await adminVariantHistory((entry ? [entry] : items).flatMap(({ product }) => product.variants.map(variant => variant.id)))
   const editorBrands = brands.filter(brand => entry?.product.demoFixture === neonFixture
     ? brand.slug === entry.product.brand
     : (brand.active || brand.slug === entry?.product.brand) && !neonDemoBrand(brand.slug))
@@ -65,12 +89,13 @@ export default async function AdminAreaPage({ params, searchParams }: {
   } : undefined
   return <div className={code ? 'stack admin-fullscreen' : 'stack'}>
     {evidence && <IconAction icon="chevron-left" href="/admin/verification" label={copy.back} text={copy.back} tooltip={false} />}
-    {!editorHeading && <div className="admin-page-heading"><div><h1>{heading}</h1>{!code && <p>{description}</p>}</div>
+    {!editorHeading && area !== 'inventory' && <div className="admin-page-heading"><div><h1>{heading}</h1>{!code && <p>{description}</p>}</div>
       {area === 'products' && <IconAction icon="add" label={copy.create} text={copy.create} tooltip={false}
         variant="primary" href="/admin/products/create/new" />}
     </div>}
     <AdminCatalog key={area + ':' + (code ?? '')} initial={items} brands={editorBrands} tree={tree} role={actor.role}
       context={context} heading={editorHeading} area={editor ? 'editor' : evidence ? 'evidence' : area} initialEntry={entry}
-      isNew={creating} storefrontVisible={visible.length > 0} template={typeof query?.template === 'string' ? query.template : undefined} />
+      isNew={creating} storefrontVisible={visible.length > 0} template={typeof query?.template === 'string' ? query.template : undefined}
+      initialVariant={typeof query?.variant === 'string' ? query.variant : undefined} history={history} />
   </div>
 }

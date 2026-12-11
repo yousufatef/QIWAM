@@ -18,7 +18,7 @@ import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
 import { passwordResetReady, requestPasswordReset, resetAdminPassword } from './modules/auth/password-reset'
 import { adminCatalog, adminProduct, changeVariant, clearAssignments, deactivateTaxonomy, deleteBrand, deleteProduct, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
-import { catalogContext, removeTaxonomy, resolveCatalogSlugs, writeAssignments, writeAttribute, writeBrand, writeType } from './modules/catalog/definitions'
+import { catalogContext, removeTaxonomy, resolveCatalogSlugs, writeAssignment, writeAssignments, writeAttribute, writeAttributeValue, writeBrand, writeType } from './modules/catalog/definitions'
 import { assignmentsInput, attributeCode, attributeInput, brandInput, catalogCode, importInput, productInput, reviewInput, saveInput, taxonomyInput, typeInput, variantInput, variantPatch, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
@@ -349,13 +349,44 @@ app.post('/admin/attributes', validate('json', attributeInput), async c => {
   const { code, ...field } = c.req.valid('json')
   return c.json(await writeAttribute(c.get('actor'), code, field, true), 201)
 })
-app.patch('/admin/attributes/:code', validate('param', fieldPath), validate('json', attributeInput), async c => {
-  const { code, ...field } = c.req.valid('json')
+app.patch('/admin/attributes/:code', validate('param', fieldPath), validate('json', attributeInput.and(z.object({ preserveValues: z.boolean().optional() }))), async c => {
+  const { code, preserveValues, ...field } = c.req.valid('json')
   if (code !== c.req.valid('param').code) throw new CatalogError(422, 'CATALOG_IDENTITY_IS_STABLE')
-  return c.json(await writeAttribute(c.get('actor'), code, field))
+  return c.json(await writeAttribute(c.get('actor'), code, current =>
+    preserveValues && field.kind === current.kind ? { ...field, choices: current.choices } : field))
 })
 app.delete('/admin/attributes/:code', validate('param', fieldPath), async c =>
   c.json(await writeAttribute(c.get('actor'), c.req.valid('param').code, null)))
+
+const valuePath = fieldPath.extend({ value: catalogCode })
+app.post('/admin/attributes/:code/values', validate('param', fieldPath), validate('json', typeInput), async c => {
+  const { code, label } = c.req.valid('json')
+  return c.json(await writeAttributeValue(c.get('actor'), c.req.valid('param').code, code, label, true), 201)
+})
+app.patch('/admin/attributes/:code/values/:value', validate('param', valuePath), validate('json', typeInput.omit({ code: true })), async c => {
+  const { code, value } = c.req.valid('param')
+  return c.json(await writeAttributeValue(c.get('actor'), code, value, c.req.valid('json').label))
+})
+app.delete('/admin/attributes/:code/values/:value', validate('param', valuePath), async c => {
+  const { code, value } = c.req.valid('param')
+  return c.json(await writeAttributeValue(c.get('actor'), code, value, null))
+})
+
+const assignmentIdentity = z.object({ attribute: attributeCode, scope: z.enum(['product', 'variant']) })
+const assignmentFields = z.object({ required: z.boolean(), sortOrder: z.number().int().min(0).max(2147483647) })
+const assignmentPath = categoryPath.extend(assignmentIdentity.shape)
+app.post('/admin/categories/:category/assignments', validate('param', categoryPath), validate('json', assignmentIdentity.extend(assignmentFields.shape)), async c => {
+  const { attribute, scope, ...fields } = c.req.valid('json')
+  return c.json(await writeAssignment(c.get('actor'), c.req.valid('param').category, { attribute, scope }, fields, true), 201)
+})
+app.patch('/admin/categories/:category/assignments/:scope/:attribute', validate('param', assignmentPath), validate('json', assignmentFields), async c => {
+  const { category, ...key } = c.req.valid('param')
+  return c.json(await writeAssignment(c.get('actor'), category, key, c.req.valid('json')))
+})
+app.delete('/admin/categories/:category/assignments/:scope/:attribute', validate('param', assignmentPath), async c => {
+  const { category, ...key } = c.req.valid('param')
+  return c.json(await writeAssignment(c.get('actor'), category, key, null))
+})
 
 const categoryTypePath = categoryPath.extend({ type: catalogCode })
 app.post('/admin/categories/:category/types', validate('param', categoryPath), validate('json', typeInput), async c => {

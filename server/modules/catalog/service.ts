@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { demoBrandSlug, demoImagePath, demoSkuPrefix, loopbackDemoEnabled, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture } from '../../../config/demo'
 import { attributeValueLabel, validateProduct, wellness } from '../../../lib/catalog/rules'
 import { publicationReadiness } from '../../../lib/catalog/readiness'
@@ -18,6 +18,23 @@ type Db = ReturnType<typeof database>
 type Reader = Db | Transaction
 
 export type EditRecord = { product: Product; version: number }
+export type VariantHistory = Record<string, { orders: number; approvals: number }>
+
+export async function adminVariantHistory(ids: string[]): Promise<VariantHistory> {
+  if (!ids.length) return {}
+  const results = await database().execute<{ variant_id: string; orders: number; approvals: number }>(sql`
+    select variant_id, sum(orders)::integer as orders, sum(approvals)::integer as approvals
+    from (
+      select ${commerceOrderItems.variantId} as variant_id, count(distinct ${commerceOrderItems.orderId}) as orders, 0 as approvals
+      from ${commerceOrderItems} where ${inArray(commerceOrderItems.variantId, ids)} group by 1
+      union all
+      select ${catalogVerifications.variantId}, 0, 1 from ${catalogVerifications} where ${inArray(catalogVerifications.variantId, ids)}
+      union all
+      select ${catalogVerificationHistory.variantId}, 0, count(*) from ${catalogVerificationHistory} where ${inArray(catalogVerificationHistory.variantId, ids)} group by 1
+    ) history group by variant_id
+  `)
+  return Object.fromEntries(results.rows.map(row => [row.variant_id, { orders: row.orders, approvals: row.approvals }]))
+}
 
 function owner(actor: Actor) {
   if (actor.role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')

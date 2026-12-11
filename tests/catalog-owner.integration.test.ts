@@ -218,8 +218,22 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
     const attributeInput = { code: attribute, kind: 'single', label: { en: 'Capacity', ar: 'السعة' },
       choices: { small: { en: 'Small', ar: 'صغير' }, large: { en: 'Large', ar: 'كبير' } } }
     expect((await api('/admin/attributes', 'POST', attributeInput)).status).toBe(201)
+    const optionPath = '/admin/attributes/' + attribute + '/values'
+    const labels = { en: 'Additional capacity', ar: 'سعة إضافية' }
+    const additions = await Promise.all(['extra-one', 'extra-two'].map(code => api(optionPath, 'POST', { code, label: labels })))
+    expect(additions.map(result => result.status)).toEqual([201, 201])
+    expect((await api(optionPath + '/extra-one', 'PATCH', { label: { ...labels, en: 'Updated capacity' } })).status).toBe(200)
+    expect(await (await api('/admin/attributes/' + attribute)).json()).toMatchObject({
+      choices: { 'extra-one': { en: 'Updated capacity' }, 'extra-two': labels },
+    })
+    expect((await api(optionPath + '/extra-one', 'DELETE', undefined, staff)).status).toBe(403)
+    expect((await api(optionPath + '/extra-one', 'DELETE')).status).toBe(200)
+    expect((await api('/admin/attributes/' + attribute, 'PATCH', { ...attributeInput, preserveValues: true })).status).toBe(200)
+    expect(await (await api('/admin/attributes/' + attribute)).json()).toMatchObject({ choices: { 'extra-two': labels } })
     const assignmentUrl = '/admin/categories/' + category + '/attributes'
-    expect((await api(assignmentUrl, 'PUT', { assignments: [{ attribute, required: true, scope: 'variant', sortOrder: 0 }] })).status).toBe(200)
+    const assignmentsPath = '/admin/categories/' + category + '/assignments'
+    expect((await api(assignmentsPath, 'POST', { attribute, required: true, scope: 'variant', sortOrder: 0 })).status).toBe(201)
+    expect((await api(assignmentsPath + '/variant/' + attribute, 'PATCH', { required: true, sortOrder: 2 })).status).toBe(200)
     const draft = { ...product('owner-container-' + run, category, 'glass', false), brand: undefined }
     const created = await api('/admin/products', 'PUT', { product: draft, version: 0 }, staff)
     expect(created.status).toBe(200)
@@ -248,6 +262,8 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
       variant: { id: variant.id, stock: null, optionLabels: [{ en: 'Small', ar: 'صغير' }] } }] })
     const remaining = { large: attributeInput.choices.large }
     expect((await api('/admin/attributes/' + attribute, 'PATCH', { ...attributeInput, choices: remaining })).status).toBe(409)
+    expect((await api(optionPath + '/small', 'DELETE')).status).toBe(409)
+    expect((await api(assignmentsPath + '/variant/' + attribute, 'DELETE')).status).toBe(409)
     expect((await api(assignmentUrl, 'PUT', { assignments: [] })).status).toBe(409)
     expect((await api('/admin/departments/' + department, 'DELETE')).status).toBe(409)
     expect((await api('/admin/categories/' + category, 'DELETE')).status).toBe(409)

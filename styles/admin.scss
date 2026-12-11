@@ -190,6 +190,11 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 .admin-confirm-dialog h2 { margin: 0; font-size: 1.1rem; }
 .admin-confirm-dialog p { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .admin-confirm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.admin-catalog-details { display: grid; gap: .6rem; margin: 0; }
+.admin-catalog-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: .75rem; }
+.admin-catalog-details dt { color: var(--color-text-muted); }
+.admin-catalog-details dd { margin: 0; overflow-wrap: anywhere; }
+.admin-catalog-image { max-inline-size: 100%; block-size: auto; object-fit: contain; }
 .admin-templates h3 { margin: 0; }
 .admin-templates li { overflow-wrap: anywhere; }
 .admin-shell .panel > form { margin-block-start: .8rem; }

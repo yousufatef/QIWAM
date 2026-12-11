@@ -7,8 +7,9 @@ import { Button } from '@/components/shared/button'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import type { productTemplates } from '@/config/product-templates'
 import { AdminRecords } from './records'
+import { CatalogActions, CatalogDetails, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
+import type { VariantHistory } from '@/server/modules/catalog/service'
 import { AdminEditorHeader, type AdminEditorTitle } from './editor-ui'
-import { IconAction } from '@/components/store/icons'
 import { attributes, categories, flavorLabels, goals, productForms } from '@/config/catalog'
 import { wellness } from '@/lib/catalog/rules'
 import { pathFor } from '@/lib/catalog/copy'
@@ -18,7 +19,7 @@ import { publicationReadiness } from '@/lib/catalog/readiness'
 import type { AttributeValue, CatalogContext, Copy, Product, Role, TaxonomyRecord, Variant, Verification } from '@/lib/catalog/types'
 import { AdminField, AdminFieldIssues, AttributeInput, Bilingual, emptyCopy, FactsEditor, ImagesEditor, NumberField } from './fields'
 import { admin as englishAdmin, evidenceLabels, request } from './shared'
-import { translateAdmin, translateAdminError, translateAdminPath } from './copy'
+import { translateAdminError, translateAdminPath } from './copy'
 import { useAdminLabels, useAdminLocale, useAdminText } from './navigation'
 import { AdminRequestError, clearFieldIssuesForPath, editorFieldIssues, editorValidationOptions, fieldPathMatchesIssue, type FieldIssue } from './validation'
 
@@ -119,11 +120,11 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
   </section>
 }
 
-function VariantEditor({ variant, product, change, remove, reviewVitaminC, reviewBlocked, fieldPrefix, canUpload, mediaBusy, onUploadChange, context, canArchive, removeSaved }: {
-  variant: EditVariant; product: EditProduct; change: (patch: Partial<EditVariant>) => void; remove?: () => void;
+function VariantEditor({ variant, product, change, reviewVitaminC, reviewBlocked, fieldPrefix, canUpload, mediaBusy, onUploadChange, context, canArchive }: {
+  variant: EditVariant; product: EditProduct; change: (patch: Partial<EditVariant>) => void;
   reviewVitaminC?: (approved: boolean) => void; reviewBlocked: boolean; fieldPrefix: string; canUpload: boolean;
   mediaBusy: boolean; onUploadChange: (uploading: boolean) => void;
-  context: CatalogContext; canArchive: boolean; removeSaved?: () => void;
+  context: CatalogContext; canArchive: boolean;
 }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
@@ -170,7 +171,7 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       <label className="inline"><input type="checkbox" checked={!variant.facts} onChange={event => patch({ facts: event.target.checked ? undefined : [...product.facts] })} />{admin.inherit}</label>
       {variant.facts && <FactsEditor fieldPrefix={`${fieldPrefix}.facts`} value={variant.facts} change={facts => patch({ facts })} />}
     </>}
-    {options.length > 0 && <fieldset className="controls"><legend>{locale === 'ar' ? '?????? ???????' : 'Variant options'}</legend>
+    {options.length > 0 && <fieldset className="controls"><legend>{locale === 'ar' ? 'خيارات المتغير' : 'Variant options'}</legend>
       {options.map(row => <AttributeInput key={row.attribute} code={row.attribute} definition={context.attributes[row.attribute]}
         fieldPath={fieldPrefix + '.options.' + row.attribute} value={variant.options?.[row.attribute]} required={row.required}
         change={value => optionValue(row.attribute, value)} />)}
@@ -179,11 +180,7 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       <Button key={code} type="button" variant="secondary" onClick={() => optionValue(code)}>{admin.remove} <bdi>{code}</bdi></Button>)}
     {canArchive && <Button type="button" variant="secondary" onClick={() => patch({
       status: variant.status === 'archived' ? 'inactive' : 'archived', active: false,
-    })}>{variant.status === 'archived' ? (locale === 'ar' ? '??????? ???????' : 'Restore variant') : (locale === 'ar' ? '????? ???????' : 'Archive variant')}</Button>}
-    {removeSaved && <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={locale === 'ar' ? '?? ???? ??? ??????? ????????' : 'Permanently delete this variant?'}
-      confirmLabel={admin.remove} cancelLabel={tr('Cancel')} onConfirm={removeSaved}>
-      {open => <Button type="button" variant="secondary" disabled={mediaBusy} onClick={open}>{locale === 'ar' ? '??? ???????' : 'Delete variant'}</Button>}
-    </ConfirmDialog>}
+    })}>{variant.status === 'archived' ? (locale === 'ar' ? 'استعادة المتغير' : 'Restore variant') : (locale === 'ar' ? 'أرشفة المتغير' : 'Archive variant')}</Button>}
     {product.type === 'vitamin-c' && <fieldset className="stack"><legend>{admin.vitaminC}</legend>
       <Bilingual fieldPath={`${fieldPrefix}.vitaminCEvidence.form`} label={admin.form} value={vitaminEvidence.form} onChange={form => patch({ vitaminCEvidence: { ...vitaminEvidence, form } })} />
       <NumberField fieldPath={`${fieldPrefix}.vitaminCEvidence.concentration`} label={admin.concentration} value={vitaminEvidence.concentration} step="any" onChange={concentration => patch({ vitaminCEvidence: { ...vitaminEvidence, concentration: concentration ?? 0 } })} />
@@ -197,16 +194,11 @@ function VariantEditor({ variant, product, change, remove, reviewVitaminC, revie
       </Button>}
     </fieldset>}
     <ImagesEditor fieldPrefix={`${fieldPrefix}.images`} value={variant.images} canUpload={canUpload} disabled={mediaBusy} onUploadChange={onUploadChange} change={images => patch({ images })} />
-    {remove && <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'}
-      title={tr('Remove this unsaved variant from the product?')} confirmLabel={admin.remove}
-      cancelLabel={tr('Cancel')} onConfirm={remove}>
-      {open => <IconAction icon="remove" label={`${admin.remove} ${admin.variant} ${variant.sku}`.trim()}
-        text={admin.remove} tooltip={false} variant="destructive" onClick={open} />}
-    </ConfirmDialog>}
   </fieldset>
 }
 
-export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, isNew, template, heading, storefrontVisible, context: suppliedContext }: {
+export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, isNew, template, heading, storefrontVisible, context: suppliedContext, initialVariant, history }: {
+  initialVariant?: string; history: VariantHistory;
   storefrontVisible?: boolean; context?: CatalogContext
   heading?: AdminEditorTitle
   initial: Saved[]; brands: Brand[]; tree: TaxonomyRecord[]; role: Role;
@@ -216,6 +208,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const tr = useAdminText()
   const locale = useAdminLocale()
   const router = useRouter()
+  const t = useCatalogText()
   const context: CatalogContext = suppliedContext ?? {
     attributes,
     categories: Object.fromEntries(Object.entries(categories).map(([code, def]) => [code, { ...def, wellness: def.department === 'health-wellness', pack: true }])),
@@ -231,6 +224,8 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [pendingUploads, setPendingUploads] = useState(0)
+  const [editingVariant, setEditingVariant] = useState(initialVariant)
+  const [pendingNavigation, setPendingNavigation] = useState<string>()
   function trackUpload(uploading: boolean) {
     setPendingUploads(count => count + (uploading ? 1 : -1))
   }
@@ -247,10 +242,9 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       const destination = new URL(anchor.href, window.location.href)
       if (destination.origin !== window.location.origin ||
         (destination.pathname === window.location.pathname && destination.search === window.location.search)) return
-      if (!window.confirm(translateAdmin(locale, 'You have unsaved catalog changes. Leave this page and discard them?'))) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
+      event.preventDefault()
+      event.stopPropagation()
+      setPendingNavigation(destination.pathname + destination.search + destination.hash)
     }
     window.addEventListener('beforeunload', warn)
     document.addEventListener('click', guardNavigation, true)
@@ -258,7 +252,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('click', guardNavigation, true)
     }
-  }, [dirty, locale])
+  }, [dirty])
 
   async function load(slug: string) {
     const saved = await request<Entry>('/products/' + encodeURIComponent(slug))
@@ -308,16 +302,16 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     } finally { setBusy(false) }
   }
   async function removeSavedVariant(id: string) {
-    if (!entry || busy || dirty || pendingUploads) return
+    if (!entry || busy || dirty || pendingUploads) throw new Error('CATALOG_VERSION_CONFLICT')
     setBusy(true)
     setFailed(false)
     try {
-      await request('/products/' + encodeURIComponent(entry.product.slug) + '/variants/' + encodeURIComponent(id), 'DELETE', { version: entry.version })
-      await load(entry.product.slug)
+      const saved = await request<Entry>('/products/' + encodeURIComponent(entry.product.slug) + '/variants/' + encodeURIComponent(id), 'DELETE', { version: entry.version })
+      const updated = { ...saved, verification: persisted?.verification?.filter(record => record.variantId !== id) }
+      setPersisted(updated)
+      setEntry(updated)
+      setNotice(t('Variant deleted.', 'تم حذف المتغير.'))
       router.refresh()
-    } catch (error) {
-      setFailed(true)
-      setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
     } finally { setBusy(false) }
   }
   async function reviewVitaminC(variantId: string, approved: boolean) {
@@ -345,10 +339,10 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const localizedFields = ['title', 'description', 'subtitle', 'badge', 'ingredients', 'directions', 'warnings'] as const
 
   if (area === 'products' || area === 'inventory' || area === 'verification') {
-    return <AdminRecords area={area} items={initial} tree={tree} role={role} context={context} />
+    return <AdminRecords area={area} items={initial} tree={tree} role={role} context={context} history={history} />
   }
   if (!entry || !product) return null
-  if (!definition) return <p role="status">{locale === 'ar' ? '???? ??? ??? ????? ????.' : 'Create a category before adding a product.'}</p>
+  if (!definition) return <p role="status">{locale === 'ar' ? 'أنشئ فئة قبل إضافة منتج.' : 'Create a category before adding a product.'}</p>
   const missingAttributes = definition.required.filter(code => !Object.hasOwn(product.attributes, code))
   const readiness = publicationReadiness(product as Product, definition.optional, brands.map(brand => brand.slug), entry.verification ?? [], context)
   if (area === 'evidence') return <div className="stack admin-record-form">
@@ -360,7 +354,12 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} reload={() => load(product.slug)} />
     })}
   </div>
-  return <AdminFieldIssues.Provider value={fieldIssues}><form className="admin-editor admin-product-form admin-record-form stack" noValidate onSubmit={save} onChange={event => {
+  return <AdminFieldIssues.Provider value={fieldIssues}>
+    {pendingNavigation && <ConfirmDialog initiallyOpen title={t('Discard unsaved changes?', 'هل تريد تجاهل التغييرات غير المحفوظة؟')}
+      description={tr('You have unsaved catalog changes. Leave this page and discard them?')}
+      dir={locale === 'ar' ? 'rtl' : 'ltr'} confirmLabel={t('Discard', 'تجاهل')} cancelLabel={t('Keep editing', 'متابعة التعديل')}
+      onDismiss={() => setPendingNavigation(undefined)} onConfirm={() => { setDirty(false); router.push(pendingNavigation) }}>{() => null}</ConfirmDialog>}
+    <form className="admin-editor admin-product-form admin-record-form stack" noValidate onSubmit={save} onChange={event => {
       const path = fieldPathFrom(event)
       if (!path) return
       const remaining = clearFieldIssuesForPath(fieldIssues, path)
@@ -454,7 +453,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
         </fieldset>
         {role === 'owner' && entry.version > 0 && !product.demoFixture && <Button type="button" variant="secondary" onClick={() =>
           update({ status: product.status === 'archived' ? 'inactive' : 'archived', active: false })}>
-          {product.status === 'archived' ? (locale === 'ar' ? '??????? ??????' : 'Restore product') : (locale === 'ar' ? '????? ??????' : 'Archive product')}
+          {product.status === 'archived' ? (locale === 'ar' ? 'استعادة المنتج' : 'Restore product') : (locale === 'ar' ? 'أرشفة المنتج' : 'Archive product')}
         </Button>}
         {definition.serving && <fieldset className="stack"><legend>{tr('Shared label information')}</legend>
           <Bilingual fieldPath="product.servingSize" label={admin.servingSize} value={product.servingSize} onChange={servingSize => update({ servingSize: servingSize.en || servingSize.ar ? servingSize : undefined })} />
@@ -468,24 +467,45 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
             <Button type="button" className="secondary" onClick={event => {
               const controls = Array.from(event.currentTarget.form?.querySelectorAll<HTMLElement>('[data-field-path]') ?? [])
               const field = controls.find(control => fieldPathMatchesIssue(issue.path, control.dataset.fieldPath ?? ''))
-              field?.focus()
-              field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              const variantIndex = /^product\.variants\.(\d+)\./.exec(issue.path)?.[1]
+              if (variantIndex !== undefined) setEditingVariant(product.variants[Number(variantIndex)]?.id)
+              requestAnimationFrame(() => { field?.focus(); field?.scrollIntoView({ behavior: 'smooth', block: 'center' }) })
             }}>{translateAdminPath(locale, issue.path)}</Button>: {tr(issue.message)}
           </li>)}</ul>
         </section>}
-        {product.variants.map((variant, variantIndex) => <div id={variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product} canUpload={role === 'owner'}
+        <div id="variant-create"><CatalogSection title={admin.variants} create={busy || pendingUploads > 0 ? undefined : () => {
+          const variant = draftVariant()
+          update({ variants: [...product.variants, variant] })
+          setEditingVariant(variant.id)
+        }}>
+          {dirty && Boolean(persisted?.product.variants.length) && <p className="admin-note">
+            {t('Save your changes before deleting a saved variant.', 'احفظ تغييراتك قبل حذف متغير محفوظ.')}
+          </p>}
+          <CatalogTable title={admin.variants} rows={product.variants} identify={variant => variant.id} name={variant => <bdi>{variant.sku || t('New variant', 'متغير جديد')}</bdi>}
+            headers={[admin.price, admin.stock]} cells={variant => [variant.price ?? '—', variant.stock === null ? admin.unlimited : variant.stock ?? '—']}
+            filter={(variant, needle) => variant.sku.toLocaleLowerCase().includes(needle)}
+            actions={variant => {
+              const saved = persisted?.product.variants.some(row => row.id === variant.id)
+              const related = t('Order references', 'ارتباطات الطلبات') + ' (' + (history[variant.id]?.orders ?? 0) + ') · ' +
+                t('Verification records', 'سجلات التحقق') + ' (' + ((history[variant.id]?.approvals ?? 0) + Number(Boolean(variant.vitaminCReview))) + ')'
+              const remove = saved ? (role === 'owner' && !product.demoFixture && !dirty ? () => removeSavedVariant(variant.id) : undefined)
+                : () => update({ variants: product.variants.filter(row => row.id !== variant.id) })
+              return <CatalogActions kind="variant" name={variant.sku || t('New variant', 'متغير جديد')}
+                related={saved ? related : t('This variant has not been saved.', 'لم يُحفظ هذا المتغير بعد.')}
+                edit={() => { setEditingVariant(variant.id); requestAnimationFrame(() => document.getElementById(variant.id)?.scrollIntoView({ block: 'nearest' })) }}
+                remove={busy || pendingUploads > 0 ? undefined : remove}
+                details={<CatalogDetails fields={[[admin.sku, variant.sku], [admin.price, variant.price], [admin.compareAt, variant.compareAt],
+                  [admin.stock, variant.stock === null ? admin.unlimited : variant.stock], [t('History', 'السجل'), saved ? related : undefined]]} />} />
+            }} />
+        </CatalogSection></div>
+        {product.variants.map((variant, variantIndex) => <div id={variant.id} hidden={editingVariant !== variant.id} className="admin-variant" key={variant.id}><VariantEditor fieldPrefix={`product.variants.${variantIndex}`} variant={variant} product={product} canUpload={role === 'owner'}
           mediaBusy={busy} onUploadChange={trackUpload} context={context} canArchive={role === 'owner' && !product.demoFixture && Boolean(persisted?.product.variants.some(row => row.id === variant.id))}
-          removeSaved={role === 'owner' && !product.demoFixture && !dirty && !pendingUploads && persisted?.product.variants.some(row => row.id === variant.id) ? () => { void removeSavedVariant(variant.id) } : undefined}
           change={patch => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, ...patch } : item) }))}
           reviewBlocked={busy || pendingUploads > 0 || dirty || !persisted?.product.variants.some(item => item.id === variant.id)}
-          reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined}
-          remove={pendingUploads > 0 || persisted?.product.variants.some(item => item.id === variant.id) ? undefined : () =>
-            update({ variants: product.variants.filter(item => item.id !== variant.id) })} /></div>)}
+          reviewVitaminC={role === 'owner' && !product.demoFixture ? approved => { void reviewVitaminC(variant.id, approved) } : undefined} /></div>)}
       <div className="admin-save">
         <p role={failed ? 'alert' : 'status'} className={failed ? 'error' : undefined}>{notice || (dirty ? tr('Unsaved changes') : '')}</p>
         <div className="row">
-          <IconAction icon="add" label={admin.addVariant} text={admin.addVariant} tooltip={false}
-            onClick={() => update({ variants: [...product.variants, draftVariant()] })} />
           {!heading && <Button type="submit" loading={busy} disabled={pendingUploads > 0}>{busy ? tr('Saving…') : admin.save}</Button>}
           {!heading && !persisted?.product.active && !product.demoFixture &&
             <Button type="submit" value="publish" loading={busy} disabled={pendingUploads > 0}>{tr('Publish product')}</Button>}

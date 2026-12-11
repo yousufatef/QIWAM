@@ -9,16 +9,21 @@ type ConfirmDialogProps = {
   confirmLabel: string
   cancelLabel: string
   dir?: 'ltr' | 'rtl' | 'auto'
-  onConfirm: () => void
+  onConfirm: () => void | Promise<void>
+  errorMessage?: (error: unknown) => string
+  pendingLabel?: string
   initiallyOpen?: boolean
   onDismiss?: () => void
   children: (open: () => void) => ReactNode
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, dir, onConfirm, initiallyOpen = false, onDismiss, children }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, dir, onConfirm, errorMessage, pendingLabel, initiallyOpen = false, onDismiss, children }: ConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   const [isOpen, setIsOpen] = useState(initiallyOpen)
+  const lock = useRef(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     const element = dialog.current
@@ -27,22 +32,35 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
     else if (!isOpen && element.open) element.close()
   }, [isOpen])
 
-  function confirm() {
-    onConfirm()
-    setIsOpen(false)
+  async function confirm() {
+    if (lock.current) return
+    lock.current = true
+    setPending(true)
+    setError('')
+    try {
+      await onConfirm()
+      setIsOpen(false)
+    } catch (reason) {
+      setError(errorMessage?.(reason) ?? (reason instanceof Error ? reason.message : confirmLabel))
+    } finally {
+      lock.current = false
+      setPending(false)
+    }
   }
 
   return <>
-    {children(() => setIsOpen(true))}
+    {children(() => { setError(''); setIsOpen(true) })}
     <dialog ref={dialog} className="admin-confirm-dialog" aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined} dir={dir}
-      onCancel={() => setIsOpen(false)} onClose={() => { setIsOpen(false); onDismiss?.() }}>
+      onCancel={event => { if (lock.current) event.preventDefault(); else setIsOpen(false) }}
+      onClose={() => { setIsOpen(false); onDismiss?.() }}>
       <div className="stack">
         <h2 id={`${id}-title`}>{title}</h2>
         {description && <p id={`${id}-description`}>{description}</p>}
+        {error && <div className="error" role="alert">{error}</div>}
         <div className="admin-confirm-dialog-actions">
-          <Button type="button" variant="secondary" onClick={() => setIsOpen(false)}>{cancelLabel}</Button>
-          <Button type="button" variant="destructive" onClick={confirm}>{confirmLabel}</Button>
+          <Button type="button" variant="secondary" autoFocus disabled={pending} onClick={() => setIsOpen(false)}>{cancelLabel}</Button>
+          <Button type="button" variant="destructive" loading={pending} onClick={confirm}>{pending ? pendingLabel ?? confirmLabel : confirmLabel}</Button>
         </div>
       </div>
     </dialog>

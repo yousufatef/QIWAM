@@ -4,20 +4,21 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/shared/button'
-import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+import { IconAction } from '@/components/store/icons'
 import { localized } from '@/lib/catalog/rules'
 import type { AttributeAssignment, AttributeDefinition, AttributeKind, CatalogContext, Copy, Image, Role, TaxonomyRecord } from '@/lib/catalog/types'
 import { Bilingual, emptyCopy, ImagesEditor, NumberField } from './fields'
 import { translateAdminError } from './copy'
 import { useAdminLocale } from './navigation'
 import { request } from './shared'
+import { CatalogActions, CatalogDetails, CatalogDialog, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
 
 export type ManagementArea = 'departments' | 'categories' | 'brands' | 'attributes'
 type Row = { code: string; label: Copy; slug?: string; active?: boolean; intro?: Copy; image?: Image; department?: string; defaultType?: string; sortOrder?: number; country?: string; definition?: AttributeDefinition }
 
-export function CatalogManagement({ area, rows, tree, context, role, code, creating, title }: {
+export function CatalogManagement({ area, rows, tree, context, role, code, creating, title, usage }: {
   area: ManagementArea; rows: Row[]; tree: TaxonomyRecord[]; context: CatalogContext; role: Role;
-  code?: string; creating: boolean; title: string
+  code?: string; creating: boolean; title: string; usage: Record<string, number>
 }) {
   const locale = useAdminLocale()
   const t = (english: string, arabic: string) => locale === 'ar' ? arabic : english
@@ -32,7 +33,7 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
   const canEdit = role === 'owner'
   const attribute = area === 'attributes'
   const brand = area === 'brands'
@@ -48,7 +49,7 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
     try {
       await request(path, method, value)
       setNotice(t('Saved.', 'تم الحفظ.'))
-      router.refresh()
+      if (method !== 'POST') router.refresh()
       return true
     } catch (reason) {
       report(reason)
@@ -58,7 +59,7 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
   async function save(event: FormEvent) {
     event.preventDefault()
     const payload = attribute
-      ? { ...row.definition, label: row.label, code: row.code }
+      ? { ...row.definition, label: row.label, code: row.code, preserveValues: !creating }
       : brand ? { slug: row.slug, name: row.label, description: row.intro, country: row.country || undefined, logoImage: row.image, active: row.active }
         : { code: row.code, slug: row.slug, label: row.label, intro: row.intro, image: row.image,
           department: area === 'categories' ? row.department : undefined, defaultType, active: row.active, sortOrder: row.sortOrder }
@@ -66,25 +67,40 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
       router.replace('/admin' + route + '/' + encodeURIComponent(brand ? brandCode : row.code))
     }
   }
-  async function remove() {
-    if (await write(route + '/' + encodeURIComponent(row.code), 'DELETE')) router.replace('/admin' + route)
-  }
   if (!creating && !code) {
-    const needle = query.trim().toLocaleLowerCase()
-    const filtered = rows.filter(item => [item.code, item.label.ar, item.label.en].some(value => value.toLocaleLowerCase().includes(needle)))
+    const kind = area === 'departments' ? 'department' : area === 'categories' ? 'category' : brand ? 'brand' : 'attribute'
+    const active = (item: Row) => item.active ? t('Active', 'نشط') : t('Inactive', 'غير نشط')
+    const selected = rows.filter(item => !status || item.active === (status === 'active'))
     return <div className="stack">
       <div className="admin-page-heading"><h1>{title}</h1>
-        {canEdit && <Link className="button" href={'/admin' + route + '/create/new'}>{t('Create', 'إنشاء')}</Link>}
+        {canEdit && <IconAction icon="add" label={t('Create', 'إنشاء')} text={t('Create', 'إنشاء')} variant="primary" tooltip={false} href={'/admin' + route + '/create/new'} />}
       </div>
-      <label>{t('Search records', 'ابحث في السجلات')}<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      {filtered.length ? <div className="panel scroll admin-table"><table>
-        <caption>{title}</caption><thead><tr><th>{t('Name', 'الاسم')}</th><th>{t('Code', 'الرمز')}</th>{!attribute && <th>{t('Status', 'الحالة')}</th>}</tr></thead>
-        <tbody>{filtered.map(item => <tr key={item.code}>
-          <th scope="row"><Link href={'/admin' + route + '/' + encodeURIComponent(item.code)}>{localized(item.label, locale)}</Link></th>
-          <td><bdi>{item.code}</bdi></td>
-          {!attribute && <td>{item.active ? t('Active', 'نشط') : t('Inactive', 'غير نشط')}</td>}
-        </tr>)}</tbody>
-      </table></div> : <p role="status">{t('No matching records.', 'لا توجد سجلات مطابقة.')}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {!attribute && <label>{t('Status', 'الحالة')} <select value={status} onChange={event => setStatus(event.target.value)}>
+        <option value="">{t('All', 'الكل')}</option><option value="active">{t('Active', 'نشط')}</option><option value="inactive">{t('Inactive', 'غير نشط')}</option>
+      </select></label>}
+      <CatalogTable title={title} rows={selected} identify={item => item.code} name={item => localized(item.label, locale)}
+        headers={attribute ? [t('Code', 'الرمز')] : [t('Code', 'الرمز'), t('Status', 'الحالة')]}
+        cells={item => [<bdi key="code">{item.code}</bdi>, ...(!attribute ? [active(item)] : [])]}
+        filter={(item, needle) => [item.code, item.label.en, item.label.ar].some(value => value.toLocaleLowerCase().includes(needle))}
+        actions={item => {
+          const count = new Intl.NumberFormat(locale).format(usage[item.code] ?? 0)
+          const relation = t('Linked records', 'السجلات المرتبطة') + ' (' + count + ')'
+          const path = route + '/' + encodeURIComponent(item.code)
+          return <CatalogActions kind={kind} name={localized(item.label, locale)} related={relation}
+            edit={canEdit ? '/admin' + path : undefined}
+            remove={canEdit ? async () => { await request(path, 'DELETE') } : undefined}
+            onDeleted={() => { setNotice(t('Deleted.', 'تم الحذف.')); router.refresh() }}
+            details={<CatalogDetails fields={[
+              [t('English name', 'الاسم بالإنجليزية'), item.label.en], [t('Arabic name', 'الاسم بالعربية'), item.label.ar],
+              [t('Code', 'الرمز'), <bdi key="code">{item.code}</bdi>], [t('Public slug', 'الرابط المختصر'), item.slug],
+              [t('Status', 'الحالة'), attribute ? undefined : active(item)],
+              [t('Department', 'القسم'), localized(tree.find(record => record.kind === 'department' && record.code === item.department)?.label, locale)],
+              [t('Description', 'الوصف'), localized(item.intro, locale)], [t('Country of origin', 'بلد المنشأ'), item.country],
+              [t('Allowed values', 'القيم المسموح بها'), Object.values(item.definition?.choices ?? {}).map(value => localized(value, locale)).join(', ')],
+              [t('Image', 'الصورة'), item.image?.url], [t('Linked records', 'السجلات المرتبطة'), count],
+            ]} />} />
+        }} />
     </div>
   }
   const definition = row.definition ?? { kind: 'text' as const, label: row.label }
@@ -117,31 +133,38 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
         {attribute && <AttributeDefinitionFields definition={definition} change={value => patch({ definition: value })} />}
       </fieldset>
       {!attribute && <ImagesEditor single value={row.image ? [row.image] : []} change={images => patch({ image: images[0] })} canUpload={canEdit} disabled={!canEdit || busy} onUploadChange={setUploading} />}
-      {canEdit && <div className="row"><Button type="submit" disabled={busy || uploading}>{t('Save', 'حفظ')}</Button>
-        {!creating && <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={t('Delete this record?', 'هل تريد حذف هذا السجل؟')}
-          confirmLabel={t('Delete', 'حذف')} cancelLabel={t('Cancel', 'إلغاء')} onConfirm={remove}>
-          {open => <Button type="button" variant="secondary" disabled={busy || uploading} onClick={open}>{t('Delete', 'حذف')}</Button>}
-        </ConfirmDialog>}
-      </div>}
+      {canEdit && <div className="row"><Button type="submit" loading={busy} disabled={uploading}>{t('Save', 'حفظ')}</Button></div>}
     </form>
-    {category && code && <CategoryDetails key={JSON.stringify(category)} code={code} category={category} attributes={context.attributes} canEdit={canEdit && !busy} write={write} />}
+    {attribute && (definition.kind === 'single' || definition.kind === 'multiple') && <NamedRecords kind="value"
+      title={t('Attribute values', 'قيم السمة')} values={definition.choices ?? {}} canEdit={canEdit && !busy} usage={usage}
+      staged={creating || rows.find(item => item.code === code)?.definition?.kind !== definition.kind}
+      apply={async (option, label, create) => {
+        const choices = { ...definition.choices }
+        if (creating || rows.find(item => item.code === code)?.definition?.kind !== definition.kind) {
+          if (label && create && Object.hasOwn(choices, option)) throw new Error('ATTRIBUTE_VALUE_EXISTS')
+          if (label) choices[option] = label
+          else delete choices[option]
+          patch({ definition: { ...definition, choices } })
+          return
+        }
+        const base = '/attributes/' + encodeURIComponent(row.code) + '/values'
+        const saved = await request<AttributeDefinition>(create ? base : base + '/' + encodeURIComponent(option),
+          create ? 'POST' : label ? 'PATCH' : 'DELETE', label ? { code: option, label } : undefined)
+        setRow(current => ({ ...current, definition: { ...definition, ...current.definition, choices: saved.choices } }))
+        router.refresh()
+      }} />}
+    {category && code && <CategoryDetails key={code} code={code} category={category} attributes={context.attributes} canEdit={canEdit && !busy} usage={usage} />}
   </div>
 }
 
+
 function AttributeDefinitionFields({ definition, change }: { definition: AttributeDefinition; change: (definition: AttributeDefinition) => void }) {
-  const locale = useAdminLocale()
-  const t = (english: string, arabic: string) => locale === 'ar' ? arabic : english
-  const [options, setOptions] = useState(() => Object.entries(definition.choices ?? {}).map(([code, label], id) => ({ id, code, label })))
-  const [nextId, setNextId] = useState(options.length)
-  const select = definition.kind === 'single' || definition.kind === 'multiple'
-  const update = (values: typeof options) => {
-    setOptions(values)
-    change({ ...definition, choices: Object.fromEntries(values.map(({ code, label }) => [code, label])) })
-  }
+  const t = useCatalogText()
   return <>
     <label>{t('Data type', 'نوع البيانات')}<select value={definition.kind} onChange={event => {
       const kind = event.target.value as AttributeKind
-      change({ ...definition, kind, choices: kind === 'single' || kind === 'multiple' ? Object.fromEntries(options.map(row => [row.code, row.label])) : undefined,
+      const select = kind === 'single' || kind === 'multiple'
+      change({ ...definition, kind, choices: select ? definition.choices ?? {} : undefined,
         unit: kind === 'number' ? definition.unit : undefined })
     }}>
       <option value="text">{t('Text', 'نص')}</option><option value="number">{t('Number', 'رقم')}</option>
@@ -149,94 +172,130 @@ function AttributeDefinitionFields({ definition, change }: { definition: Attribu
       <option value="multiple">{t('Multi-select', 'اختيارات متعددة')}</option>
     </select></label>
     {definition.kind === 'number' && <label>{t('Unit', 'الوحدة')}<input value={definition.unit ?? ''} onChange={event => change({ ...definition, unit: event.target.value || undefined })} /></label>}
-    {select && <fieldset className="stack"><legend>{t('Allowed options', 'الخيارات المسموح بها')}</legend>
-      {options.map(option => <div key={option.id} className="controls">
-        <label>{t('Option code', 'رمز الخيار')}<input dir="ltr" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={option.code}
-          onChange={event => update(options.map(row => row.id === option.id ? { ...row, code: event.target.value } : row))} /></label>
-        <Bilingual label={t('Option label', 'تسمية الخيار')} required value={option.label} onChange={label => update(options.map(row => row.id === option.id ? { ...row, label } : row))} />
-        <Button type="button" variant="secondary" onClick={() => update(options.filter(row => row.id !== option.id))}>{t('Remove option', 'إزالة الخيار')}</Button>
-      </div>)}
-      <Button type="button" variant="secondary" onClick={() => {
-        update([...options, { id: nextId, code: '', label: emptyCopy }])
-        setNextId(id => id + 1)
-      }}>{t('Add option', 'إضافة خيار')}</Button>
-    </fieldset>}
   </>
 }
 
-function CategoryDetails({ code, category, attributes, canEdit, write }: {
-  code: string; category: CatalogContext['categories'][string]; attributes: CatalogContext['attributes']; canEdit: boolean;
-  write: (path: string, method: string, value?: unknown) => Promise<boolean>
+type Named = { code: string; label: Copy }
+
+function EditRecordDialog({ title, close, save, children }: {
+  title: string; close: () => void; save: () => Promise<void>; children: React.ReactNode
 }) {
   const locale = useAdminLocale()
-  const t = (english: string, arabic: string) => locale === 'ar' ? arabic : english
-  const [types, setTypes] = useState(category.types)
-  const [newCode, setNewCode] = useState('')
-  const [newLabel, setNewLabel] = useState<Copy>(emptyCopy)
-  const [assignments, setAssignments] = useState(category.assignments ?? [])
-  const base = '/categories/' + encodeURIComponent(code)
-  const addAttribute = (attribute: string, scope: AttributeAssignment['scope'], required: boolean) => {
-    const remains = assignments.filter(row => row.attribute !== attribute || row.scope !== scope)
-    const previous = assignments.find(row => row.attribute === attribute && row.scope === scope)
-    setAssignments([...remains, { attribute, scope, required, sortOrder: previous?.sortOrder ?? remains.length }])
-  }
-  return <>
-    <section className="panel stack"><h2>{t('Product types', 'أنواع المنتجات')}</h2>
-      {Object.entries(types).map(([type, label]) => <form className="controls" key={type} onSubmit={event => {
-        event.preventDefault()
-        void write(base + '/types/' + encodeURIComponent(type), 'PATCH', { label })
-      }}>
-        <fieldset className="controls" disabled={!canEdit}>
-          <bdi>{type}</bdi><Bilingual label={t('Type name', 'اسم النوع')} required value={label} onChange={value => setTypes({ ...types, [type]: value })} />
-          <Button type="submit" variant="secondary">{t('Save type', 'حفظ النوع')}</Button>
-          <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={t('Delete this type?', 'هل تريد حذف هذا النوع؟')}
-            confirmLabel={t('Delete', 'حذف')} cancelLabel={t('Cancel', 'إلغاء')}
-            onConfirm={() => write(base + '/types/' + encodeURIComponent(type), 'DELETE').then(() => undefined)}>
-            {open => <Button type="button" variant="secondary" onClick={open}>{t('Delete type', 'حذف النوع')}</Button>}
-          </ConfirmDialog>
-        </fieldset>
-      </form>)}
-      {canEdit && <form className="controls" onSubmit={async event => {
-        event.preventDefault()
-        if (await write(base + '/types', 'POST', { code: newCode, label: newLabel })) {
-          setNewCode('')
-          setNewLabel(emptyCopy)
-        }
-      }}>
-        <label>{t('New type code', 'رمز النوع الجديد')}<input dir="ltr" required value={newCode} onChange={event => setNewCode(event.target.value)} /></label>
-        <Bilingual label={t('Type name', 'اسم النوع')} required value={newLabel} onChange={setNewLabel} />
-        <Button type="submit">{t('Add type', 'إضافة نوع')}</Button>
-      </form>}
-    </section>
-    <form className="panel stack" onSubmit={event => {
+  const t = useCatalogText()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return <CatalogDialog title={title} onClose={() => { if (!busy) close() }}>
+    <form className="stack" onSubmit={async event => {
       event.preventDefault()
-      void write(base + '/attributes', 'PUT', { assignments })
+      event.stopPropagation()
+      if (busy) return
+      setBusy(true)
+      setError('')
+      try {
+        await save()
+        close()
+      } catch (reason) {
+        setError(reason instanceof Error ? translateAdminError(locale, reason.message) : t('Save failed.', 'تعذّر الحفظ.'))
+      } finally { setBusy(false) }
     }}>
-      <h2>{t('Attribute assignments', 'تعيين السمات')}</h2>
-      <fieldset className="stack" disabled={!canEdit}>
-        {Object.entries(attributes).map(([attribute, field]) => <div className="controls" key={attribute}>
-          <strong>{localized(field.label, locale)}</strong>
-          {(['product', 'variant'] as const).map(scope => {
-            const assignment = assignments.find(row => row.attribute === attribute && row.scope === scope)
-            return <div className="controls" key={scope}>
-              <label>{scope === 'product' ? t('Product', 'المنتج') : t('Variant', 'المتغير')}
-                <select value={assignment ? (assignment.required ? 'required' : 'optional') : ''} onChange={event => {
-                  const value = event.target.value
-                  if (value) addAttribute(attribute, scope, value === 'required')
-                  else setAssignments(assignments.filter(row => row.attribute !== attribute || row.scope !== scope))
-                }}>
-                  <option value="">{t('Unassigned', 'غير معيّنة')}</option>
-                  <option value="optional">{t('Optional', 'اختيارية')}</option><option value="required">{t('Required', 'إلزامية')}</option>
-                </select>
-              </label>
-              {assignment && <NumberField label={t('Display order', 'ترتيب العرض')} value={assignment.sortOrder} onChange={sortOrder => {
-                setAssignments(assignments.map(row => row === assignment ? { ...row, sortOrder: sortOrder ?? 0 } : row))
-              }} />}
-            </div>
-          })}
-        </div>)}
-        <Button type="submit">{t('Save assignments', 'حفظ التعيينات')}</Button>
-      </fieldset>
+      <fieldset disabled={busy} className="stack">{children}</fieldset>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="admin-confirm-dialog-actions">
+        <Button variant="secondary" onClick={close} disabled={busy}>{t('Cancel', 'إلغاء')}</Button>
+        <Button type="submit" loading={busy}>{t('Save', 'حفظ')}</Button>
+      </div>
     </form>
+  </CatalogDialog>
+}
+
+function NamedRecords({ kind, title, values, canEdit, apply, staged = false, usage = {} }: {
+  kind: 'value' | 'type'; title: string; values: Record<string, Copy>; canEdit: boolean; staged?: boolean; usage?: Record<string, number>
+  apply: (code: string, label: Copy | null, create: boolean) => Promise<void>
+}) {
+  const locale = useAdminLocale()
+  const t = useCatalogText()
+  const [editing, setEditing] = useState<(Named & { create: boolean })>()
+  const [notice, setNotice] = useState('')
+  const rows = Object.entries(values).map(([code, label]) => ({ code, label }))
+  const feedback = (deleting: boolean) => setNotice(staged
+    ? t('Save the attribute definition to apply these changes.', 'احفظ تعريف السمة لتطبيق هذه التغييرات.')
+    : deleting ? t('Deleted.', 'تم الحذف.') : t('Saved.', 'تم الحفظ.'))
+  return <CatalogSection title={title} create={canEdit ? () => setEditing({ code: '', label: emptyCopy, create: true }) : undefined}>
+    {notice && <p role="status">{notice}</p>}
+    <CatalogTable title={title} rows={rows} identify={row => row.code} name={row => localized(row.label, locale)}
+      headers={[t('Code', 'الرمز')]} cells={row => [<bdi key="code">{row.code}</bdi>]}
+      filter={(row, needle) => [row.code, row.label.ar, row.label.en].some(text => text.toLocaleLowerCase().includes(needle))}
+      actions={row => <CatalogActions kind={kind} name={localized(row.label, locale)} edit={canEdit ? () => setEditing({ ...row, create: false }) : undefined}
+        remove={canEdit ? () => apply(row.code, null, false) : undefined} onDeleted={() => feedback(true)}
+        related={usage[row.code] !== undefined ? t('Linked records', 'السجلات المرتبطة') + ' (' + usage[row.code] + ')' : undefined}
+        details={<CatalogDetails fields={[[t('Code', 'الرمز'), <bdi key="code">{row.code}</bdi>], [t('English label', 'التسمية بالإنجليزية'), row.label.en],
+          [t('Arabic label', 'التسمية بالعربية'), row.label.ar]]} />} />} />
+    {editing && <EditRecordDialog title={editing.create ? t('Create', 'إنشاء') : t('Edit', 'تعديل')} close={() => setEditing(undefined)}
+      save={async () => { await apply(editing.code, editing.label, editing.create); feedback(false) }}>
+      <label>{t('Code', 'الرمز')}<input dir="ltr" required readOnly={!editing.create} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={editing.code}
+        onChange={event => setEditing({ ...editing, code: event.target.value })} /></label>
+      <Bilingual label={t('Label', 'التسمية')} required value={editing.label} onChange={label => setEditing({ ...editing, label })} />
+    </EditRecordDialog>}
+  </CatalogSection>
+}
+
+function CategoryDetails({ code, category, attributes, canEdit, usage }: {
+  code: string; category: CatalogContext['categories'][string]; attributes: CatalogContext['attributes']; canEdit: boolean; usage: Record<string, number>
+}) {
+  const locale = useAdminLocale()
+  const t = useCatalogText()
+  const router = useRouter()
+  const [assignment, setAssignment] = useState<(AttributeAssignment & { create: boolean })>()
+  const [notice, setNotice] = useState('')
+  const base = '/categories/' + encodeURIComponent(code)
+  const assignmentRoute = base + '/assignments'
+  const scopeName = (scope: AttributeAssignment['scope']) => scope === 'product' ? t('Product', 'المنتج') : t('Variant', 'المتغير')
+  const requirement = (row: AttributeAssignment) => row.required ? t('Required', 'إلزامية') : t('Optional', 'اختيارية')
+  const name = (row: AttributeAssignment) => localized(attributes[row.attribute]?.label, locale) + ' · ' + scopeName(row.scope)
+  const assignmentPath = (row: AttributeAssignment) => assignmentRoute + '/' + row.scope + '/' + encodeURIComponent(row.attribute)
+  const assignments = category.assignments ?? []
+  return <>
+    <NamedRecords kind="type" title={t('Product types', 'أنواع المنتجات')} canEdit={canEdit} values={category.types} usage={usage}
+      apply={async (type, label, create) => {
+        const route = base + '/types'
+        await request(create ? route : route + '/' + encodeURIComponent(type), create ? 'POST' : label ? 'PATCH' : 'DELETE',
+          label ? { code: type, label } : undefined)
+        router.refresh()
+      }} />
+    <CatalogSection title={t('Category attribute assignments', 'تعيينات سمات الفئة')} create={canEdit ? () =>
+      setAssignment({ attribute: '', scope: 'product', required: false, sortOrder: assignments.length, create: true }) : undefined}>
+      {notice && <p role="status">{notice}</p>}
+      <CatalogTable title={t('Category attribute assignments', 'تعيينات سمات الفئة')} rows={assignments}
+        identify={row => row.scope + ':' + row.attribute} name={name}
+        headers={[t('Requirement', 'الإلزام'), t('Display order', 'ترتيب العرض')]} cells={row => [requirement(row), row.sortOrder]}
+        filter={(row, needle) => [row.attribute, attributes[row.attribute]?.label.en ?? '', attributes[row.attribute]?.label.ar ?? ''].some(text => text.toLocaleLowerCase().includes(needle))}
+        actions={row => <CatalogActions kind="assignment" name={name(row)} edit={canEdit ? () => setAssignment({ ...row, create: false }) : undefined}
+          related={t('Records with saved values', 'السجلات ذات القيم المحفوظة') + ' (' + (usage[row.scope + ':' + row.attribute] ?? 0) + ')'}
+          remove={canEdit ? async () => { await request(assignmentPath(row), 'DELETE') } : undefined}
+          onDeleted={() => { setNotice(t('Deleted.', 'تم الحذف.')); router.refresh() }}
+          details={<CatalogDetails fields={[[t('Attribute', 'السمة'), localized(attributes[row.attribute]?.label, locale)],
+            [t('Applies to', 'تنطبق على'), scopeName(row.scope)], [t('Requirement', 'الإلزام'), requirement(row)],
+            [t('Display order', 'ترتيب العرض'), row.sortOrder]]} />} />} />
+      {assignment && <EditRecordDialog title={assignment.create ? t('Create assignment', 'إنشاء تعيين') : t('Edit assignment', 'تعديل التعيين')}
+        close={() => setAssignment(undefined)} save={async () => {
+          const { create, ...data } = assignment
+          await request(create ? assignmentRoute : assignmentPath(data), create ? 'POST' : 'PATCH', data)
+          setNotice(t('Saved.', 'تم الحفظ.'))
+          router.refresh()
+        }}>
+        <label>{t('Attribute', 'السمة')}<select required disabled={!assignment.create} value={assignment.attribute}
+          onChange={event => setAssignment({ ...assignment, attribute: event.target.value })}>
+          <option value="">{t('Select an attribute', 'اختر سمة')}</option>
+          {Object.entries(attributes).map(([value, field]) => <option key={value} value={value}>{localized(field.label, locale)}</option>)}
+        </select></label>
+        <label>{t('Applies to', 'تنطبق على')}<select disabled={!assignment.create} value={assignment.scope}
+          onChange={event => setAssignment({ ...assignment, scope: event.target.value as AttributeAssignment['scope'] })}>
+          <option value="product">{scopeName('product')}</option><option value="variant">{scopeName('variant')}</option>
+        </select></label>
+        <label className="inline"><input type="checkbox" checked={assignment.required}
+          onChange={event => setAssignment({ ...assignment, required: event.target.checked })} />{t('Required', 'إلزامية')}</label>
+        <NumberField label={t('Display order', 'ترتيب العرض')} value={assignment.sortOrder} onChange={order => setAssignment({ ...assignment, sortOrder: order ?? 0 })} />
+      </EditRecordDialog>}
+    </CatalogSection>
   </>
 }
