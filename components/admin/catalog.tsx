@@ -23,6 +23,7 @@ import { AdminField, AdminFieldIssues, AttributeInput, Bilingual, emptyCopy, Fac
 import { admin as englishAdmin, evidenceLabels, request } from './shared'
 import { translateAdminError, translateAdminPath } from './copy'
 import { useAdminLabels, useAdminLocale, useAdminText } from './navigation'
+import { useStoreActionToast } from '@/components/store/action-feedback'
 import { AdminRequestError, clearFieldIssuesForPath, editorFieldIssues, editorValidationOptions, fieldPathMatchesIssue, type FieldIssue } from './validation'
 
 const { saveInput } = catalogEditorSchemas(demoImagePath)
@@ -216,6 +217,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const tr = useAdminText()
   const locale = useAdminLocale()
   const router = useRouter()
+  const notify = useStoreActionToast()
   const t = useCatalogText()
   const context: CatalogContext = suppliedContext ?? {
     attributes,
@@ -308,9 +310,13 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       setEntry(saved)
       setPersisted(saved)
       setDirty(false)
-      setNotice(admin.saved)
-      if (isNew) router.replace('/admin/products/' + encodeURIComponent(saved.product.slug))
-      else router.refresh()
+      if (isNew) {
+        notify(tr('Product added successfully.'))
+        router.replace('/admin/products')
+      } else {
+        setNotice(admin.saved)
+        router.refresh()
+      }
     } catch (error) {
       setFailed(true)
       setFieldIssues(error instanceof AdminRequestError ? error.fieldIssues : [])
@@ -440,10 +446,12 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
         <ol className="admin-creation-progress" aria-label={tr(isNew ? 'Product creation steps' : 'Product editing steps')}>
           {(['Product basics', 'Options & pricing', 'Review & publish'] as const).map((label, index) => {
             const step = (index + 1) as 1 | 2 | 3
-            return <li key={label} className={step === creationStep ? 'is-current' : step < creationStep ? 'is-complete' : ''}
-              aria-current={step === creationStep ? 'step' : undefined}>
-              <span className="admin-creation-step-number">{step < creationStep ? '✓' : step}</span>
-              <span>{tr(label)}</span>
+            return <li key={label} className={step === creationStep ? 'is-current' : step < creationStep ? 'is-complete' : ''}>
+              <button type="button" aria-current={step === creationStep ? 'step' : undefined}
+                onClick={() => setCreationStep(step)}>
+                <span className="admin-creation-step-number">{step < creationStep ? '✓' : step}</span>
+                <span>{tr(label)}</span>
+              </button>
             </li>
           })}
         </ol>

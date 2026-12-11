@@ -13,6 +13,10 @@ vi.mock('@/config/site', () => import('../config/site'))
 vi.mock('@/config/admin-areas', () => import('../config/admin-areas'))
 vi.mock('@/components/shared/button', () => import('../components/shared/button'))
 vi.mock('@/components/store/icons', () => import('../components/store/icons'))
+vi.mock('@/components/store/action-feedback', () => ({
+  StoreActionFeedbackProvider: ({ children }: { children: ReactNode }) => children,
+  useStoreActionToast: () => vi.fn(),
+}))
 vi.mock('../components/admin/table-ui', async importOriginal => {
   const table = await importOriginal<typeof import('../components/admin/table-ui')>()
   return {

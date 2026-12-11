@@ -6,6 +6,7 @@ import type { ZoneCode } from '@/config/delivery'
 import type { Promo } from '@/lib/commerce'
 import { request } from './shared'
 import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
+import { useStoreActionToast } from '@/components/store/action-feedback'
 import type { Copy } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { AdminEditorHeader, AdminEditorSection, type AdminEditorTitle } from './editor-ui'
@@ -54,6 +55,8 @@ export function DeliveryForm({ zone, heading }: { zone: Zone; heading?: AdminEdi
 export function PromotionForm({ promo, heading }: { promo?: Promotion; heading?: AdminEditorTitle }) {
   const router = useRouter()
   const copy = useAdminCopy().commerce
+  const tr = useAdminText()
+  const notify = useStoreActionToast()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -63,12 +66,16 @@ export function PromotionForm({ promo, heading }: { promo?: Promotion; heading?:
     const expiry = String(data.get('expiry') ?? '')
     setBusy(true)
     try {
-      const saved = await request<Promotion>('/promos', 'PUT', { code: data.get('code'), kind: data.get('kind'), value: numeric(data, 'value'),
+      await request<Promotion>('/promos', 'PUT', { code: data.get('code'), kind: data.get('kind'), value: numeric(data, 'value'),
         minSubtotal: numeric(data, 'minimum') ?? 0, usageLimit: numeric(data, 'limit'), active: data.has('active'),
         expiresAt: expiry ? new Date(expiry + ':00Z').toISOString() : null })
-      setMessage(copy.promotionSaved)
-      if (!promo) router.replace('/admin/promos/' + encodeURIComponent(saved.code))
-      else router.refresh()
+      if (!promo) {
+        notify(tr('Promotion added successfully.'))
+        router.replace('/admin/promos')
+      } else {
+        setMessage(copy.promotionSaved)
+        router.refresh()
+      }
     } catch (error) {
       setMessage(error instanceof Error && error.message === 'PROMO_LIMIT_BELOW_USAGE' ? copy.limitBelowUses : copy.promotionInvalid)
     } finally { setBusy(false) }

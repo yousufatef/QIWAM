@@ -9,6 +9,7 @@ import { adminCopy, translateAdmin, type AdminLocale } from './copy'
 import { admin as englishAdmin, request } from './shared'
 import { Button } from '@/components/shared/button'
 import { StoreIcon, type IconName } from '@/components/store/icons'
+import { StoreActionFeedbackProvider } from '@/components/store/action-feedback'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; setLocale: (locale: AdminLocale) => void }>({ locale: 'en', setLocale: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -43,7 +44,9 @@ export function AdminPreferencesProvider({ initialLocale = 'en', children }: { i
     try { document.cookie = `qawam.admin.locale=${next}; Path=/admin; Max-Age=31536000; SameSite=Lax` } catch {}
     window.dispatchEvent(new Event(localeEvent))
   }
-  return <AdminLocaleContext.Provider value={{ locale, setLocale }}>{children}</AdminLocaleContext.Provider>
+  return <AdminLocaleContext.Provider value={{ locale, setLocale }}>
+    <StoreActionFeedbackProvider>{children}</StoreActionFeedbackProvider>
+  </AdminLocaleContext.Provider>
 }
 
 export function useAdminLocale() { return useContext(AdminLocaleContext).locale }

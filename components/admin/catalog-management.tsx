@@ -10,6 +10,7 @@ import type { AttributeAssignment, AttributeDefinition, AttributeKind, CatalogCo
 import { Bilingual, emptyCopy, ImagesEditor, NumberField } from './fields'
 import { translateAdminError } from './copy'
 import { useAdminLocale } from './navigation'
+import { useStoreActionToast } from '@/components/store/action-feedback'
 import { request } from './shared'
 import { CatalogActions, CatalogDetails, CatalogDialog, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
 
@@ -23,6 +24,7 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
   const locale = useAdminLocale()
   const t = (english: string, arabic: string) => locale === 'ar' ? arabic : english
   const router = useRouter()
+  const notify = useStoreActionToast()
   const route = '/' + area
   const [row, setRow] = useState<Row>(() => rows.find(item => item.code === code) ?? {
     code: '', slug: '', label: emptyCopy, active: true, sortOrder: 0,
@@ -37,7 +39,6 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
   const canEdit = role === 'owner'
   const attribute = area === 'attributes'
   const brand = area === 'brands'
-  const brandCode = code ?? row.slug ?? ''
   const category = area === 'categories' && code ? context.categories[code] : undefined
   const defaultType = row.defaultType && Object.hasOwn(category?.types ?? {}, row.defaultType) ? row.defaultType : category?.defaultType
   const patch = (value: Partial<Row>) => setRow(current => ({ ...current, ...value }))
@@ -64,7 +65,8 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
         : { code: row.code, slug: row.slug, label: row.label, intro: row.intro, image: row.image,
           department: area === 'categories' ? row.department : undefined, defaultType, active: row.active, sortOrder: row.sortOrder }
     if (await write(creating ? route : route + '/' + encodeURIComponent(code!), creating ? 'POST' : 'PATCH', payload) && creating) {
-      router.replace('/admin' + route + '/' + encodeURIComponent(brand ? brandCode : row.code))
+      notify(t('Record added successfully.', 'تمت إضافة السجل بنجاح.'))
+      router.replace('/admin' + route)
     }
   }
   if (!creating && !code) {
