@@ -47,6 +47,6 @@ export function activeCatalogTaxonomy(tree: TaxonomyRecord[]) {
   const activeDepartments = new Set(departments.map(item => item.code))
   return {
     departments,
-    categories: tree.filter(item => item.active && item.kind === 'category' && activeDepartments.has(categories[item.code]?.department)),
+    categories: tree.filter(item => item.active && item.kind === 'category' && activeDepartments.has(item.department ?? categories[item.code]?.department)),
   }
 }

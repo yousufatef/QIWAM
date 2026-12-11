@@ -12,9 +12,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const paths = new Set(['/', '/products'])
   for (const product of products) {
     paths.add('/products/' + product.slug)
-    paths.add('/departments/' + product.department)
-    paths.add('/categories/' + product.category)
-    if (product.brand) paths.add('/brands/' + product.brand)
+    paths.add('/departments/' + (product.departmentSlug ?? product.department))
+    paths.add('/categories/' + (product.categorySlug ?? product.category))
+    if (product.brand) paths.add('/brands/' + (product.brandSlug ?? product.brand))
     for (const goal of product.goals) paths.add('/goals/' + goal)
   }
   return [...paths].flatMap(path => {

@@ -1,18 +1,18 @@
 # Owner-managed catalog and publication readiness
 
-QAWAM's owner manages the catalog in Admin. The owner creates products and variants directly, chooses their brand and category, enters bilingual content and media URLs, and sets SKU, pack, selling price, compare-at price, stock, and active state. Optional product templates are starting points only. A supplier, sourcing record, purchasing plan, quote, or supplier approval is never required to save or publish a product.
+QAWAM's owner manages departments, categories, product types, brands, attribute definitions, products, variants, pricing, inventory, and images in Admin. Product templates are optional starting points. The catalog uses owner-entered data and has no supplier or procurement dependencies.
 
 This is the current publication runbook. The retired supplier workflow is summarized in [CATALOG_SOURCING.md](CATALOG_SOURCING.md) and is not used by the application.
 
 ## Owner workflow
 
-1. Sign in to `/admin`. In **Products**, choose **New product** or an optional template. Set a stable slug, category and type, optional brand, English and Arabic title and description, any applicable attributes, and product media. Admin currently accepts HTTPS image URLs; a signed image-upload service is not implemented.
-2. Use **Add variant** to create a SKU directly. Enter its unique SKU, positive pack amount and unit, applicable flavor or scent, selling price, optional compare-at price, stock (or unlimited), variant images, and active state. Save the product. No plan or approval from a supplier is involved.
-3. Review the server validation response. The app checks category/type consistency, configured attributes and facts, unique variant identities and normalized pack/flavor/scent combinations, supported units, stock and price shapes, compare-at greater than price, and category-specific label rules. The product must have an English title, required category attributes, and at least one active variant before publication.
+1. Create or edit departments, categories, and brands in Admin. Use **Attributes** to define reusable fields and allowed options. Open a category to manage its product types and choose which fields apply to each product or each variant.
+2. In **Products**, create a blank product or start with an optional template. Enter its slug, category and type, bilingual content, and assigned attributes. A brand is optional. Upload images through Cloudinary or enter HTTPS URLs. Use the image editor to replace and reorder images and edit their alt text.
+3. Add variants with unique SKUs, applicable options and pack information, prices, and available or unlimited stock. Use **Inventory** for price and stock edits. Before publishing, complete the bilingual product content and image alt text and add at least one purchasable SKU. The server checks the assigned product and SKU fields and applicable approval requirements.
 4. For an ordinary category, set the variant active and product published, then save. Public visibility also requires active department and category taxonomy. A zero-stock variant can be listed as sold out; it cannot be purchased.
 5. For Health & Wellness, create the SKU inactive. Submit the exact-SKU classification, applicable authorization, label, warnings, allowed claims, sales-channel evidence, and expiry when applicable. An owner must approve the current review. Then activate the SKU and publish the product. Any change to the fingerprinted identity, pack, label content, facts, or media makes the old approval stale; expired, rejected, or withdrawn reviews fail closed.
 6. For a Vitamin C serum, enter the bilingual ingredient form, concentration, stability reference, and claims reference on the variant. An owner separately approves these fields for that SKU. Supplier or purchasing data is not part of this review.
-7. Verify the English and Arabic listing and detail pages, brand, media, selected SKU, prices, compare-at discount, stock, and any evidence-dependent product details. Deactivate a variant or unpublish a product to remove it from the public catalog.
+7. Verify the English and Arabic listing and detail pages. Deactivate a variant or unpublish a product to remove it from sale. Archive products and SKUs that have order or approval history. Move or reassign dependent records before deleting taxonomy or brands.
 
 ## Bulk catalog CSV
 
@@ -26,8 +26,8 @@ The separate `POST /api/admin/products/import` JSON endpoint remains available w
 | --- | --- |
 | Product identity | Category and type must match. Existing slugs are stable. A selected brand must exist. Product title, attributes, facts, goal codes, and units are validated. |
 | Variants | SKU and variant IDs are unique per product; normalized pack/flavor/scent/count combinations cannot be duplicated. Pack amount is positive, price and compare-at are nonnegative whole EGP amounts, compare-at must exceed price, and stock is a nonnegative integer or explicit unlimited. |
-| Publication | English title, one active variant, required category attributes, and type-specific rules are required. Product and variant active flags are owner-controlled. Category and department must also be active for public visibility. |
-| Catalog media | Image URLs must be HTTPS (except local demo fixture paths in the isolated demo mode). Media remains owner-entered. A signed upload pipeline remains future work. |
+| Publication | Bilingual title and description, an image with bilingual alt text, active category and department, and at least one active SKU with positive price and available or unlimited stock are required to publish. Inactive stock can be restored without recreating the SKU. |
+| Catalog media | Use the existing Cloudinary upload endpoint or HTTPS URLs. The cleanup worker retains managed media referenced by products, variants, departments, categories, brands, and order snapshots. |
 | Health & Wellness | Each active variant requires a current owner-approved exact-SKU review. Fingerprints cover SKU, brand, category/type, copy and warnings, imagery, pack, serving information, and label facts. Expiry, rejection, edits, and withdrawal fail closed. Private evidence and review metadata are omitted from public product APIs. |
 | Vitamin C | The form, concentration, stability reference, and claims reference must be complete and internally consistent. The owner review is tied to the exact SKU and these fields; only reviewed display data reaches the public API. |
 
@@ -35,9 +35,13 @@ Routine price and stock edits do not invalidate a wellness or Vitamin C review. 
 
 ## Data and migration safety
 
-The catalog uses existing product and variant tables; supplier workflow data was stored in JSON payloads rather than separate sourcing tables. No migration or production database write is required for retiring that workflow. Existing supplier-plan JSON is retained as hidden legacy data when an existing product is edited, but it is not returned by Admin or public catalog APIs, exported in catalog CSV, or consulted by validation, pricing, or publication. Existing variant plan links are likewise ignored and retained only in stored JSON. No records are seeded, reset, or cleaned by this code change.
+Migration `0006_workable_tigra` creates relational taxonomy, type, slug, and assignment records. It backfills the configured baseline along with each database's existing display overrides and optional assignments. It preserves product and variant IDs, payloads, order snapshots, and verification records. Historical supplier-plan and slot fields remain stored for compatibility and are excluded from catalog operations and exports.
 
-The old `vitaminCSource` JSON key is read as the current `vitaminCEvidence` field for compatibility. Updating a variant saves the current evidence field; a review whose fingerprint no longer matches remains invalid until an owner reviews it again.
+The old `vitaminCSource` JSON key remains a read fallback until the variant is saved through the current evidence editor. A review whose fingerprint no longer matches remains invalid until an owner reviews the current evidence.
+
+1. Confirm the deployed database target and take a verified backup. Rehearse on a copy with real legacy shapes. Resolve any unmapped categories, product types, assignments, or invalid option values reported by the migration.
+2. Pause catalog edits, run the Drizzle migration against the confirmed target, and deploy the compatible application. Compare record counts and public eligibility before reopening Admin. Drain older application instances before owners create records that depend on the new schema.
+3. Check existing collection URLs, checkout, Wellness and Vitamin C status, and the media cleanup queue. Before new-only writes, the previous release can still read the legacy schema. After those writes, roll back only to a release that understands the new schema or fix forward. Keep post-cutover order and stock transactions intact.
 
 ## Verification status
 

@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { SITE } from '@/config/site'
-import { departments } from '@/config/catalog'
+import { defaultTaxonomy } from '@/config/catalog'
+import type { TaxonomyRecord } from '@/lib/catalog/types'
 import { informationCopy, storeInformation, verifiedSupportDestinations } from '@/config/store-information'
 import { pathFor, ui } from '@/lib/catalog/copy'
 import { BagLink } from './bag'
@@ -32,7 +33,9 @@ function Wordmark({ locale, variant }: { locale: Locale; variant: 'header' | 'fo
   </Link>
 }
 
-export function StoreHeader({ locale }: { locale: Locale }) {
+const fallbackDepartments = defaultTaxonomy().filter(row => row.kind === 'department')
+
+export function StoreHeader({ locale, departments = fallbackDepartments }: { locale: Locale; departments?: TaxonomyRecord[] }) {
   const pathname = usePathname()
   const nav = useRef<HTMLElement>(null)
   const other = locale === 'ar' ? 'en' : 'ar'
@@ -67,7 +70,7 @@ export function StoreHeader({ locale }: { locale: Locale }) {
       </div></div>
       <div className="site-width store-toolbar">
         <Wordmark locale={locale} variant="header" />
-        <SearchOverlay locale={locale} />
+        <SearchOverlay locale={locale} navigation={departments} />
         <nav className="store-tools" aria-label={ui.catalog[locale]}>
           <CompareLink locale={locale} />
           <WishlistDrawer locale={locale} />
@@ -76,8 +79,8 @@ export function StoreHeader({ locale }: { locale: Locale }) {
       </div>
       <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
         <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
-        {Object.entries(departments).map(([code, label]) => {
-          const href = '/departments/' + code
+        {departments.map(({ code, label, slug }) => {
+          const href = '/departments/' + (slug ?? code)
           return <Link key={code} href={pathFor(locale, href)} aria-current={raw === href ? 'page' : undefined}>{label[locale]}</Link>
         })}
         {/* <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>
@@ -95,7 +98,7 @@ function subscribeToFooterLayout(update: () => void) {
   return () => media.removeEventListener('change', update)
 }
 
-export function StoreFooter({ locale }: { locale: Locale }) {
+export function StoreFooter({ locale, departments = fallbackDepartments }: { locale: Locale; departments?: TaxonomyRecord[] }) {
   const desktop = useSyncExternalStore(subscribeToFooterLayout, () => window.matchMedia(footerDesktop).matches, () => false)
   const t = copy[locale]
   const groups = [
@@ -103,7 +106,7 @@ export function StoreFooter({ locale }: { locale: Locale }) {
       title: t.shop, items: [
         { href: '/products', title: ui.catalog[locale] },
         { href: '/offers', title: ui.offers[locale] },
-        ...Object.entries(departments).map(([code, label]) => ({ href: '/departments/' + code, title: label[locale] })),
+        ...departments.map(({ code, label, slug }) => ({ href: '/departments/' + (slug ?? code), title: label[locale] })),
       ]
     },
     {

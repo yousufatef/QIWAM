@@ -1,5 +1,6 @@
-import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core'
-import type { Copy, Product, TaxonomyKind, TaxonomyRecord, Variant, Verification } from '../../lib/catalog/types'
+import { sql } from 'drizzle-orm'
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import type { AttributeKind, CategoryPolicy, Copy, Image, Product, TaxonomyKind, TaxonomyRecord, Variant, Verification } from '../../lib/catalog/types'
 
 export const catalogBrands = pgTable('catalog_brands', {
   slug: text().primaryKey(),
@@ -7,7 +8,73 @@ export const catalogBrands = pgTable('catalog_brands', {
   country: text(),
   description: jsonb().$type<Copy>(),
   logo: text(),
+  logoImage: jsonb().$type<Image>(),
+  active: boolean().default(true).notNull(),
 })
+
+export const catalogDepartments = pgTable('catalog_departments', {
+  code: text().primaryKey(),
+  label: jsonb().$type<Copy>().notNull(),
+  intro: jsonb().$type<Copy>(),
+  image: jsonb().$type<Image>(),
+  sortOrder: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+})
+
+export const catalogCategoryDefinitions = pgTable('catalog_category_definitions', {
+  code: text().primaryKey(),
+  department: text().notNull().references(() => catalogDepartments.code),
+  label: jsonb().$type<Copy>().notNull(),
+  intro: jsonb().$type<Copy>(),
+  image: jsonb().$type<Image>(),
+  sortOrder: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  policy: jsonb().$type<CategoryPolicy>().notNull(),
+}, table => [index('catalog_category_department_idx').on(table.department)])
+
+export const catalogSlugs = pgTable('catalog_slugs', {
+  kind: text().$type<TaxonomyKind | 'brand'>().notNull(),
+  slug: text().notNull(),
+  department: text().references(() => catalogDepartments.code, { onDelete: 'cascade' }),
+  category: text().references(() => catalogCategoryDefinitions.code, { onDelete: 'cascade' }),
+  brand: text().references(() => catalogBrands.slug, { onDelete: 'cascade' }),
+  canonical: boolean().notNull().default(true),
+}, table => [
+  primaryKey({ columns: [table.kind, table.slug] }),
+  check('catalog_slug_owner', sql`num_nonnulls(${table.department}, ${table.category}, ${table.brand}) = 1 and
+    ((${table.kind} = 'department' and ${table.department} is not null) or
+     (${table.kind} = 'category' and ${table.category} is not null) or
+     (${table.kind} = 'brand' and ${table.brand} is not null))`),
+  uniqueIndex('catalog_department_slug_canonical').on(table.department).where(sql`${table.canonical}`),
+  uniqueIndex('catalog_category_slug_canonical').on(table.category).where(sql`${table.canonical}`),
+  uniqueIndex('catalog_brand_slug_canonical').on(table.brand).where(sql`${table.canonical}`),
+])
+
+export const catalogCategoryTypes = pgTable('catalog_category_types', {
+  category: text().notNull().references(() => catalogCategoryDefinitions.code, { onDelete: 'cascade' }),
+  code: text().notNull(),
+  label: jsonb().$type<Copy>().notNull(),
+}, table => [primaryKey({ columns: [table.category, table.code] })])
+
+export const catalogAttributeDefinitions = pgTable('catalog_attribute_definitions', {
+  code: text().primaryKey(),
+  label: jsonb().$type<Copy>().notNull(),
+  kind: text().$type<AttributeKind>().notNull(),
+  choices: jsonb().$type<Record<string, Copy>>(),
+  unit: text(),
+})
+
+export const catalogCategoryAttributes = pgTable('catalog_category_attributes', {
+  category: text().notNull().references(() => catalogCategoryDefinitions.code, { onDelete: 'cascade' }),
+  attribute: text().notNull().references(() => catalogAttributeDefinitions.code),
+  scope: text().$type<'product' | 'variant'>().notNull(),
+  required: boolean().notNull(),
+  sortOrder: integer().notNull(),
+}, table => [
+  primaryKey({ columns: [table.category, table.attribute, table.scope] }),
+  index('catalog_category_attribute_idx').on(table.attribute),
+  check('catalog_attribute_scope', sql`${table.scope} in ('product', 'variant')`),
+])
 
 export const catalogCategories = pgTable('catalog_categories', {
   code: text().primaryKey(),
@@ -23,11 +90,11 @@ export const catalogTaxonomy = pgTable('catalog_taxonomy', {
 export const catalogProducts = pgTable('catalog_products', {
   id: uuid().primaryKey(),
   slug: text().notNull().unique(),
-  category: text().notNull(),
+  category: text().notNull().references(() => catalogCategoryDefinitions.code),
   brand: text().references(() => catalogBrands.slug),
   payload: jsonb().$type<Omit<Product, 'id' | 'slug' | 'category' | 'brand' | 'variants'>>().notNull(),
   version: integer().default(1).notNull(),
-})
+}, table => [index('catalog_products_category_idx').on(table.category)])
 
 export const catalogVariants = pgTable('catalog_variants', {
   id: uuid().primaryKey(),

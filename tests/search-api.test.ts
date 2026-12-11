@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import app from '../server/app'
-import { catalogBrands, catalogProducts, catalogTaxonomy, catalogVariants, catalogVerifications } from '../server/db/schema'
+import { catalogBrands, catalogCategoryDefinitions, catalogCategoryTypes, catalogDepartments, catalogProducts, catalogVariants, catalogVerifications } from '../server/db/schema'
+import { categories, defaultTaxonomy } from '../config/catalog'
 import { searchQueryLimit } from '../lib/catalog/search-query'
 
 const { rows } = vi.hoisted(() => ({ rows: new Map<object, object[]>() }))
@@ -22,6 +23,16 @@ afterEach(() => {
   rows.clear()
   vi.unstubAllEnvs()
 })
+
+function seedTaxonomy(hidden?: string) {
+  const tree = defaultTaxonomy()
+  rows.set(catalogDepartments, tree.filter(row => row.kind === 'department'))
+  rows.set(catalogCategoryDefinitions, tree.filter(row => row.kind === 'category').map(row => ({
+    ...row, active: row.code !== hidden, policy: { pack: true, wellness: row.department === 'health-wellness' },
+  })))
+  rows.set(catalogCategoryTypes, Object.entries(categories).flatMap(([category, definition]) =>
+    Object.entries(definition.types).map(([code, label]) => ({ category, code, label }))))
+}
 
 describe('public product search API', () => {
   it('finds English and normalized Arabic queries through the real publication service', async () => {
@@ -46,9 +57,9 @@ describe('public product search API', () => {
       id: row.id + '-variant', productId: row.id, sku: 'SKU-' + row.id,
       payload: { pack: { amount: 900, unit: 'g' }, stock: 3, price: 450, images: [], sortOrder: 0, active: row.variantActive ?? true },
     })))
-    rows.set(catalogTaxonomy, [{ key: 'category:facial-cleansers', payload: { kind: 'category', code: 'facial-cleansers', active: false, sortOrder: 0 } }])
+    seedTaxonomy('facial-cleansers')
     rows.set(catalogBrands, ['listed-brand', 'draft-brand', 'unassigned', 'qawam-demo-sports-supplements'].map(slug => ({
-      slug, name: { en: slug, ar: slug },
+      slug, active: true, name: { en: slug, ar: slug },
     })))
     rows.set(catalogVerifications, [])
 
@@ -77,6 +88,7 @@ describe('public product search API', () => {
     vi.stubEnv('VERCEL', undefined)
     vi.stubEnv('QAWAM_DEMO_CATALOG', '1')
     vi.stubEnv('DATABASE_URL', 'postgresql://fixture@127.0.0.1/qawam_demo_search')
+    seedTaxonomy()
     rows.set(catalogProducts, [{
       id: 'fish-oil', slug: 'fish-oil', category: 'omega-3', brand: 'qawam-demo',
       payload: { active: false, type: 'fish-oil', title: { en: 'Fish Oil', ar: 'زيت السمك' }, attributes: {} },

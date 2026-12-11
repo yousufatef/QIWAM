@@ -149,7 +149,7 @@ export function DepartmentCarousel({ departments, locale, heading, counts }: {
     const count = counts[department.code] ?? 0
     return <div className="department-slide" key={`${duplicate ? 'copy-' : ''}${department.code}`} aria-hidden={duplicate || undefined}>
       <Link className="department-card" data-department={department.code}
-        href={pathFor(locale, '/departments/' + department.code)} dir={locale === 'ar' ? 'rtl' : 'ltr'}
+        href={pathFor(locale, '/departments/' + (department.slug ?? department.code))} dir={locale === 'ar' ? 'rtl' : 'ltr'}
         tabIndex={duplicate ? -1 : undefined} draggable={false}>
         <Image className="department-image" src={'/demo/' + department.code + '.webp'} alt="" width={640} height={420}
           sizes="(max-width: 32rem) 88vw, (max-width: 48rem) 82vw, (max-width: 80rem) 31vw, 24rem" loading={index < 3 ? 'eager' : 'lazy'} draggable={false} />

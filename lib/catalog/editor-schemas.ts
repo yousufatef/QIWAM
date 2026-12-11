@@ -19,10 +19,10 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
   })
   const fact = z.object({ code: token, amount: z.number().nonnegative(), unit })
   const attributes = z.record(token, z.union([z.string().max(1000), z.array(token).max(20), z.number(), z.boolean()]))
-  const variant = z.object({
+  const variantFields = z.object({
     id: z.uuid(),
     sku: token,
-    pack: z.object({ amount: z.number().positive(), unit: z.enum(['g', 'kg', 'mL', 'L', 'count']) }),
+    pack: z.object({ amount: z.number().positive(), unit: z.enum(['g', 'kg', 'mL', 'L', 'count']) }).optional(),
     packCount: positive.optional(),
     flavor: token.optional(),
     scent: bilingual.optional(),
@@ -36,13 +36,19 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
     images: z.array(image).max(maxProductImages),
     sortOrder: integer,
     active: z.boolean(),
+    status: z.enum(['active', 'inactive', 'archived']).optional(),
+    options: attributes.optional(),
     vitaminCEvidence: z.object({
       form: bilingual,
       concentration: z.number().nonnegative().max(100),
       stabilityReference: z.string().trim().max(2000),
       claimsReference: z.string().trim().max(2000),
     }).optional(),
-  }).refine(value => value.pack.unit !== 'count' || Number.isInteger(value.pack.amount), { path: ['pack'], message: 'Pack count must be a whole number' })
+  })
+  const wholePack = (value: { pack?: { unit: string; amount: number } }) => value.pack?.unit !== 'count' || Number.isInteger(value.pack.amount)
+  const packError = { path: ['pack'], message: 'Pack count must be a whole number' }
+  const variant = variantFields.refine(wholePack, packError)
+  const variantPatch = variantFields.omit({ id: true }).partial().extend({ compareAt: integer.nullable().optional() }).refine(wholePack, packError)
 
   const productInput = z.object({
     id: z.uuid(),
@@ -73,6 +79,7 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
     vegan: z.boolean().optional(),
     sortOrder: integer,
     active: z.boolean(),
+    status: z.enum(['draft', 'active', 'inactive', 'archived']).optional(),
     createdAt: z.iso.datetime(),
     variants: z.array(variant).max(80),
   })
@@ -83,13 +90,16 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
   const taxonomyInput = z.object({
     kind: z.enum(['department', 'category']),
     code: slug,
+    slug: slug.optional(),
+    department: slug.optional(),
+    defaultType: slug.optional(),
     label: requiredBilingual,
     intro: bilingual.optional(),
     image: image.optional(),
     sortOrder: integer,
     active: z.boolean(),
   })
-  const brandInput = z.object({ slug, name: requiredBilingual, country: token.optional(), description: bilingual.optional(), logo: z.url({ protocol: /^https$/ }).optional() })
+  const brandInput = z.object({ slug, name: requiredBilingual, country: token.optional(), description: bilingual.optional(), logo: z.url({ protocol: /^https$/ }).optional(), logoImage: image.optional(), active: z.boolean().optional() })
 
-  return { productInput, saveInput, importInput, taxonomyInput, brandInput }
+  return { productInput, variantInput: variant, variantPatch, saveInput, importInput, taxonomyInput, brandInput }
 }

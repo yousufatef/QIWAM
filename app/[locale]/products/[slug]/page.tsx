@@ -10,7 +10,7 @@ import { previewAvailability, ProductCard, productHref } from '@/components/stor
 import { ProductGallery } from '@/components/store/product-gallery'
 import { Purchase } from '@/components/store/product-purchase'
 import { RecordProductView } from '@/components/store/recently-viewed'
-import { measure, money, pathFor, stockAvailability, storefrontLocale, ui } from '@/lib/catalog/copy'
+import { measure, money, pathFor, stockAvailability, storefrontLocale, ui, variantLabel } from '@/lib/catalog/copy'
 import { catalogMetadata } from '@/lib/catalog/metadata'
 import { defaultVariant, inStock, labelFacts, localized, pricePerServing, sale, servingSize, servings, sortedVariants } from '@/lib/catalog/rules'
 import type { Variant } from '@/lib/catalog/types'
@@ -22,7 +22,7 @@ const copy = {
   en: { sku: 'SKU', details: 'Specifications', description: 'Description', related: 'You may also like', bestBefore: 'Best before', save: 'Save', texture: 'Texture', skinFeel: 'Skin feel', use: 'Intended use', vitaminCForm: 'Vitamin C form', shipping: 'Shipping and delivery', returns: 'Returns and refunds' },
   ar: { sku: 'رمز المنتج', details: 'المواصفات', description: 'الوصف', related: 'قد يعجبك أيضًا', bestBefore: 'يفضل استخدامه قبل', save: 'خصم', texture: 'القوام', skinFeel: 'الملمس على البشرة', use: 'الاستخدام', vitaminCForm: 'شكل فيتامين سي', shipping: 'الشحن والتوصيل', returns: 'الاسترجاع والاسترداد' },
 }
-const packKey = (item: Variant) => [item.pack.amount, item.pack.unit, item.scent?.en].join('/')
+const packKey = (item: Variant) => [item.pack?.amount, item.pack?.unit, item.scent?.en].join('/')
 const packLabel = (item: Variant, locale: 'en' | 'ar') => [measure(item.pack, locale), localized(item.scent, locale)].filter(Boolean).join(' · ')
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }) {
@@ -43,13 +43,13 @@ export default async function ProductPage({ params, searchParams }: {
   const query = await searchParams
   const [product, brands, tree, catalog] = await Promise.all([loadProduct(slug), listBrands(), taxonomy(), storefrontCatalog()])
   if (!product) notFound()
-  const variant = defaultVariant(product.variants, first(query.v))
+  const variant = defaultVariant(product.variants, first(query.v) ?? first(query.sku))
   if (!variant) notFound()
   const t = copy[locale]
   const discount = sale(variant) ? Math.round(100 * (variant.compareAt - variant.price) / variant.compareAt) : 0
   const percent = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { style: 'percent' })
   const category = categories[product.category]
-  const categoryLabel = tree.find(record => record.kind === 'category' && record.code === product.category)?.label ?? category.label
+  const categoryLabel = tree.find(record => record.kind === 'category' && record.code === product.category)?.label ?? category?.label ?? product.categoryLabel
   const brand = brands.find(item => item.slug === product.brand)
   const per = pricePerServing(product, variant)
   const serving = localized(servingSize(product, variant), locale)
@@ -61,6 +61,7 @@ export default async function ProductPage({ params, searchParams }: {
   const requestedQuantity = Number(first(query.qty))
   const initialQuantity = Number.isInteger(requestedQuantity) && requestedQuantity > 0 ? requestedQuantity : 1
   const flavors = [...new Set(options.map(option => option.flavor))]
+  const configuredOptions = options.some(option => option.optionLabels?.length)
   const packs = [...new Map(options.map(option => [packKey(option), option])).values()]
   const comparison = compareChoices(catalog.filter(item => item.category === product.category), locale)
   const anchor = comparison.find(item => item.slug === slug)
@@ -81,12 +82,12 @@ export default async function ProductPage({ params, searchParams }: {
     <RecordProductView slug={slug} title={product.title} />
     <nav className="breadcrumb" aria-label={ui.category[locale]}>
       <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link><span aria-hidden="true">/</span>
-      <Link href={pathFor(locale, '/categories/' + product.category)}>{localized(categoryLabel, locale)}</Link>
+      <Link href={pathFor(locale, '/categories/' + (product.categorySlug ?? product.category))}>{localized(categoryLabel, locale)}</Link>
     </nav>
     <div className="product-detail-grid">
       <header className="product-heading">
-        {brand ? <Link href={pathFor(locale, '/brands/' + brand.slug)}>{localized(brand.name, locale)}</Link> :
-          <span className="muted">{category.types[product.type][locale]}</span>}
+        {brand ? <Link href={pathFor(locale, '/brands/' + brand.publicSlug)}>{localized(brand.name, locale)}</Link> :
+          <span className="muted">{localized(product.typeLabel ?? category?.types[product.type], locale)}</span>}
         <h1>{title}</h1>
         {subtitle && subtitle !== description && <p>{subtitle}</p>}
       </header>
@@ -103,24 +104,28 @@ export default async function ProductPage({ params, searchParams }: {
           </div>
           <div className="row detail-stock"><span className={'stock-label' + (inStock(variant) ? ' stock-label--on' : '')}>
             {product.previewOnly ? previewAvailability[locale] : stockAvailability(variant.stock, locale)}</span>
-            {packs.length === 1 && <small className="detail-pack">{packLabel(variant, locale)}</small>}
+            {!configuredOptions && packs.length === 1 && Boolean(packLabel(variant, locale)) && <small className="detail-pack">{packLabel(variant, locale)}</small>}
             {per !== undefined && <small className="detail-serving">{ui.perServing[locale]} · {money(per, locale)}</small>}</div>
-          {flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
+          {!configuredOptions && flavors.length > 1 && <section aria-label={ui.flavor[locale]}>
             <h2>{ui.flavor[locale]}</h2>
             <div className="row">{flavors.map(flavor => {
               const matches = options.filter(option => option.flavor === flavor)
               const candidate = matches.find(option => inStock(option) && packKey(option) === packKey(variant)) ??
                 matches.find(inStock) ?? matches.find(option => packKey(option) === packKey(variant)) ?? matches[0]
               return <span key={flavor ?? 'none'}>{optionLink(flavor === variant.flavor ? variant : candidate,
-                flavor ? localized(flavorLabels[flavor], locale) : ui.all[locale], flavor === variant.flavor)}</span>
+                flavor ? localized(candidate?.flavorLabel ?? flavorLabels[flavor], locale) : ui.all[locale], flavor === variant.flavor)}</span>
             })}</div>
           </section>}
-          {packs.length > 1 && <section aria-label={ui.pack[locale]}>
+          {!configuredOptions && packs.length > 1 && <section aria-label={ui.pack[locale]}>
             <h2>{ui.pack[locale]}</h2>
             <div className="row">{packs.map(pack => {
               const match = options.find(option => packKey(option) === packKey(pack) && option.flavor === variant.flavor)
               return <span key={packKey(pack)}>{optionLink(match, packLabel(pack, locale), packKey(pack) === packKey(variant))}</span>
             })}</div>
+          </section>}
+          {configuredOptions && <section aria-label={ui.variant[locale]}>
+            <h2>{ui.variant[locale]}</h2>
+            <div className="row">{options.map(option => <span key={option.id}>{optionLink(option, variantLabel(option, locale), option.id === variant.id)}</span>)}</div>
           </section>}
           {canPurchase && <Purchase key={variant.id + ':' + initialQuantity} locale={locale} id={variant.id}
             max={Math.min(20, variant.stock ?? 20)} price={variant.price} initialQuantity={initialQuantity} wishlist={wishlist} />}
@@ -157,10 +162,10 @@ export default async function ProductPage({ params, searchParams }: {
             <div key={field}><dt>{[t.texture, t.skinFeel, t.use][index]}</dt><dd>{localized(product[field], locale)}</dd></div>)}
           {typeof product.attributes.spf === 'number' && <div><dt>{attributes.spf.label[locale]}</dt><dd>{product.attributes.spf}{product.attributes.spfPlus === true ? '+' : ''}</dd></div>}
           {Object.entries(product.attributes).filter(([key]) => key !== 'spf' && key !== 'spfPlus').map(([code, value]) => {
-            const field = attributes[code]
+            const field = product.attributeDefinitions?.[code] ?? attributes[code]
             if (!field || value === false) return null
             const display = (field.kind === 'single' || field.kind === 'multiple')
-              ? (Array.isArray(value) ? value : [String(value)]).map(item => field.choices[item]?.[locale]).filter(Boolean).join(' · ')
+              ? (Array.isArray(value) ? value : [String(value)]).map(item => field.choices?.[item]?.[locale]).filter(Boolean).join(' · ')
               : typeof value === 'boolean' ? '✓' : value + (field.kind === 'number' && field.unit ? field.unit : '')
             return <div key={code}><dt>{field.label[locale]}</dt><dd>{display}</dd></div>
           })}

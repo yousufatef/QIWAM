@@ -3,7 +3,7 @@
 import { cloneElement, createContext, useContext, useRef, useState, type InputHTMLAttributes, type ReactElement } from 'react'
 import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, maxProductImages, acceptedProductImageTypes } from '@/lib/media/constants'
-import type { AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
+import type { AttributeDefinition, AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { FormControl, FormField } from '@/components/shared/form-field'
 import MediaUpload, { type MediaUploadItem } from '@/components/shared/MediaUpload'
@@ -54,14 +54,14 @@ export function NumberField({ label, value, onChange, min = 0, step = 1, fieldPa
   }} /></AdminField>
 }
 
-export function AttributeInput({ code, value, required, change, fieldPath }: {
-  code: string; value?: AttributeValue; required: boolean; change: (value: AttributeValue | undefined) => void; fieldPath?: string;
+export function AttributeInput({ code, value, required, change, fieldPath, definition }: {
+  code: string; definition?: AttributeDefinition; value?: AttributeValue; required: boolean; change: (value: AttributeValue | undefined) => void; fieldPath?: string;
 }) {
   const locale = useAdminLocale()
-  const field = attributes[code]
+  const field = definition ?? attributes[code]
   const title = (locale === 'ar' ? field.label.ar : field.label.en) + (required ? ' *' : '')
   if (field.kind === 'multiple') return <fieldset><legend>{title}</legend>
-    {Object.entries(field.choices).map(([key, label]) => <label key={key} className="inline">
+    {Object.entries(field.choices ?? {}).map(([key, label]) => <label key={key} className="inline">
       <input data-field-path={fieldPath} type="checkbox" checked={Array.isArray(value) && value.includes(key)} onChange={event => {
         const existing = Array.isArray(value) ? value : []
         const next = event.target.checked ? [...existing, key] : existing.filter(item => item !== key)
@@ -71,7 +71,7 @@ export function AttributeInput({ code, value, required, change, fieldPath }: {
   </fieldset>
   if (field.kind === 'single') return <label>{title}<select data-field-path={fieldPath} value={String(value ?? '')} onChange={event => change(event.target.value || undefined)}>
     <option value="">{translateAdmin(locale, admin.choose)}</option>
-    {Object.entries(field.choices).map(([key, label]) => <option key={key} value={key}>{locale === 'ar' ? label.ar : label.en}</option>)}
+    {Object.entries(field.choices ?? {}).map(([key, label]) => <option key={key} value={key}>{locale === 'ar' ? label.ar : label.en}</option>)}
   </select></label>
   if (field.kind === 'boolean') return <label>{title}<select data-field-path={fieldPath} value={value === undefined ? '' : String(value)} onChange={event =>
     change(event.target.value ? event.target.value === 'true' : undefined)}>

@@ -9,17 +9,17 @@ import { eq } from 'drizzle-orm'
 import { SITE } from '../config/site'
 import { neonDemoEnabled } from '../config/demo'
 import { zoneCodes } from '../config/delivery'
-import { attributes, categories, departments, goals } from '../config/catalog'
-import { productTemplates } from '../config/product-templates'
+import { goals } from '../config/catalog'
 import { filterCatalog, compareCatalog, type Filters } from '../lib/catalog/discovery'
 import { searchQueryLimit } from '../lib/catalog/search-query'
-import { isProductForm } from '../lib/catalog/listing'
+import { activeCatalogTaxonomy, isProductForm } from '../lib/catalog/listing'
 import type { Actor, ProductForm } from '../lib/catalog/types'
 import { validateBag } from '../lib/catalog/bag'
 import { login, revokeSessions, session, sessionSeconds } from './modules/auth/service'
 import { passwordResetReady, requestPasswordReset, resetAdminPassword } from './modules/auth/password-reset'
-import { adminCatalog, adminProduct, categoryAssignments, clearAssignments, deactivateTaxonomy, deleteBrand, deleteProduct, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveBrand, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
-import { assignmentsInput, brandInput, importInput, productInput, reviewInput, saveInput, taxonomyInput, verificationInput } from './modules/catalog/schemas'
+import { adminCatalog, adminProduct, changeVariant, clearAssignments, deactivateTaxonomy, deleteBrand, deleteProduct, importCatalog, listBrands, listPublicBrands, publicCatalog, reviewEvidence, reviewVitaminC, saveAssignments, saveProduct, saveTaxonomy, storefrontCatalog, submitEvidence, taxonomy } from './modules/catalog/service'
+import { catalogContext, removeTaxonomy, resolveCatalogSlugs, writeAssignments, writeAttribute, writeBrand, writeType } from './modules/catalog/definitions'
+import { assignmentsInput, attributeCode, attributeInput, brandInput, catalogCode, importInput, productInput, reviewInput, saveInput, taxonomyInput, typeInput, variantInput, variantPatch, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
 import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
@@ -74,13 +74,16 @@ app.onError((error, c) => {
 
 app.get('/health', c => c.json({ ok: true }))
 app.get('/catalog', async c => {
-  const [brands, tree] = await Promise.all([listPublicBrands(), taxonomy()])
-  return c.json({ departments, categories, goals, brands, taxonomy: tree.filter(record => record.active) })
+  const [brands, tree, context] = await Promise.all([listPublicBrands(), taxonomy(), catalogContext()])
+  const visible = activeCatalogTaxonomy(tree)
+  const departments = Object.fromEntries(visible.departments.map(row => [row.code, row.label]))
+  const categories = Object.fromEntries(visible.categories.map(row => [row.code, context.categories[row.code]]))
+  return c.json({ departments, categories, goals, brands, taxonomy: [...visible.departments, ...visible.categories] })
 })
 app.get('/products', validate('query', filters), async c => {
   const filters = c.req.valid('query') satisfies Filters
-  const [products, brands] = await Promise.all([storefrontCatalog(), filters.q ? listBrands() : []])
-  const items = filterCatalog(products, filters, Object.fromEntries(brands.map(brand => [brand.slug, brand.name])))
+  const [products, brands, resolved] = await Promise.all([storefrontCatalog(), filters.q ? listPublicBrands() : [], resolveCatalogSlugs(filters)])
+  const items = filterCatalog(products, resolved, Object.fromEntries(brands.map(brand => [brand.slug, brand.name])))
   return c.json({ items, total: items.length })
 })
 app.get('/products/compare', validate('query', compareQuery), async c => {
@@ -213,7 +216,13 @@ app.get('/admin/promos', async c => c.json(await promotionSettings(c.get('actor'
 app.put('/admin/promos', validate('json', promoInput), async c => c.json(await savePromotion(c.req.valid('json'), c.get('actor'))))
 app.delete('/admin/promos/:code', validate('param', promotionPath), async c =>
   c.json(await deletePromotion(c.req.valid('param').code, c.get('actor'))))
-app.get('/admin/catalog', async c => c.json({ attributes, categories, productTemplates, assignments: await categoryAssignments(), brands: await listBrands(), taxonomy: await taxonomy() }))
+app.get('/admin/catalog', async c => {
+  const [context, brands, tree] = await Promise.all([catalogContext(), listBrands(), taxonomy()])
+  const assignments = Object.fromEntries(Object.entries(context.categories).map(([code, definition]) => [code, definition.optional]))
+  const productTemplates = Object.entries(context.categories).flatMap(([category, definition]) =>
+    Object.entries(definition.types).map(([type, title]) => ({ category, department: definition.department, type, title })))
+  return c.json({ ...context, productTemplates, assignments, brands, taxonomy: tree })
+})
 app.get('/admin/products', async c => {
   const items = await adminCatalog()
   return c.json({ items, total: items.length })
@@ -262,21 +271,134 @@ app.post('/admin/products/import', validate('json', importInput), async c => {
   const { items, dryRun } = c.req.valid('json')
   return c.json(await importCatalog(items, dryRun, c.get('actor')))
 })
-app.put('/admin/brands', validate('json', brandInput), async c => c.json(await saveBrand(c.req.valid('json'))))
-app.delete('/admin/brands/:slug', validate('param', slugPath), async c =>
-  c.json(await deleteBrand(c.req.valid('param').slug, c.get('actor'))))
+app.put('/admin/brands', validate('json', brandInput), async c => {
+  const input = c.req.valid('json')
+  const result = await writeBrand(c.get('actor'), input.slug, input, 'upsert')
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
+app.delete('/admin/brands/:slug', validate('param', slugPath), async c => {
+  const result = await deleteBrand(c.req.valid('param').slug, c.get('actor'))
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
 app.put('/admin/taxonomy', validate('json', taxonomyInput), async c => {
-  const result = await saveTaxonomy(c.req.valid('json'))
+  const result = await saveTaxonomy(c.get('actor'), c.req.valid('json'), 'update')
   after(() => cleanupMediaAssets())
   return c.json(result)
 })
 app.delete('/admin/taxonomy/:kind/:code', validate('param', taxonomyPath), async c =>
   c.json(await deactivateTaxonomy(c.get('actor'), c.req.valid('param').kind, c.req.valid('param').code)))
-app.put('/admin/categories/:category/attributes', validate('json', assignmentsInput), async c =>
-  c.json(await saveAssignments(c.get('actor'), c.req.param('category'), c.req.valid('json').optionalAttributes)),
-)
+app.put('/admin/categories/:category/attributes', validate('json', assignmentsInput), async c => {
+  const body = c.req.valid('json')
+  return c.json('assignments' in body
+    ? await writeAssignments(c.get('actor'), c.req.param('category'), body.assignments)
+    : await saveAssignments(c.get('actor'), c.req.param('category'), body.optionalAttributes))
+})
 app.delete('/admin/categories/:category/attributes', validate('param', categoryPath), async c =>
   c.json(await clearAssignments(c.get('actor'), c.req.valid('param').category)))
+
+const codePath = z.object({ code: catalogCode })
+for (const kind of ['department', 'category'] as const) {
+  const path = kind === 'department' ? '/admin/departments' : '/admin/categories'
+  app.get(path, async c => c.json((await taxonomy()).filter(row => row.kind === kind)))
+  app.get(`${path}/:code`, validate('param', codePath), async c => {
+    const row = (await taxonomy()).find(record => record.kind === kind && record.code === c.req.valid('param').code)
+    if (!row) throw new CatalogError(404, 'TAXONOMY_NOT_FOUND')
+    return c.json(row)
+  })
+  app.post(path, validate('json', taxonomyInput.omit({ kind: true })), async c =>
+    c.json(await saveTaxonomy(c.get('actor'), { ...c.req.valid('json'), kind }, 'create'), 201))
+  app.patch(`${path}/:code`, validate('param', codePath), validate('json', taxonomyInput.omit({ code: true, kind: true })), async c => {
+    const result = await saveTaxonomy(c.get('actor'), { ...c.req.valid('json'), kind, code: c.req.valid('param').code }, 'update')
+    after(() => cleanupMediaAssets())
+    return c.json(result)
+  })
+  app.delete(`${path}/:code`, validate('param', codePath), async c => {
+    const result = await removeTaxonomy(c.get('actor'), kind, c.req.valid('param').code)
+    after(() => cleanupMediaAssets())
+    return c.json(result)
+  })
+}
+
+app.get('/admin/brands', async c => c.json(await listBrands()))
+app.get('/admin/brands/:code', validate('param', codePath), async c => {
+  const brand = (await listBrands()).find(row => row.slug === c.req.valid('param').code)
+  if (!brand) throw new CatalogError(404, 'BRAND_NOT_FOUND')
+  return c.json(brand)
+})
+app.post('/admin/brands', validate('json', brandInput), async c => {
+  const input = c.req.valid('json')
+  return c.json(await writeBrand(c.get('actor'), input.slug, input, 'create'), 201)
+})
+app.patch('/admin/brands/:code', validate('param', codePath), validate('json', brandInput), async c => {
+  const result = await writeBrand(c.get('actor'), c.req.valid('param').code, c.req.valid('json'), 'update')
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
+
+const fieldPath = z.object({ code: attributeCode })
+app.get('/admin/attributes', async c => c.json((await catalogContext()).attributes))
+app.get('/admin/attributes/:code', validate('param', fieldPath), async c => {
+  const { attributes } = await catalogContext()
+  const { code } = c.req.valid('param')
+  if (!Object.hasOwn(attributes, code)) throw new CatalogError(404, 'ATTRIBUTE_NOT_FOUND')
+  return c.json({ code, ...attributes[code] })
+})
+app.post('/admin/attributes', validate('json', attributeInput), async c => {
+  const { code, ...field } = c.req.valid('json')
+  return c.json(await writeAttribute(c.get('actor'), code, field, true), 201)
+})
+app.patch('/admin/attributes/:code', validate('param', fieldPath), validate('json', attributeInput), async c => {
+  const { code, ...field } = c.req.valid('json')
+  if (code !== c.req.valid('param').code) throw new CatalogError(422, 'CATALOG_IDENTITY_IS_STABLE')
+  return c.json(await writeAttribute(c.get('actor'), code, field))
+})
+app.delete('/admin/attributes/:code', validate('param', fieldPath), async c =>
+  c.json(await writeAttribute(c.get('actor'), c.req.valid('param').code, null)))
+
+const categoryTypePath = categoryPath.extend({ type: catalogCode })
+app.post('/admin/categories/:category/types', validate('param', categoryPath), validate('json', typeInput), async c => {
+  const { code, label } = c.req.valid('json')
+  return c.json(await writeType(c.get('actor'), c.req.valid('param').category, code, label, true), 201)
+})
+app.patch('/admin/categories/:category/types/:type', validate('param', categoryTypePath), validate('json', typeInput.omit({ code: true })), async c => {
+  const { category, type } = c.req.valid('param')
+  return c.json(await writeType(c.get('actor'), category, type, c.req.valid('json').label))
+})
+app.delete('/admin/categories/:category/types/:type', validate('param', categoryTypePath), async c => {
+  const { category, type } = c.req.valid('param')
+  return c.json(await writeType(c.get('actor'), category, type, null))
+})
+
+const variantPath = slugPath.extend({ id: z.uuid() })
+const versionInput = z.object({ version: z.number().int().positive() })
+app.get('/admin/products/:slug/variants/:id', validate('param', variantPath), async c => {
+  const { slug, id } = c.req.valid('param')
+  const entry = await adminProduct(slug)
+  const variant = entry.product.variants.find(row => row.id === id)
+  if (!variant) throw new CatalogError(404, 'VARIANT_NOT_FOUND')
+  return c.json({ variant, version: entry.version })
+})
+app.post('/admin/products/:slug/variants', validate('param', slugPath), validate('json', versionInput.extend({ variant: variantInput })), async c => {
+  const { variant, version } = c.req.valid('json')
+  return c.json(await changeVariant(c.req.valid('param').slug, variant.id, version, c.get('actor'), { create: variant }), 201)
+})
+app.patch('/admin/products/:slug/variants/:id', validate('param', variantPath), validate('json', versionInput.extend({ variant: variantPatch })), async c => {
+  const { slug, id } = c.req.valid('param')
+  const { version, variant } = c.req.valid('json')
+  const { compareAt, ...fields } = variant
+  const update = compareAt === undefined ? fields : { ...fields, compareAt: compareAt ?? undefined }
+  const result = await changeVariant(slug, id, version, c.get('actor'), { update })
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
+app.delete('/admin/products/:slug/variants/:id', validate('param', variantPath), validate('json', versionInput), async c => {
+  const { slug, id } = c.req.valid('param')
+  const result = await changeVariant(slug, id, c.req.valid('json').version, c.get('actor'), { remove: true })
+  after(() => cleanupMediaAssets())
+  return c.json(result)
+})
 app.post('/admin/media/upload', bodyLimit({
   maxSize: maxImageBytes + 64 * 1024,
   onError: () => { throw new CatalogError(413, 'MEDIA_FILE_TOO_LARGE') },

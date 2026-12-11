@@ -27,6 +27,7 @@ export function productFingerprint(product: Product, variant: Variant) {
     flavor: variant.flavor, scent: variant.scent, pack: variant.pack, packCount: variant.packCount,
     servingSize: servingSize(product, variant), servings: servings(product, variant),
     facts: labelFacts(product, variant),
+    options: variant.options && Object.keys(variant.options).length ? variant.options : undefined,
   })
 }
 

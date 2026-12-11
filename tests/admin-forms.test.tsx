@@ -82,6 +82,7 @@ describe('Admin commerce forms and navigation links', () => {
 
   it('uses admin-fullscreen on every dashboard subpage form and provides Create on create+edit modules', () => {
     const areaPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/[...area]/page.tsx'), 'utf8')
+    const management = readFileSync(join(process.cwd(), 'components/admin/catalog-management.tsx'), 'utf8')
     const deliveryFormPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/delivery/[code]/page.tsx'), 'utf8')
     const promoFormPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/promos/[...promo]/page.tsx'), 'utf8')
     const orderDetailPage = readFileSync(join(process.cwd(), 'app/admin/(dashboard)/orders/[number]/page.tsx'), 'utf8')
@@ -89,7 +90,8 @@ describe('Admin commerce forms and navigation links', () => {
 
     expect(areaPage).toContain('admin-fullscreen')
     expect(areaPage).toContain('href="/admin/products/create/new"')
-    expect(areaPage).toContain('href="/admin/brands/create/new"')
+    expect(areaPage).toContain('<CatalogManagement')
+    expect(management).toContain("href={'/admin' + route + '/create/new'}")
     expect(deliveryFormPage).toContain('admin-fullscreen')
     expect(promoFormPage).toContain('admin-fullscreen')
     expect(orderDetailPage).toContain('admin-fullscreen')

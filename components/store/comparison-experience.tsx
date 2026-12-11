@@ -77,11 +77,11 @@ function comparisonGroups(products: ProductChoice[], locale: Locale): { limited:
   const groups: ComparisonGroup[] = []
   const information: ComparisonRow[] = [
     { label: ui.brand[locale], left: a.brandName || dash, right: b.brandName || dash },
-    { label: ui.category[locale], left: localized(categories[a.product.category]?.label, locale) || dash,
-      right: localized(categories[b.product.category]?.label, locale) || dash },
+    { label: ui.category[locale], left: localized(a.product.categoryLabel ?? categories[a.product.category]?.label, locale) || dash,
+      right: localized(b.product.categoryLabel ?? categories[b.product.category]?.label, locale) || dash },
   ]
-  const typeA = categories[a.product.category]?.types[a.product.type]
-  const typeB = categories[b.product.category]?.types[b.product.type]
+  const typeA = a.product.typeLabel ?? categories[a.product.category]?.types[a.product.type]
+  const typeB = b.product.typeLabel ?? categories[b.product.category]?.types[b.product.type]
   if (typeA || typeB) information.push({ label: ui.type[locale], left: localized(typeA, locale) || dash, right: localized(typeB, locale) || dash })
   groups.push({ title: copy[locale].productInfo, rows: information })
 
@@ -431,7 +431,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
             <ul className="comparison-picker-results">
               {availableChoices.map(choice => <li key={choice.slug}>
                 <CompareThumbnail src={choice.thumbnail} />
-                <span className="comparison-picker-copy"><strong>{choice.title}</strong><small>{localized(categories[choice.category]?.label, locale)}</small></span>
+                <span className="comparison-picker-copy"><strong>{choice.title}</strong><small>{localized(choice.categoryLabel ?? categories[choice.category]?.label, locale)}</small></span>
                 <IconAction icon="add" label={t.add + ' · ' + choice.title} tooltip={t.add}
                   loading={addingSlug === choice.slug} disabled={!!addingSlug} onClick={() => addProduct(choice)} />
               </li>)}

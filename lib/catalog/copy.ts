@@ -51,7 +51,7 @@ const units: Record<Measure['unit'], Copy> = {
   kcal: copy('kcal', 'سعر حراري'), IU: copy('IU', 'وحدة دولية'), mL: copy('mL', 'مل'), L: copy('L', 'لتر'), count: copy('units', 'وحدة'),
 }
 const number = new Intl.NumberFormat('en-EG', { maximumFractionDigits: 3 })
-export const measure = (value: Measure, locale: Locale) => number.format(value.amount) + ' ' + units[value.unit][locale]
+export const measure = (value: Measure | undefined, locale: Locale) => value ? number.format(value.amount) + ' ' + units[value.unit][locale] : ''
 export const money = (value: number, locale: Locale) => new Intl.NumberFormat('en-EG', { maximumFractionDigits: 2 }).format(value) + (locale === 'ar' ? ' ج.م' : ' EGP')
 export function stockAvailability(stock: Variant['stock'], locale: Locale) {
   if (stock === null || stock > 5) return ui.inStock[locale]
@@ -60,6 +60,7 @@ export function stockAvailability(stock: Variant['stock'], locale: Locale) {
 }
 export const pathFor = (locale: Locale, path = '/') => locale === 'ar' ? '/ar' + (path === '/' ? '' : path) : path
 export const storefrontLocale = (segment: string): Locale | undefined => segment === '_en' ? 'en' : segment === 'ar' ? 'ar' : undefined
-export const variantLabel = (variant: Variant, locale: Locale) => [
-  variant.flavor && localized(flavorLabels[variant.flavor], locale), localized(variant.scent, locale), measure(variant.pack, locale),
-].filter(Boolean).join(' · ')
+export const variantLabel = (variant: Variant & { optionLabels?: Copy[]; flavorLabel?: Copy }, locale: Locale) => ([
+  variant.flavor && localized(variant.flavorLabel ?? flavorLabels[variant.flavor], locale), localized(variant.scent, locale), measure(variant.pack, locale),
+  ...(variant.optionLabels ?? []).map(label => localized(label, locale)),
+].filter(Boolean).join(' · ') || variant.sku)

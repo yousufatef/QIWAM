@@ -6,7 +6,7 @@ const nonBlank = (value: unknown) => typeof value === 'string' && value.trim().l
 
 export function vitaminCFingerprint(product: Product, variant: Variant) {
   if (product.type !== 'vitamin-c' || product.category !== 'face-serums' || product.demoFixture ||
-      variant.demoFixture || neonDemoBrand(product.brand)) return
+      variant.demoFixture || neonDemoBrand(product.brand) || !variant.pack) return
 
   const evidence = variant.vitaminCEvidence
   if (!evidence || !nonBlank(evidence.form?.en) || !nonBlank(evidence.form?.ar) ||
@@ -18,6 +18,7 @@ export function vitaminCFingerprint(product: Product, variant: Variant) {
     product.id, product.slug, product.brand ?? null, product.category, product.type,
     variant.id, variant.sku, variant.pack.amount, variant.pack.unit,
     evidence.form.en.trim(), evidence.form.ar.trim(), evidence.concentration, evidence.stabilityReference.trim(), evidence.claimsReference.trim(),
+    ...(variant.options && Object.keys(variant.options).length ? [Object.entries(variant.options).sort(([a], [b]) => a.localeCompare(b))] : []),
   ])).digest('hex')
 }
 

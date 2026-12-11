@@ -125,7 +125,7 @@ const grams = ['g', 'mg', 'µg'] as const
 export function defaultTaxonomy(): TaxonomyRecord[] {
   return [
     ...Object.entries(departments).map(([code, label], sortOrder) => ({ code, label, sortOrder, kind: 'department' as const, active: true })),
-    ...Object.entries(categories).map(([code, { label }], sortOrder) => ({ code, label, sortOrder, kind: 'category' as const, active: true })),
+    ...Object.entries(categories).map(([code, { label, department }], sortOrder) => ({ code, label, department, sortOrder, kind: 'category' as const, active: true })),
   ]
 }
 const nutrition = (label: Copy, units: readonly Unit[] = grams, direction?: 'higher' | 'lower') => ({label, units, direction})

@@ -32,7 +32,7 @@ describe('Admin shell and dashboard localization', () => {
 
   it('localizes server error fallbacks and validation field paths', () => {
     expect(translateAdminError('ar', 'SOME_SERVER_CODE')).toMatch(/[\u0600-\u06FF]/)
-    expect(translateAdminError('ar', 'PRODUCT_IN_USE')).toContain('لا يمكن حذفه')
+    expect(translateAdminError('ar', 'PRODUCT_IN_USE')).toContain('أرشفه')
     expect(translateAdmin('ar', 'Deactivate')).toMatch(/[\u0600-\u06FF]/)
     expect(translateAdmin('ar', 'Upload image')).toMatch(/[\u0600-\u06FF]/)
     expect(translateAdmin('ar', 'Change')).toMatch(/[\u0600-\u06FF]/)

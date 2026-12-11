@@ -3,7 +3,6 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { Pool } from 'pg'
 import { productTemplates } from '../config/product-templates.ts'
-import { categories, defaultTaxonomy } from '../config/catalog.ts'
 import { demoBrandSlug, demoSkuPrefix, loopbackDemoEnabled } from '../config/demo.ts'
 import type { AttributeValue, Image, Measure, Product } from '../lib/catalog/types.ts'
 
@@ -43,16 +42,9 @@ async function seed() {
     try {
       await client.query('begin')
       await client.query('select pg_advisory_xact_lock(20261203, 1)')
-      for (const record of defaultTaxonomy()) {
-        await client.query('insert into catalog_taxonomy (key, kind, payload) values ($1, $2, $3) on conflict (key) do nothing',
-          [record.kind + ':' + record.code, record.kind, record])
-      }
-      for (const [code, category] of Object.entries(categories)) {
-        await client.query('insert into catalog_categories (code, "optionalAttributes") values ($1, $2) on conflict (code) do nothing',
-          [code, JSON.stringify(category.optional)])
-      }
       await client.query('insert into catalog_brands (slug, name, description) values ($1, $2, $3) on conflict (slug) do nothing',
         [demoBrandSlug, title, description])
+      await client.query("insert into catalog_slugs (kind, slug, brand) values ('brand', $1, $1) on conflict do nothing", [demoBrandSlug])
       for (const [sortOrder, template] of productTemplates.entries()) {
         const { type, category, department } = template
         const wellness = department === 'health-wellness'

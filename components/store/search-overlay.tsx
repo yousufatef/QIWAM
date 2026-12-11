@@ -10,7 +10,7 @@ import { inStock, localized, sale } from '@/lib/catalog/rules'
 import { createSearchHistory } from '@/lib/catalog/search-history'
 import { cleanSearchQuery, searchKey, searchQueryLimit } from '@/lib/catalog/search-query'
 import { requestSearch, type SearchResponse, type SearchResults } from '@/lib/catalog/search-request'
-import type { Locale } from '@/lib/catalog/types'
+import type { Locale, TaxonomyRecord } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '../shared/spinner'
 import { EmptyState } from './empty-state'
@@ -65,7 +65,7 @@ function SearchPreview({ item, locale, query, onNavigate }: {
         {photo ? <StoreImage src={photo.url} alt="" width={56} height={56} loading="eager" unoptimized /> : <ImagePlaceholder />}
       </span>
       <span className="search-result-copy"><strong><HighlightedTitle text={localized(product.title, locale)} query={query} /></strong>
-        <small>{localized(categories[product.category]?.types[product.type], locale)} · {ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
+        <small>{localized(product.typeLabel ?? categories[product.category]?.types[product.type], locale)} · {ui[inStock(variant) ? 'inStock' : 'soldOut'][locale]}</small>
       </span>
       <span className="search-result-price">
         {sale(variant) && <del><bdi>{money(variant.compareAt, locale)}</bdi></del>}
@@ -75,7 +75,7 @@ function SearchPreview({ item, locale, query, onNavigate }: {
   </li>
 }
 
-export function SearchOverlay({ locale }: { locale: Locale }) {
+export function SearchOverlay({ locale, navigation }: { locale: Locale; navigation?: TaxonomyRecord[] }) {
   const t = copy[locale]
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -226,7 +226,7 @@ export function SearchOverlay({ locale }: { locale: Locale }) {
             <section className="search-discover" aria-labelledby="search-discover-title">
               <h3 id="search-discover-title">{t.discover}</h3>
               <nav aria-labelledby="search-discover-title">
-                {Object.entries(departments).map(([key, label]) =>
+                {(navigation ?? Object.entries(departments).map(([code, label]) => ({ code, label, slug: code }))).map(row => [row.slug ?? row.code, row.label] as const).map(([key, label]) =>
                   <Link key={key} prefetch={false} onNavigate={finishSearch} href={pathFor(locale, '/departments/' + key)}>{label[locale]}</Link>)}
                 <Link prefetch={false} onNavigate={finishSearch} href={pathFor(locale, '/offers')}>{ui.offers[locale]}</Link>
               </nav>

@@ -8,6 +8,7 @@ import { database } from '../server/db'
 import { commerceOrders, commercePromos, deliveryZones } from '../server/db/commerce-schema'
 import { adminUsers, catalogProducts, catalogVariants } from '../server/db/schema'
 import type { OrderReceipt, QuoteView } from '../lib/commerce'
+import type { Product } from '../lib/catalog/types'
 
 vi.mock('next/server', () => ({ after: vi.fn() }))
 
@@ -187,6 +188,35 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect(await stock(id)).toBe(0)
     const rejected = results.find(item => item.status === 409)
     expect(await rejected?.json()).toMatchObject({ error: { code: 'OUT_OF_STOCK' } })
+  })
+
+  it('serializes an inventory edit with checkout and preserves the order snapshot when the SKU is archived', async () => {
+    const { id, productId, slug } = await seed(1, 300)
+    const [row] = await database().select().from(catalogProducts).where(eq(catalogProducts.id, productId))
+    await database().update(catalogProducts).set({ category: 'shampoo', payload: { ...row.payload, type: 'everyday-shampoo' } })
+      .where(eq(catalogProducts.id, productId))
+    const path = '/admin/products/' + slug
+    const skuPath = path + '/variants/' + id
+    const auth = { cookie: ownerCookie, csrf: true }
+    const { body } = await quoted(id)
+    const [checkout, inventory] = await Promise.all([
+      api('/orders', body, { key: randomUUID() }),
+      api(skuPath, { version: 1, variant: { price: 350, stock: 1 } }, { ...auth, method: 'PATCH' }),
+    ])
+    expect([checkout.status, inventory.status].sort()).toEqual([200, 409])
+    const winner = checkout.ok ? checkout : await quoted(id).then(({ body }) => api('/orders', body, { key: randomUUID() }))
+    expect(winner.status).toBe(200)
+    const order = await winner.json() as OrderReceipt
+    const editor = await (await api(path, undefined, auth)).json() as { product: Product; version: number }
+    const removed = await api(skuPath, { version: editor.version }, { ...auth, method: 'DELETE' })
+    expect(removed.status).toBe(409)
+    expect(await removed.json()).toMatchObject({ error: { code: 'VARIANT_IN_USE' } })
+    expect((await api('/admin/products', { ...editor, product: { ...editor.product, status: 'archived' } }, { ...auth, method: 'PUT' })).status).toBe(200)
+    expect((await change(order.number, 'pending', 'cancelled', { reason: 'Archive test' })).status).toBe(200)
+    expect(await stock(id)).toBe(1)
+    expect(await (await api('/admin/orders/' + order.number, undefined, auth)).json()).toMatchObject({
+      items: [{ variantId: id, unitPrice: checkout.ok ? 300 : 350, deducted: 1, restored: 1 }],
+    })
   })
 
   it('allows only one of two orders to use the last promotion redemption', async () => {

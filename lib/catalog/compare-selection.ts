@@ -1,10 +1,10 @@
 import { pathFor } from './copy'
 import { normalizeSearch } from './search-query'
 import { defaultVariant, localized } from './rules'
-import type { Locale, PublicProduct } from './types'
+import type { Copy, Locale, PublicProduct } from './types'
 
 export type CompareChoice = {
-  slug: string; category: string; title: string; sku: string; thumbnail?: string
+  slug: string; category: string; title: string; sku: string; thumbnail?: string; categoryLabel?: Copy
 }
 
 export function compareChoices(products: readonly PublicProduct[], locale: Locale): CompareChoice[] {
@@ -14,6 +14,7 @@ export function compareChoices(products: readonly PublicProduct[], locale: Local
     if (!variant) return []
     return [{
       slug: product.slug, category: product.category, title: localized(product.title, locale), sku: variant.sku,
+      ...(product.categoryLabel ? { categoryLabel: product.categoryLabel } : {}),
       thumbnail: (variant.images[0] ?? product.images[0])?.url,
     }]
   })

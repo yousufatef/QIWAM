@@ -57,9 +57,9 @@ async function prepare(client: PoolClient): Promise<Manifest> {
   if (rows.length !== productTemplates.length || counts.variants || counts.brands || counts.approvals) {
     throw new FixtureError('The expected draft-only baseline changed. No catalog records were seeded.')
   }
-  const { rows: taxonomy } = await client.query<{ key: string }>("select key from catalog_taxonomy where payload->>'active'='true'")
+  const { rows: taxonomy } = await client.query<{ key: string }>(["select 'department:' || code as key from catalog_departments where active", "select 'category:' || code as key from catalog_category_definitions where active"].join(' union all '))
   const active = new Set(taxonomy.map(record => record.key))
-  const { rows: assignments } = await client.query<{ code: string; optionalAttributes: string[] }>('select code, "optionalAttributes" from catalog_categories')
+  const { rows: assignments } = await client.query<{ code: string; optionalAttributes: string[] }>("select category as code, array_agg(attribute order by \"sortOrder\") as \"optionalAttributes\" from catalog_category_attributes where scope='product' and not required group by category")
   const manifest: Manifest = { backups: [], variants: [], brands: [], approvals: [] }
   for (const [code, label] of Object.entries(departments)) {
     const slug = 'qawam-demo-' + code
@@ -67,6 +67,7 @@ async function prepare(client: PoolClient): Promise<Manifest> {
       slug, copy('Demo · ' + label.en, 'تجريبي · ' + label.ar),
       copy('Synthetic development brand. No supplier relationship.', 'علامة تجريبية للتطوير دون علاقة بأي مورد.'),
     ])
+    await client.query("insert into catalog_slugs (kind, slug, brand) values ('brand', $1, $1)", [slug])
     manifest.brands.push(slug)
   }
   for (const template of productTemplates) {

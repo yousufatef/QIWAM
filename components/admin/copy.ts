@@ -272,9 +272,19 @@ const mediaErrors: Record<string, { en: string; ar: string }> = {
 
 const recordErrors: Record<string, { en: string; ar: string }> = {
   PRODUCT_IN_USE: {
-    en: 'This product has order history and cannot be deleted.',
-    ar: 'يرتبط هذا المنتج بسجل طلبات ولا يمكن حذفه.',
+    en: 'This product has order or approval history. Archive it to preserve those records.',
+    ar: 'لهذا المنتج سجل طلبات أو موافقات. أرشفه للحفاظ على هذه السجلات.',
   },
+  VARIANT_IN_USE: { en: 'Archive this variant to preserve its order or approval history.', ar: 'أرشف هذا المتغير للحفاظ على سجل طلباته أو موافقاته.' },
+  TAXONOMY_IN_USE: { en: 'Move the linked categories or products before deleting this record.', ar: 'انقل الفئات أو المنتجات المرتبطة قبل حذف هذا السجل.' },
+  CATALOG_SLUG_IN_USE: { en: 'This slug is already reserved. Choose another.', ar: 'هذا الرابط المختصر مستخدم. اختر رابطًا آخر.' },
+  CATEGORY_TYPE_IN_USE: { en: 'Reassign the linked products before deleting this type.', ar: 'أعد تعيين المنتجات المرتبطة قبل حذف هذا النوع.' },
+  CATEGORY_TYPE_REQUIRED: { en: 'This type is required and cannot be removed or recreated.', ar: 'هذا النوع مطلوب ولا يمكن حذفه أو إعادة إنشائه.' },
+  ATTRIBUTE_IN_USE: { en: 'Unassign this attribute before deleting it.', ar: 'ألغِ تعيين هذه السمة قبل حذفها.' },
+  ATTRIBUTE_KIND_IN_USE: { en: 'Unassign this attribute before changing its data type.', ar: 'ألغِ تعيين هذه السمة قبل تغيير نوع بياناتها.' },
+  ATTRIBUTE_VALUES_IN_USE: { en: 'Update the listed records before removing their current values or options.', ar: 'حدّث السجلات المذكورة قبل إزالة قيمها أو خياراتها الحالية.' },
+  UNPUBLISH_BEFORE_WELLNESS_MOVE: { en: 'Unpublish the affected products before moving them into Health & Wellness.', ar: 'ألغِ نشر المنتجات المعنية قبل نقلها إلى الصحة والعافية.' },
+  PROTECTED_PRODUCT_CLASSIFICATION: { en: 'This product must retain its existing review classification.', ar: 'يجب أن يحتفظ هذا المنتج بتصنيفه الحالي للمراجعة.' },
   BRAND_IN_USE: {
     en: 'This brand is assigned to products and cannot be deleted.',
     ar: 'هذه العلامة التجارية مرتبطة بمنتجات ولا يمكن حذفها.',

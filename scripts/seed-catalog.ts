@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import { productTemplates } from '../config/product-templates.ts'
-import { categories, defaultTaxonomy } from '../config/catalog.ts'
 
 class SeedError extends Error {}
 
@@ -13,29 +12,16 @@ async function main() {
   if (!connectionString) throw new SeedError('DATABASE_URL is required')
   if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') throw new SeedError('This command is intended for Preview')
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 12000 })
-  const taxonomy = defaultTaxonomy()
   try {
     const client = await pool.connect()
     try {
       await client.query('begin')
       await client.query('select pg_advisory_xact_lock(20261203, 1)')
-      const before = await client.query('select (select count(*)::int from catalog_taxonomy) as taxonomy, (select count(*)::int from catalog_categories) as assignments, (select count(*)::int from catalog_products) as products, (select count(*)::int from catalog_variants) as variants, (select count(*)::int from catalog_brands) as brands')
-      const inserted = { taxonomy: 0, assignments: 0, drafts: 0 }
-      for (const record of taxonomy) {
-        const result = await client.query(
-          'insert into catalog_taxonomy (key, kind, payload) values ($1, $2, $3) on conflict (key) do nothing',
-          [record.kind + ':' + record.code, record.kind, record],
-        )
-        inserted.taxonomy += result.rowCount ?? 0
-      }
-      for (const [code, category] of Object.entries(categories)) {
-        const result = await client.query(
-          'insert into catalog_categories (code, "optionalAttributes") values ($1, $2::jsonb) on conflict (code) do nothing',
-          [code, JSON.stringify(category.optional)],
-        )
-        inserted.assignments += result.rowCount ?? 0
-      }
+      const before = await client.query('select count(*)::int as products from catalog_products')
+      const inserted = { drafts: 0 }
+      const { rows: availableTypes } = await client.query<{ category: string; code: string }>('select category, code from catalog_category_types')
       for (const [sortOrder, template] of productTemplates.entries()) {
+        if (!availableTypes.some(row => row.category === template.category && row.code === template.type)) continue
         const existing = await client.query<{ category: string; type: string }>(
           "select category, payload->>'type' as type from catalog_products where slug = $1",
           [template.type],
@@ -60,6 +46,7 @@ async function main() {
             featured: false,
             imported: false,
             active: false,
+            status: 'draft',
             sortOrder,
             createdAt: new Date().toISOString(),
           }],
@@ -74,12 +61,10 @@ async function main() {
     } finally { client.release() }
   } finally { await pool.end() }
 
-  function stdout(before: unknown, inserted: { taxonomy: number; assignments: number; drafts: number }) {
+  function stdout(before: unknown, inserted: { drafts: number }) {
     console.log(JSON.stringify({
       before,
       inserted,
-      approvedDepartments: taxonomy.filter(record => record.kind === 'department').length,
-      approvedCategories: Object.keys(categories).length,
       productTemplates: productTemplates.length,
     }))
   }

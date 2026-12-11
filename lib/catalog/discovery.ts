@@ -1,7 +1,7 @@
 import { attributes, categories, factDefinitions, flavorLabels, goals } from '../../config/catalog'
-import { defaultVariant, inStock, labelFacts, localized, normalizedMeasure, pricePerServing, sale, servingSize } from './rules'
+import { attributeValueLabel, defaultVariant, inStock, labelFacts, localized, normalizedMeasure, pricePerServing, sale, servingSize } from './rules'
 import { normalizeSearch } from './search-query'
-import type { Copy, Fact, Locale, ProductForm, PublicProduct, Variant } from './types'
+import type { AttributeDefinition, AttributeValue, Copy, Fact, Locale, ProductForm, PublicProduct, Variant } from './types'
 
 export { normalizeSearch } from './search-query'
 
@@ -24,6 +24,15 @@ function band(price: number, selected?: string) {
   return true
 }
 
+function attributeSearch(values: Record<string, AttributeValue>, definitions: Record<string, AttributeDefinition> = {}) {
+  return Object.entries(values).flatMap(([code, value]) => {
+    const definition = definitions[code]
+    if (!definition) return []
+    const tokens = Array.isArray(value) ? value : [String(value)]
+    return [...Object.values(definition.label), ...tokens.flatMap(token => Object.values(definition.choices?.[token] ?? { en: token }))]
+  })
+}
+
 export function filterCatalog(products: PublicProduct[], filters: Filters, brands: Record<string, Copy> = {}) {
   const terms = normalizeSearch(filters.q ?? '').trim().split(/\s+/).filter(Boolean)
   const filtered = products.flatMap(product => {
@@ -38,16 +47,18 @@ export function filterCatalog(products: PublicProduct[], filters: Filters, brand
         (filters.skinType?.length && (!Array.isArray(skinTypes) || !filters.skinType.some(type => skinTypes.includes(type))))) return []
     const category = categories[product.category]
     const searchIndex = terms.length ? normalizeSearch([
-      ...Object.values(product.title), ...Object.values(category.label),
-      ...Object.values(category.types[product.type]), ...Object.values(brands[product.brand ?? ''] ?? {}),
+      ...Object.values(product.title), ...Object.values(product.categoryLabel ?? category?.label ?? {}),
+      ...Object.values(product.typeLabel ?? category?.types[product.type] ?? {}), ...Object.values(brands[product.brand ?? ''] ?? {}),
+      ...attributeSearch(product.attributes, product.attributeDefinitions),
       ...product.goals.flatMap(goal => Object.values(goals[goal] ?? {})),
     ].join(' ')) : ''
     const matches = product.variants.filter(variant =>
-      (!filters.flavor || variant.flavor === filters.flavor) && (!filters.available || inStock(variant)) &&
+      (!filters.flavor || variant.flavor === filters.flavor || variant.options?.flavor === filters.flavor ||
+        (Array.isArray(variant.options?.flavor) && variant.options.flavor.includes(filters.flavor))) && (!filters.available || inStock(variant)) &&
       (!filters.sale || sale(variant)) && band(variant.price, filters.price) &&
       terms.every(term => ['offers', 'offer', 'sale', 'عروض', 'عرض', 'خصم'].includes(term)
         ? sale(variant)
-        : normalizeSearch(searchIndex + ' ' + (variant.flavor ? Object.values(flavorLabels[variant.flavor] ?? {}).join(' ') : '')).includes(term)),
+        : normalizeSearch(searchIndex + ' ' + (variant.flavor ? Object.values(variant.flavorLabel ?? flavorLabels[variant.flavor] ?? {}).join(' ') : '') + ' ' + attributeSearch(variant.options ?? {}, product.attributeDefinitions).join(' ')).includes(term)),
     )
     const variant = defaultVariant(matches)
     return variant ? [{ product, variant, from: Math.min(...matches.map(item => item.price)), optionCount: countListingOptions(matches) }] : []
@@ -84,7 +95,7 @@ export function compareCatalog(a: PublicProduct, b: PublicProduct, locale: Local
   const matchingServing = aBasis && bBasis && aBasis.unit === bBasis.unit && aBasis.amount === bBasis.amount
   const aFacts = labelFacts(a, left)
   const bFacts = labelFacts(b, right)
-  const sports = categories[a.category].department === 'sports-supplements'
+  const sports = a.department === 'sports-supplements'
   const rows = limited || (sports && !matchingServing) ? [] : [...new Set([...aFacts, ...bFacts].map(fact => fact.code))].flatMap(code => {
     const definition = factDefinitions[code]
     if (!Object.hasOwn(factDefinitions, code)) return []
@@ -103,17 +114,13 @@ export function compareCatalog(a: PublicProduct, b: PublicProduct, locale: Local
   const ppB = !limited && sports ? pricePerServing(b, right) : undefined
   const servingWinner: 'a' | 'b' | 'tie' | null = matchingServing && ppA !== undefined && ppB !== undefined ?
     (ppA === ppB ? 'tie' : ppA < ppB ? 'a' : 'b') : null
-  const properties = limited ? [] : Object.entries(attributes).flatMap(([key, field]) => {
+  const properties = limited ? [] : Object.entries({ ...attributes, ...a.attributeDefinitions, ...b.attributeDefinitions }).flatMap(([key, field]) => {
     if (key === 'spfPlus') return []
     const display = (product: PublicProduct) => {
       const value = product.attributes[key]
       if (value === undefined) return undefined
       if (key === 'spf') return String(value) + (product.attributes.spfPlus === true ? '+' : '')
-      if (field.kind === 'single' || field.kind === 'multiple') {
-        return (Array.isArray(value) ? value : [String(value)]).map(code => localized(field.choices[code], locale)).filter(Boolean).join(' · ')
-      }
-      if (typeof value === 'boolean') return localized(value ? { en: 'Yes', ar: 'نعم' } : { en: 'No', ar: 'لا' }, locale)
-      return String(value) + (field.kind === 'number' ? field.unit ?? '' : '')
+      return localized(attributeValueLabel(value, product.attributeDefinitions?.[key] ?? field), locale)
     }
     const aValue = display(a)
     const bValue = display(b)

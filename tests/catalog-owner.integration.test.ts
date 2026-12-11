@@ -6,10 +6,20 @@ import app from '../server/app'
 import { SITE } from '../config/site'
 import { database } from '../server/db'
 import { exportCatalogCsv, parseCatalogCsv } from '../server/modules/catalog/catalog-csv'
-import { adminUsers, catalogBrands, catalogCategories, catalogProducts, catalogTaxonomy, catalogVariants } from '../server/db/schema'
-import type { Product } from '../lib/catalog/types'
+import { adminUsers, catalogBrands, catalogCategoryAttributes, catalogCategoryDefinitions, catalogMediaAssets, catalogProducts, catalogVariants } from '../server/db/schema'
+import type { Image, Product } from '../lib/catalog/types'
+import { mediaIsReferenced } from '../server/modules/media/references'
 
 vi.mock('next/server', () => ({ after: vi.fn() }))
+vi.mock('../server/modules/media/provider', async importOriginal => ({
+  ...await importOriginal<typeof import('../server/modules/media/provider')>(),
+  mediaAssetsEnabled: () => true,
+  prepareProductImage: () => ({
+    publicId: 'qawam/products/75a42848-cb28-43dc-bf4f-2a7cf2288834',
+    url: 'https://example.test/qawam/products/75a42848-cb28-43dc-bf4f-2a7cf2288834',
+  }),
+  uploadProductImage: async (bytes: Uint8Array) => bytes.length,
+}))
 
 const url = process.env.QAWAM_CATALOG_TEST_DATABASE_URL
 if (url) {
@@ -160,9 +170,8 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
     const category = 'facial-cleansers'
     const productId = randomUUID()
     const slug = 'owner-attribute-use-' + run
-    const [priorAssignments] = await database().select().from(catalogCategories).where(eq(catalogCategories.code, category))
-    const taxonomyKey = 'category:omega-3'
-    const [priorTaxonomy] = await database().select().from(catalogTaxonomy).where(eq(catalogTaxonomy.key, taxonomyKey))
+    const priorAssignments = await database().select().from(catalogCategoryAttributes).where(eq(catalogCategoryAttributes.category, category))
+    const [priorTaxonomy] = await database().select().from(catalogCategoryDefinitions).where(eq(catalogCategoryDefinitions.code, 'omega-3'))
     await database().insert(catalogProducts).values({
       id: productId, slug, category,
       payload: {
@@ -189,17 +198,69 @@ describe.skipIf(!url)('owner-managed catalog API with PostgreSQL', () => {
       expect(await deactivated.json()).toMatchObject({ code: 'omega-3', active: false })
     } finally {
       await database().delete(catalogProducts).where(eq(catalogProducts.id, productId))
-      if (priorAssignments) {
-        await database().update(catalogCategories).set({ optionalAttributes: priorAssignments.optionalAttributes })
-          .where(eq(catalogCategories.code, category))
-      } else {
-        await database().delete(catalogCategories).where(eq(catalogCategories.code, category))
-      }
-      if (priorTaxonomy) {
-        await database().update(catalogTaxonomy).set({ payload: priorTaxonomy.payload }).where(eq(catalogTaxonomy.key, taxonomyKey))
-      } else {
-        await database().delete(catalogTaxonomy).where(eq(catalogTaxonomy.key, taxonomyKey))
-      }
+      await database().delete(catalogCategoryAttributes).where(eq(catalogCategoryAttributes.category, category))
+      if (priorAssignments.length) await database().insert(catalogCategoryAttributes).values(priorAssignments)
+      await database().update(catalogCategoryDefinitions).set({ active: priorTaxonomy.active }).where(eq(catalogCategoryDefinitions.code, 'omega-3'))
     }
+  })
+
+  it('publishes an unbranded product in owner-created taxonomy and preserves SKU options through later edits', async () => {
+    const department = 'home-' + run
+    const category = 'containers-' + run
+    const attribute = 'volume-' + run
+    const label = { en: 'Containers', ar: 'عبوات' }
+    const departmentInput = { code: department, label, sortOrder: 9, active: true }
+    expect((await api('/admin/departments', 'POST', departmentInput, staff)).status).toBe(403)
+    expect((await api('/admin/departments', 'POST', departmentInput)).status).toBe(201)
+    const categoryInput = { code: category, department, label, sortOrder: 4, active: true }
+    expect((await api('/admin/categories', 'POST', categoryInput)).status).toBe(201)
+    expect((await api('/admin/categories/' + category + '/types', 'POST', { code: 'glass', label })).status).toBe(201)
+    const attributeInput = { code: attribute, kind: 'single', label: { en: 'Capacity', ar: 'السعة' },
+      choices: { small: { en: 'Small', ar: 'صغير' }, large: { en: 'Large', ar: 'كبير' } } }
+    expect((await api('/admin/attributes', 'POST', attributeInput)).status).toBe(201)
+    const assignmentUrl = '/admin/categories/' + category + '/attributes'
+    expect((await api(assignmentUrl, 'PUT', { assignments: [{ attribute, required: true, scope: 'variant', sortOrder: 0 }] })).status).toBe(200)
+    const draft = { ...product('owner-container-' + run, category, 'glass', false), brand: undefined }
+    const created = await api('/admin/products', 'PUT', { product: draft, version: 0 }, staff)
+    expect(created.status).toBe(200)
+    const upload = new FormData()
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lh0AAAAASUVORK5CYII=', 'base64')
+    upload.set('file', new File([png], 'fixture.png', { type: 'image/png' }))
+    const media = await app.request('/api/admin/media/upload', { method: 'POST', headers: { Cookie: owner, 'x-requested-with': SITE.csrfValue }, body: upload })
+    expect(media.status).toBe(201)
+    const { image } = await media.json() as { image: Image }
+    image.alt = { en: 'Glass container', ar: 'عبوة زجاجية' }
+    const variant = sku({ sku: 'OWNER-SMALL-' + run, pack: undefined, stock: null, options: { [attribute]: 'small' }, images: [image] })
+    const variantsUrl = '/admin/products/' + draft.slug + '/variants'
+    expect((await api(variantsUrl, 'POST', { version: 1, variant: { ...variant, options: {} } })).status).toBe(422)
+    const added = await api(variantsUrl, 'POST', { version: 1, variant }, staff)
+    expect(added.status).toBe(201)
+    const entry = await added.json() as { product: Product; version: number }
+    expect((await api('/admin/products', 'PUT', { ...entry, product: { ...entry.product, active: true } }, staff)).status).toBe(403)
+    expect((await api('/admin/products', 'PUT', { ...entry, product: { ...entry.product, active: true } })).status).toBe(200)
+
+    const editedSlug = category + '-new'
+    const categoryMoved = await api('/admin/categories/' + category, 'PATCH', { ...categoryInput, slug: editedSlug, image, defaultType: 'glass' })
+    expect(categoryMoved.status).toBe(200)
+    expect(await categoryMoved.json()).toMatchObject({ defaultType: 'glass' })
+    const listing = await api('/products?category=' + category + '&q=' + encodeURIComponent('صغير'), 'GET', undefined, '')
+    expect(await listing.json()).toMatchObject({ total: 1, items: [{ product: { slug: draft.slug, categorySlug: editedSlug },
+      variant: { id: variant.id, stock: null, optionLabels: [{ en: 'Small', ar: 'صغير' }] } }] })
+    const remaining = { large: attributeInput.choices.large }
+    expect((await api('/admin/attributes/' + attribute, 'PATCH', { ...attributeInput, choices: remaining })).status).toBe(409)
+    expect((await api(assignmentUrl, 'PUT', { assignments: [] })).status).toBe(409)
+    expect((await api('/admin/departments/' + department, 'DELETE')).status).toBe(409)
+    expect((await api('/admin/categories/' + category, 'DELETE')).status).toBe(409)
+    expect((await api('/admin/categories/' + category, 'PATCH', { ...categoryInput, department: 'health-wellness' })).status).toBe(409)
+    expect((await api(variantsUrl + '/' + variant.id, 'PATCH', { version: 2, variant: { stock: 4 } })).status).toBe(409)
+    expect((await api(variantsUrl + '/' + variant.id, 'PATCH', { version: 3, variant: { stock: 4 } }, staff)).status).toBe(200)
+    expect((await api(variantsUrl + '/' + variant.id, 'DELETE', { version: 4 })).status).toBe(422)
+    const read = await (await api('/admin/products/' + draft.slug)).json() as { product: Product; version: number }
+    const archived = await api('/admin/products', 'PUT', { ...read, product: { ...read.product, status: 'archived' } })
+    expect(archived.status).toBe(200)
+    expect((await api('/products/' + draft.slug, 'GET', undefined, '')).status).toBe(404)
+    expect((await api(variantsUrl + '/' + variant.id, 'DELETE', { version: 5 })).status).toBe(200)
+    expect(await database().transaction(tx => mediaIsReferenced(tx, image.publicId!, image.url))).toBe(true)
+    expect((await database().select().from(catalogMediaAssets).where(eq(catalogMediaAssets.publicId, image.publicId!)))[0].state).toBe('attached')
   })
 })

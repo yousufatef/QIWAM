@@ -1,5 +1,5 @@
 import { attributes, categories, factDefinitions, flavorLabels, goals } from '../../config/catalog.ts'
-import type { AttributeValue, Copy, Fact, Measure, Product, Variant } from './types'
+import type { AttributeDefinition, CatalogContext, AttributeValue, Copy, Fact, Measure, Product, Variant } from './types'
 
 export const localized = (value: Copy | undefined, locale: 'en' | 'ar') => value?.[locale]?.trim() || value?.en?.trim() || ''
 export const sale = (variant: Variant): variant is Variant & { compareAt: number } =>
@@ -8,7 +8,10 @@ export const inStock = (variant: Variant) => variant.stock === null || variant.s
 export const servings = (product: Product, variant: Variant) => variant.servings ?? product.servings
 export const servingSize = (product: Product, variant: Variant) => variant.servingSize ?? product.servingSize
 export const labelFacts = (product: Product, variant: Variant) => variant.facts ?? product.facts
-export const wellness = (product: Pick<Product, 'category'>) => categories[product.category]?.department === 'health-wellness'
+export const wellness = (product: Pick<Product, 'category' | 'wellnessRequired'>, context?: CatalogContext) =>
+  product.wellnessRequired === true || (context
+    ? Boolean(context.categories[product.category]?.wellness)
+    : categories[product.category]?.department === 'health-wellness')
 
 export function normalizedMeasure({ amount, unit }: Measure): Measure {
   if (unit === 'kg') return { amount: amount * 1000, unit: 'g' }
@@ -19,8 +22,10 @@ export function normalizedMeasure({ amount, unit }: Measure): Measure {
 }
 
 export function combination(variant: Variant) {
-  const pack = normalizedMeasure(variant.pack)
-  return JSON.stringify([pack.amount, pack.unit, variant.flavor ?? '', localized(variant.scent, 'en').toLowerCase(), variant.packCount ?? null])
+  const pack = variant.pack ? normalizedMeasure(variant.pack) : undefined
+  const options = Object.entries(variant.options ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    .map(([code, value]) => [code, Array.isArray(value) ? [...value].sort() : value])
+  return JSON.stringify([pack?.amount, pack?.unit, variant.flavor ?? '', localized(variant.scent, 'en').toLowerCase(), variant.packCount ?? null, options])
 }
 
 export function pricePerServing(product: Product, variant: Variant) {
@@ -37,19 +42,27 @@ export function defaultVariant<T extends Variant>(variants: readonly T[], sku?: 
   return ordered.find(variant => variant.sku === sku) ?? ordered.find(inStock) ?? ordered[0]
 }
 
-function validAttribute(code: string, value: AttributeValue) {
-  const field = attributes[code]
-  if (!Object.hasOwn(attributes, code)) return false
+export function validAttribute(code: string, value: AttributeValue, field?: AttributeDefinition) {
+  if (!field) return false
   switch (field.kind) {
     case 'text': return typeof value === 'string' && value.trim().length > 0
     case 'boolean': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && Number.isFinite(value) &&
       (field.unit !== '%' || (value >= 0 && value <= 100)) &&
       (code !== 'spf' || (Number.isInteger(value) && value > 0))
-    case 'single': return typeof value === 'string' && Object.hasOwn(field.choices, value)
+    case 'single': return typeof value === 'string' && Object.hasOwn(field.choices ?? {}, value)
     case 'multiple': return Array.isArray(value) && value.length > 0 &&
-      new Set(value).size === value.length && value.every(choice => Object.hasOwn(field.choices, choice))
+      new Set(value).size === value.length && value.every(choice => Object.hasOwn(field.choices ?? {}, choice))
   }
+}
+
+export function attributeValueLabel(value: AttributeValue, definition: AttributeDefinition | undefined): Copy {
+  if (typeof value === 'boolean') return value ? { en: 'Yes', ar: 'نعم' } : { en: 'No', ar: 'لا' }
+  const choices = Array.isArray(value) ? value : [String(value)]
+  const format = (locale: 'en' | 'ar') => choices.map(choice =>
+    localized(definition?.choices?.[choice], locale) || choice + (definition?.unit ?? ''),
+  ).join(locale === 'ar' ? '، ' : ', ')
+  return { en: format('en'), ar: format('ar') }
 }
 
 function factsValid(facts: Fact[]) {
@@ -59,19 +72,22 @@ function factsValid(facts: Fact[]) {
   )
 }
 
-export function validateProduct(product: Product, optional: readonly string[], publish = product.active) {
+export function validateProduct(product: Product, optional: readonly string[], publish = product.active, context?: CatalogContext) {
   const problems: string[] = []
-  const category = categories[product.category]
-  if (!Object.hasOwn(categories, product.category) || !Object.hasOwn(category.types, product.type)) return ['INVALID_CATEGORY_TYPE']
+  const definitions = context?.categories ?? categories
+  const category = definitions[product.category]
+  if (!Object.hasOwn(definitions, product.category) || !Object.hasOwn(category.types, product.type)) return ['INVALID_CATEGORY_TYPE']
+  const fields = context?.attributes ?? attributes
+  const variantFields = context?.categories[product.category]?.assignments?.filter(row => row.scope === 'variant') ?? []
   const allowed = new Set([...category.required, ...optional])
   if (product.goals.some(goal => !Object.hasOwn(goals, goal))) problems.push('INVALID_GOAL')
   for (const [code, value] of Object.entries(product.attributes)) {
-    if (!allowed.has(code) || !validAttribute(code, value)) problems.push('INVALID_ATTRIBUTE:' + code)
+    if (!allowed.has(code) || !validAttribute(code, value, fields[code])) problems.push('INVALID_ATTRIBUTE:' + code)
   }
   if (!factsValid(product.facts)) problems.push('INVALID_LABEL_FACTS')
   if (new Set(product.variants.map(variant => variant.sku)).size !== product.variants.length ||
       new Set(product.variants.map(variant => variant.id)).size !== product.variants.length ||
-      new Set(product.variants.map(combination)).size !== product.variants.length) problems.push('DUPLICATE_VARIANT')
+      new Set(product.variants.filter(row => row.status !== 'archived').map(combination)).size !== product.variants.filter(row => row.status !== 'archived').length) problems.push('DUPLICATE_VARIANT')
   const active = product.variants.filter(variant => variant.active)
   if (publish) {
     if (!product.title.en.trim()) problems.push('PRODUCT_TITLE_REQUIRED')
@@ -92,8 +108,17 @@ export function validateProduct(product: Product, optional: readonly string[], p
     const sku = variant.sku
     if (variant.facts && !factsValid(variant.facts)) problems.push('INVALID_LABEL_FACTS:' + sku)
     if (variant.compareAt !== undefined && variant.compareAt <= variant.price) problems.push('INVALID_COMPARE_AT:' + sku)
-    if (variant.flavor && !Object.hasOwn(flavorLabels, variant.flavor)) problems.push('INVALID_FLAVOR:' + sku)
+    if (variant.flavor && !Object.hasOwn(context ? context.attributes.flavor?.choices ?? {} : flavorLabels, variant.flavor)) problems.push('INVALID_FLAVOR:' + sku)
+    for (const [code, value] of Object.entries(variant.options ?? {})) {
+      if (!variantFields.some(row => row.attribute === code) || !validAttribute(code, value, fields[code])) {
+        problems.push('INVALID_VARIANT_OPTION:' + sku + ':' + code)
+      }
+    }
     if (!variant.active) continue
+    for (const field of variantFields) {
+      if (field.required && !Object.hasOwn(variant.options ?? {}, field.attribute)) problems.push('VARIANT_OPTION_REQUIRED:' + sku + ':' + field.attribute)
+    }
+    if ((!context || context.categories[product.category].pack || wellness(product, context)) && !variant.pack) problems.push('PACK_REQUIRED:' + sku)
     const factCodes = labelFacts(product, variant).map(fact => fact.code)
     if (category.serving && (!servingSize(product, variant)?.en.trim() || !servings(product, variant))) problems.push('SERVING_REQUIRED:' + sku)
     if (category.flavor && !variant.flavor) problems.push('FLAVOR_REQUIRED:' + sku)
@@ -104,8 +129,8 @@ export function validateProduct(product: Product, optional: readonly string[], p
     if (product.type === 'caffeinated-powder' && !labelFacts(product, variant).some(fact => fact.code === 'caffeine' && fact.amount > 0)) {
       problems.push('POSITIVE_CAFFEINE_REQUIRED:' + sku)
     }
-    if (wellness(product) && !variant.packCount) problems.push('PACK_COUNT_REQUIRED:' + sku)
-    if (variant.pack.unit === 'count' && variant.packCount !== undefined && variant.packCount !== variant.pack.amount) {
+    if (wellness(product, context) && !variant.packCount) problems.push('PACK_COUNT_REQUIRED:' + sku)
+    if (variant.pack?.unit === 'count' && variant.packCount !== undefined && variant.packCount !== variant.pack.amount) {
       problems.push('PACK_COUNT_MISMATCH:' + sku)
     }
     if (product.type === 'multivitamin' && !factCodes.length) problems.push('NUTRIENTS_REQUIRED:' + sku)

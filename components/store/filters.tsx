@@ -2,13 +2,13 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { attributes, categories, flavorLabels, productForms } from '@/config/catalog'
+import { attributes, categories as legacyCategories, flavorLabels, productForms } from '@/config/catalog'
 import { bands, sorts, ui } from '@/lib/catalog/copy'
 import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { listingQuery } from '@/lib/catalog/listing'
 import { localized } from '@/lib/catalog/rules'
 import { normalizeSearch } from '@/lib/catalog/search-query'
-import type { Copy, Locale, PublicProduct } from '@/lib/catalog/types'
+import type { AttributeDefinition, Copy, Locale, PublicProduct } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction, StoreIcon } from './icons'
 
@@ -48,7 +48,7 @@ function FilterFacet({ name, title, options, value, locale, expanded, onChange }
   </details>
 }
 
-function changed(filters: Filters, field: Facet, value: string) {
+function changed(filters: Filters, field: Facet, value: string, categories: CategoryMap) {
   if (field === 'sort') return { ...filters, sort: (value || undefined) as Filters['sort'] }
   const next = { ...filters, [field]: value || undefined }
   if (field === 'department') {
@@ -62,9 +62,11 @@ function changed(filters: Filters, field: Facet, value: string) {
   return next
 }
 
-export function FiltersPanel({ locale, action, products, facets, selection, locked, results }: {
+type CategoryMap = Record<string, { department: string; types: Record<string, Copy> }>
+
+export function FiltersPanel({ locale, action, products, facets, selection, locked, results, categories = legacyCategories, skinField = attributes.skinType }: {
   locale: Locale; action: string; products: PublicProduct[]; facets: Facets; selection: Filters;
-  locked: Partial<Filters>; results: number;
+  locked: Partial<Filters>; results: number; categories?: CategoryMap; skinField?: AttributeDefinition;
 }) {
   const [draft, setDraft] = useState(selection)
   const [opened, setOpened] = useState(false)
@@ -76,27 +78,36 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   const subset = products.filter(product => (!dept || product.department === dept) && (!draft.category || product.category === draft.category))
   const brandNames = facets.brand ?? {}
   const categoryOptions = Object.fromEntries(Object.entries(facets.category ?? {}).filter(([id]) => !dept || categories[id]?.department === dept))
-  const types = Object.fromEntries(subset.map(product => [product.type, categories[product.category].types[product.type]]))
+  const types = Object.fromEntries(subset.flatMap(product => {
+    const label = product.typeLabel ?? categories[product.category]?.types[product.type]
+    return label ? [[product.type, label]] : []
+  }))
   const forms = Object.fromEntries(Object.entries(productForms).filter(([code]) =>
     draft.form === code || subset.some(product => !product.previewOnly && product.form === code)))
-  const flavors = Object.fromEntries(Object.entries(flavorLabels).filter(([code]) => subset.some(product => product.variants.some(variant => variant.flavor === code))))
-  const skinField = attributes.skinType
+  const flavors = Object.fromEntries(subset.flatMap(product => product.variants.flatMap(variant => {
+    const legacy = variant.flavor
+    if (legacy) return [[legacy, variant.flavorLabel ?? flavorLabels[legacy]] as const]
+    const option = variant.options?.flavor
+    const codes = Array.isArray(option) ? option : typeof option === 'string' ? [option] : []
+    return codes.map(code => [code, product.attributeDefinitions?.flavor?.choices?.[code] ?? { en: code, ar: code }] as const)
+  })))
   const applicable = [
     ['department', ui.departments[locale], facets.department], ['category', ui.category[locale], categoryOptions],
     ['brand', ui.brand[locale], brandNames], ['goal', ui.goal[locale], facets.goal],
     ['form', ui.form[locale], forms],
-    ...(dept === 'sports-supplements' ? [['type', ui.type[locale], types], ['flavor', ui.flavor[locale], flavors]] : []),
+    ...(Object.keys(types).length > 1 || dept === 'sports-supplements' || draft.type ? [['type', ui.type[locale], types]] : []),
+    ...(Object.keys(flavors).length ? [['flavor', ui.flavor[locale], flavors]] : []),
     ['price', ui.price[locale], bands],
   ] as [Facet, string, Record<string, Copy> | undefined][]
   const formatCount = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG')
   const applied = applicable.flatMap(([key, title, values]) => {
     const value = selection[key]
     return value && !Object.hasOwn(locked, key) ? [{
-      key, label: localized(values?.[value], locale) || title, next: changed(selection, key, ''),
+      key, label: localized(values?.[value], locale) || title, next: changed(selection, key, '', categories),
     }] : []
   })
-  const selectedSkin = skinField.kind === 'multiple' ? selection.skinType?.map(code => ({
-    key: code, label: localized(skinField.choices[code], locale) || code,
+  const selectedSkin = skinField?.kind === 'multiple' ? selection.skinType?.map(code => ({
+    key: code, label: localized(skinField.choices?.[code], locale) || code,
     next: { ...selection, skinType: selection.skinType?.filter(value => value !== code) },
   })) ?? [] : []
   const active = [...applied, ...selectedSkin,
@@ -143,10 +154,10 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
     {applicable.map(([key, title, values]) => !Object.hasOwn(locked, key) && values && Object.keys(values).length > 0 &&
       <FilterFacet key={key} name={key} title={title} options={values} locale={locale} value={draft[key] ?? ''}
         expanded={key === 'price' || Boolean(selection[key])}
-        onChange={value => setDraft(current => changed(current, key, value))} />)}
-    {dept === 'skincare' && skinField.kind === 'multiple' && <fieldset className="filter-skin">
+        onChange={value => setDraft(current => changed(current, key, value, categories))} />)}
+    {dept === 'skincare' && skinField?.kind === 'multiple' && <fieldset className="filter-skin">
       <legend>{skinField.label[locale]}</legend>
-      {Object.entries(skinField.choices).map(([code, label]) => <label className="inline" key={code}>
+      {Object.entries(skinField.choices ?? {}).map(([code, label]) => <label className="inline" key={code}>
         <input type="checkbox" checked={draft.skinType?.includes(code) ?? false} onChange={event => {
           const checked = event.target.checked
           setDraft(current => ({ ...current, skinType: checked ? [...(current.skinType ?? []), code] : current.skinType?.filter(item => item !== code) }))
@@ -184,7 +195,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
                 sortMenu.current.open = false
                 sortMenu.current.querySelector('summary')?.focus()
               }
-              if (code !== selectedSort) apply(changed(selection, 'sort', code))
+              if (code !== selectedSort) apply(changed(selection, 'sort', code, categories))
             }}>
             {label[locale]}{code === selectedSort && <StoreIcon name="check" />}
           </button></li>)}

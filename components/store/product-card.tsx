@@ -45,7 +45,7 @@ export function ProductCard({ product, variant, locale, brand, eager, showSaving
           <strong className="product-current-price"><bdi>{money(variant.price, locale)}</bdi></strong>
         </div>
       </div>
-      <small className="product-card-meta">{localized(brand, locale) || categories[product.category].types[product.type][locale]}</small>
+      <small className="product-card-meta">{localized(brand, locale) || localized(product.typeLabel ?? categories[product.category]?.types[product.type], locale)}</small>
       <small>{variantLabel(variant, locale)}{optionCount[option] > 1 && <> · {optionLabels[locale][option]} <bdi>{optionCount[option]}</bdi></>}</small>
       {(product.previewOnly || !available) && <small>{product.previewOnly ? previewAvailability[locale] : ui.soldOut[locale]}</small>}
       {showSavings && badges.sale && sale(variant) && <span className="product-card-savings">

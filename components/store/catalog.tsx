@@ -1,11 +1,12 @@
 import Link from 'next/link'
-import { categories, goals } from '@/config/catalog'
+import { goals } from '@/config/catalog'
 import { pathFor, ui } from '@/lib/catalog/copy'
 import { compareChoices } from '@/lib/catalog/compare-selection'
 import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { activeCatalogTaxonomy, categoryQuery, filterValues, listingQuery, type Query } from '@/lib/catalog/listing'
 import { inStock, localized, sale } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
+import { catalogContext, resolveCatalogSlugs } from '@/server/modules/catalog/definitions'
 import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { CompareTray } from './compare-controls'
 import { FiltersPanel, type Facet, type Facets } from './filters'
@@ -15,13 +16,13 @@ import { CatalogBanner } from './catalog-banner'
 
 export { first, type Query } from '@/lib/catalog/listing'
 
-export async function Catalog({ locale, query, section, slug }: { locale: Locale; query: Query; section?: string; slug?: string }) {
+export async function Catalog({ locale, query, section, slug, canonical }: { locale: Locale; query: Query; section?: string; slug?: string; canonical?: string }) {
   const catalog = storefrontCatalog()
-  const [products, brands, tree] = await Promise.all([catalog, listPublicBrands(catalog), taxonomy()])
+  const [products, brands, tree, { categories, attributes }] = await Promise.all([catalog, listPublicBrands(catalog), taxonomy(), catalogContext()])
   const group: Record<string, Facet> = { departments: 'department', categories: 'category', brands: 'brand', goals: 'goal' }
   const mode = section ? group[section] : undefined
   const locked: Partial<Filters> = mode && slug ? { [mode]: slug } : section === 'offers' ? { sale: true } : {}
-  const selection = { ...filterValues(query), ...locked }
+  const selection = { ...await resolveCatalogSlugs(filterValues(query)), ...locked }
   if (selection.category && selection.department && categories[selection.category]?.department !== selection.department) {
     if (mode === 'category') selection.department = categories[selection.category]?.department
     else selection.category = undefined
@@ -34,7 +35,7 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
     brand: brandNames,
     goal: Object.fromEntries(Object.entries(goals).filter(([goal]) => products.some(product => product.goals.includes(goal)))),
   }
-  const route = section ? '/' + section + (slug ? '/' + slug : '') : '/products'
+  const route = section ? '/' + section + (slug ? '/' + (canonical ?? slug) : '') : '/products'
   const results = filterCatalog(products, selection, brandNames)
   const offers = section === 'offers'
   const t = locale === 'ar'
@@ -68,10 +69,10 @@ export async function Catalog({ locale, query, section, slug }: { locale: Locale
       breadcrumb={mode && slug ? title : offers ? ui.offers[locale] : ui.catalog[locale]} description={bannerDescription}
       count={results.length} image={bannerImage} offer={offers} highestDiscount={maximumDiscount || undefined} />
     {links.length > 0 && <nav className="category-strip" aria-label={ui.category[locale]}>{links.map(item =>
-      <Link key={item.code} href={pathFor(locale, '/categories/' + item.code) + categoryQuery(selection, item.code)}>{localized(item.label, locale)}</Link>)}</nav>}
+      <Link key={item.code} href={pathFor(locale, '/categories/' + (item.slug ?? item.code)) + categoryQuery(selection, item.code)}>{localized(item.label, locale)}</Link>)}</nav>}
     <div className="catalog-layout">
       <FiltersPanel key={JSON.stringify(selection)} locale={locale} action={pathFor(locale, route)} products={products}
-        facets={facets} selection={selection} locked={locked} results={results.length} />
+        facets={facets} categories={categories} skinField={attributes.skinType} selection={selection} locked={locked} results={results.length} />
       <div id="catalog-results" className={'catalog-content' + (offers ? ' catalog-content--offers' : '')} tabIndex={-1}>
         {!results.length ? <EmptyState variant="informational" icon={hasFilters ? 'filter' : selection.q ? 'search' : offers ? 'tag' : 'shopping-bag'}
           title={hasFilters ? noResults.filters : selection.q ? noResults.search : offers ? noResults.offers : noResults.collection}

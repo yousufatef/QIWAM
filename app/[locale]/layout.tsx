@@ -1,3 +1,5 @@
+import { taxonomy } from '@/server/modules/catalog/service'
+import { activeCatalogTaxonomy } from '@/lib/catalog/listing'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { storefrontLocale } from '@/lib/catalog/copy'
@@ -9,12 +11,13 @@ import '@/styles/globals.scss'
 export default async function StoreLayout({ children, params }: { children: ReactNode; params: Promise<{ locale: string }> }) {
   const locale = storefrontLocale((await params).locale)
   if (!locale) notFound()
+  const { departments } = activeCatalogTaxonomy(await taxonomy())
   return <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}><body>
     <StoreActionFeedbackProvider>
       <BagDrawerProvider locale={locale}>
-        <StoreHeader locale={locale} />
+        <StoreHeader locale={locale} departments={departments} />
         <main id="main-content" tabIndex={-1}>{children}</main>
-        <StoreFooter locale={locale} />
+        <StoreFooter locale={locale} departments={departments} />
       </BagDrawerProvider>
     </StoreActionFeedbackProvider>
   </body></html>

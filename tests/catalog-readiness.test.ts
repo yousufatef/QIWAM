@@ -17,8 +17,9 @@ describe('commercial publication readiness', () => {
     expect(result.checks.every(check => check.ready)).toBe(true)
   })
 
-  it('blocks incomplete bilingual content, media, brand, price, and stock', () => {
-    const result = publicationReadiness({ ...product, title: { en: '', ar: '' }, brand: undefined, images: [], variants: [{ ...product.variants[0], price: 0, stock: 0 }] }, [], [])
+  it('allows a brandless product and blocks invalid assigned brands or incomplete publication data', () => {
+    expect(publicationReadiness({ ...product, brand: undefined }, ['skinType'], []).ready).toBe(true)
+    const result = publicationReadiness({ ...product, title: { en: '', ar: '' }, images: [], variants: [{ ...product.variants[0], price: 0, stock: 0 }] }, ['skinType'], [])
     expect(result.ready).toBe(false)
     expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('Existing brand selected')
     expect(result.checks.filter(check => !check.ready).map(check => check.key)).toContain('Active SKU has positive price and available stock')

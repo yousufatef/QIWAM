@@ -1,7 +1,7 @@
 import { and, eq, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Image } from '../../../lib/catalog/types'
 import { database } from '../../db'
-import { catalogMediaAssets, catalogProducts, catalogTaxonomy, catalogVariants } from '../../db/schema'
+import { catalogBrands, catalogCategoryDefinitions, catalogDepartments, catalogMediaAssets, catalogProducts, catalogVariants } from '../../db/schema'
 import { commerceOrderItems } from '../../db/commerce-schema'
 import { CatalogError } from '../../shared/errors'
 import type { Transaction } from '../catalog/lock'
@@ -42,9 +42,17 @@ export async function mediaIsReferenced(tx: Transaction, publicId: string, url: 
   const [variant] = await tx.select({ id: catalogVariants.id }).from(catalogVariants)
     .where(sql`${catalogVariants.payload}->'images' @> ${contains}::jsonb or ${catalogVariants.payload}->'images' @> ${containsUrl}::jsonb`).limit(1)
   if (variant) return true
-  const [taxonomy] = await tx.select({ key: catalogTaxonomy.key }).from(catalogTaxonomy)
-    .where(sql`${catalogTaxonomy.payload}->'image' @> ${JSON.stringify({ publicId })}::jsonb or ${catalogTaxonomy.payload}->'image' @> ${JSON.stringify({ url })}::jsonb`).limit(1)
-  if (taxonomy) return true
+  const imageId = JSON.stringify({ publicId })
+  const imageUrl = JSON.stringify({ url })
+  const [department] = await tx.select({ code: catalogDepartments.code }).from(catalogDepartments)
+    .where(sql`${catalogDepartments.image} @> ${imageId}::jsonb or ${catalogDepartments.image} @> ${imageUrl}::jsonb`).limit(1)
+  if (department) return true
+  const [category] = await tx.select({ code: catalogCategoryDefinitions.code }).from(catalogCategoryDefinitions)
+    .where(sql`${catalogCategoryDefinitions.image} @> ${imageId}::jsonb or ${catalogCategoryDefinitions.image} @> ${imageUrl}::jsonb`).limit(1)
+  if (category) return true
+  const [brand] = await tx.select({ code: catalogBrands.slug }).from(catalogBrands)
+    .where(or(eq(catalogBrands.logo, url), sql`${catalogBrands.logoImage} @> ${imageId}::jsonb`)).limit(1)
+  if (brand) return true
   const [snapshot] = await tx.select({ id: commerceOrderItems.id }).from(commerceOrderItems)
     .where(eq(commerceOrderItems.image, url)).limit(1)
   if (snapshot) return true

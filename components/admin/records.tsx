@@ -2,11 +2,10 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { productTemplates } from '@/config/product-templates'
-import { categories, departments } from '@/config/catalog'
+import { categories } from '@/config/catalog'
 import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
-import type { Role } from '@/lib/catalog/types'
+import type { CatalogContext, ProductStatus, Role, Variant } from '@/lib/catalog/types'
 import { IconAction, StoreIcon } from '@/components/store/icons'
 import { Button } from '@/components/shared/button'
 import { CatalogCsv } from './catalog-csv'
@@ -18,9 +17,10 @@ import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
 import { Pagination } from './pagination'
 import { request } from './shared'
 import { translateAdminError } from './copy'
+import { NumberField } from './fields'
 
-export function AdminRecords({ area, items, tree, role }: {
-  area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[]; role: Role
+export function AdminRecords({ area, items, tree, role, context }: {
+  area: 'products' | 'inventory' | 'verification'; items: Saved[]; tree: TaxonomyRecord[]; role: Role; context?: CatalogContext
 }) {
   const { records: copy, orders: { clear } } = useAdminCopy()
   const locale = useAdminLocale()
@@ -32,19 +32,23 @@ export function AdminRecords({ area, items, tree, role }: {
   const [notice, setNotice] = useState('')
   const pageSize = 25
   const search = query.trim().toLocaleLowerCase()
+  const productTemplates = Object.entries(context?.categories ?? categories)
+    .flatMap(([category, definition]) => Object.entries(definition.types).map(([type, title]) => ({ category, department: definition.department, type, title })))
+  const stateOf = (product: Saved['product']): ProductStatus => product.status ?? (product.active ? 'active' : 'draft')
+  const states = { active: copy.published, draft: copy.draft, inactive: locale === 'ar' ? 'غير نشط' : 'Inactive', archived: locale === 'ar' ? 'مؤرشف' : 'Archived' }
   const available = (product: Saved['product']) => product.variants.some(variant => variant.active && (variant.stock == null || variant.stock > 0))
   const hasFilters = Object.values(filters).some(group => group.length > 0)
   const visible = items.filter(({ product }) => {
-    if (area === 'verification' && !wellness(product)) return false
+    if (area === 'verification' && !wellness(product, context)) return false
     if (filters.category?.length && !filters.category.includes(product.category)) return false
-    if (filters.status?.length && !filters.status.includes(product.active ? 'published' : 'draft')) return false
+    if (filters.status?.length && !filters.status.includes(stateOf(product))) return false
     if (filters.availability?.length && !filters.availability.includes(available(product) ? 'available' : 'unavailable')) return false
     return !search || [product.title.en, product.title.ar, product.slug, ...product.variants.map(variant => variant.sku)]
       .some(value => value.toLocaleLowerCase().includes(search))
   })
-  const variants = visible.flatMap(({ product }) =>
+  const variants = visible.flatMap(({ product, version }) =>
     product.variants.filter(variant => !search || [product.title.en, product.title.ar, product.slug, variant.sku]
-      .some(value => value.toLocaleLowerCase().includes(search))).map(variant => ({ product, variant })))
+      .some(value => value.toLocaleLowerCase().includes(search))).map(variant => ({ product, variant, version })))
   const records = area === 'inventory' ? variants : visible
   const pageCount = Math.max(1, Math.ceil(records.length / pageSize))
   const currentPage = Math.min(page, pageCount)
@@ -76,8 +80,7 @@ export function AdminRecords({ area, items, tree, role }: {
             .map(value => ({ value, label: categoryName(value) })).sort((a, b) => a.label.localeCompare(b.label, locale)) },
           { key: 'availability', label: tr('Availability'), options: [
             { value: 'available', label: tr('In stock') }, { value: 'unavailable', label: tr('Out of stock') }] },
-          { key: 'status', label: copy.publicationStatus, options: [
-            { value: 'published', label: copy.published }, { value: 'draft', label: copy.draft }] },
+          { key: 'status', label: copy.publicationStatus, options: Object.entries(states).map(([value, label]) => ({ value, label })) },
         ]} onChange={value => { setFilters(value); setPage(1) }} />}
       {(query || hasFilters) && <Button variant="secondary" onClick={() => {
         setQuery('')
@@ -93,11 +96,12 @@ export function AdminRecords({ area, items, tree, role }: {
         <caption>{title}</caption>
         {area === 'inventory' ? <>
           <thead><tr><th scope="col">{copy.sku}</th><th scope="col">{copy.product}</th><th scope="col">{copy.price}</th><th scope="col">{copy.stock}</th><th scope="col">{copy.state}</th><th scope="col">{tr('More')}</th></tr></thead>
-          <tbody>{pagedVariants.map(({ product, variant }) => <tr key={variant.id}>
+          <tbody>{pagedVariants.map(({ product, variant, version }) => <tr key={variant.id}>
             <th scope="row"><bdi>{variant.sku || copy.unassigned}</bdi></th>
             <td>{productName(product)}</td><td>{money(variant.price, locale)}</td>
-            <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{variant.active ? copy.published : copy.draft}</span></td>
-            <td><AdminRowActions label={tr('More actions')}>
+            <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{states[variant.status ?? (variant.active ? 'active' : 'inactive')]}</span></td>
+            <td>{!product.demoFixture && <InventoryEditor key={version} slug={product.slug} variant={variant} version={version} />}
+            <AdminRowActions label={tr('More actions')}>
               <AdminRowLink icon="edit" href={editPath(product.slug) + '#' + variant.id}
                 label={copy.editSku + ' ' + (variant.sku || copy.unassigned)} text={copy.editSku} />
             </AdminRowActions></td>
@@ -111,7 +115,7 @@ export function AdminRecords({ area, items, tree, role }: {
             <td>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(product.variants.length)} {copy.saved}</td>
             {area === 'products' && <td><span className={'admin-chip ' + (available(product) ? 'admin-chip-active' : 'admin-chip-danger')}>
               {tr(available(product) ? 'In stock' : 'Out of stock')}</span></td>}
-            <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{product.active ? copy.published : copy.draft}</span>
+            <td><span className={'admin-chip ' + (product.active ? 'admin-chip-active' : '')}>{states[stateOf(product)]}</span>
               {product.demoFixture && <><br /><small>{copy.developmentFixture}</small></>}</td>
             <td><AdminRowActions label={tr('More actions')}>
               {area === 'verification' ? <AdminRowLink icon="search" href={'/admin/verification/' + encodeURIComponent(product.slug)}
@@ -133,10 +137,10 @@ export function AdminRecords({ area, items, tree, role }: {
       <summary>{copy.templates}</summary>
       <div className="cards">{productTemplates.map(item => {
         const existing = items.find(({ product }) => product.slug === item.type && product.category === item.category && product.type === item.type)
-        return <article className="panel stack" key={item.type}>
-          <small>{departments[item.department][locale]} · {localized(categories[item.category].label, locale)}</small>
+        return <article className="panel stack" key={item.category + ':' + item.type}>
+          <small>{localized(tree.find(row => row.kind === 'department' && row.code === item.department)?.label, locale)} · {categoryName(item.category)}</small>
           <h3>{localized(item.title, locale)}</h3>
-          <IconAction icon={existing ? 'edit' : 'add'} href={existing ? editPath(existing.product.slug) : '/admin/products/create/new?template=' + encodeURIComponent(item.type)}
+          <IconAction icon={existing ? 'edit' : 'add'} href={existing ? editPath(existing.product.slug) : '/admin/products/create/new?template=' + encodeURIComponent(item.category + ':' + item.type)}
             label={existing ? copy.editExisting : copy.startTemplate} text={existing ? copy.editExisting : copy.startTemplate}
             tooltip={false} variant="quiet" />
         </article>
@@ -145,4 +149,37 @@ export function AdminRecords({ area, items, tree, role }: {
     {records.length > 0 && <Pagination page={currentPage} pageCount={pageCount} previous={copy.previous} next={copy.next}
       label={copy.pages} onPageChange={setPage} />}
   </div>
+}
+
+function InventoryEditor({ slug, variant, version }: { slug: string; variant: Variant; version: number }) {
+  const locale = useAdminLocale()
+  const router = useRouter()
+  const [price, setPrice] = useState<number | undefined>(variant.price)
+  const [compareAt, setCompareAt] = useState<number | undefined>(variant.compareAt)
+  const [stock, setStock] = useState<number | null | undefined>(variant.stock)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const t = (english: string, arabic: string) => locale === 'ar' ? arabic : english
+  return <details><summary>{t('Edit inventory', 'تعديل المخزون')}</summary>
+    <form className="stack" onSubmit={async event => {
+      event.preventDefault()
+      if (stock === undefined || price === undefined) return
+      setBusy(true)
+      setError('')
+      try {
+        await request('/products/' + encodeURIComponent(slug) + '/variants/' + variant.id, 'PATCH', { version, variant: { price, stock, compareAt: compareAt ?? null } })
+        router.refresh()
+      } catch (error) {
+        setError(error instanceof Error ? translateAdminError(locale, error.message) : t('Request failed.', 'تعذّر تنفيذ الطلب.'))
+      } finally { setBusy(false) }
+    }}>
+      <NumberField required label={t('Price (EGP)', 'السعر (ج.م)')} value={price} onChange={setPrice} />
+      <NumberField label={t('Compare-at price (EGP)', 'السعر قبل الخصم (ج.م)')} value={compareAt} onChange={setCompareAt} />
+      {stock !== null && <NumberField required label={t('Stock', 'المخزون')} value={stock} onChange={setStock} />}
+      <label className="inline"><input type="checkbox" checked={stock === null} onChange={event => setStock(event.target.checked ? null : 0)} />
+        {t('Unlimited stock', 'مخزون غير محدود')}</label>
+      <Button type="submit" variant="secondary" disabled={busy}>{t('Save', 'حفظ')}</Button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  </details>
 }
