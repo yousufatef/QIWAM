@@ -383,3 +383,8 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
   .admin-table-count { flex: 1 0 100%; margin-inline-start: 0; }
   .admin-upload-icon { inline-size: 3rem; block-size: 3rem; }
 }
+
+.admin-image-dropzone { display:grid; gap:.65rem; justify-items:center; padding:1.25rem; border:1px dashed var(--line-strong); border-radius:var(--radius-md); text-align:center; cursor:pointer; }
+.admin-image-dropzone.is-dragging { border-color:var(--accent); background:var(--accent-soft); }
+.admin-image-dropzone input { max-inline-size:100%; }
+.admin-media-editor progress { inline-size:100%; accent-color:var(--accent); }

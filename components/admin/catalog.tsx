@@ -281,7 +281,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     const publishing = submitter instanceof HTMLButtonElement && submitter.value === 'publish'
     const product = publishing
       ? { ...entry.product, status: 'active' as const, active: true,
-        variants: isNew ? entry.product.variants.map(variant => ({ ...variant, active: true })) : entry.product.variants }
+        variants: entry.product.variants.map(variant => ({ ...variant, active: true })) }
       : isNew ? { ...entry.product, active: false, status: 'draft' as const,
         variants: entry.product.variants.map(variant => ({ ...variant, price: variant.price ?? 0, stock: variant.stock === undefined ? 0 : variant.stock })) }
       : entry.product
@@ -365,16 +365,14 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const readiness = publicationReadiness(product as Product, definition.optional, brands.map(brand => brand.slug), entry.verification ?? [], context)
   const publishCandidate = { ...product, active: true, status: 'active' as const,
     variants: product.variants.map(variant => ({ ...variant, active: true, status: 'active' as const })) }
-  const creationReadiness = isNew
-    ? publicationReadiness(publishCandidate as Product, definition.optional, brands.map(brand => brand.slug), entry.verification ?? [], context)
-    : readiness
+  const creationReadiness = publicationReadiness(publishCandidate as Product, definition.optional, brands.map(brand => brand.slug), entry.verification ?? [], context)
   function continueCreation() {
     if (!product || !definition) return
     const issues: Record<string, string> = {}
     if (creationStep === 1) {
-      if (!product.title.en.trim() && !product.title.ar.trim()) issues.title = 'Enter the product name in at least one language.'
-      if (!product.images.length) issues.images = 'Add a product image to continue.'
-    } else if (creationStep === 2) {
+      if (isNew && !product.title.en.trim() && !product.title.ar.trim()) issues.title = 'Enter the product name in at least one language.'
+      if (isNew && !product.images.length) issues.images = 'Add a product image to continue.'
+    } else if (isNew && creationStep === 2) {
       const requiresPack = definition.pack || wellness(product, context)
       for (const variant of product.variants) {
         if (!variant.label?.[locale].trim()) issues[variant.id + '.label'] = 'Enter an option label.'
@@ -395,7 +393,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     if (!variant) return
     const pack = parseOptionMeasure(label)
     update(current => ({ variants: current.variants.map(item => item.id === variantId ? {
-      ...item, label: { ...(item.label ?? emptyCopy), [locale]: label }, pack,
+      ...item, label: { ...(item.label ?? emptyCopy), [locale]: label }, pack: pack ?? item.pack,
       ...(pack?.unit === 'count' && wellness(product, context) ? { packCount: pack.amount } : {}),
     } : item) }))
   }
@@ -408,7 +406,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} reload={() => load(product.slug)} />
     })}
   </div>
-  if (isNew && entry.version === 0) {
+  if ((isNew && entry.version === 0) || area === 'editor') {
     const blockers = creationReadiness.checks.filter(check => !check.ready)
     const needsDetails = creationReadiness.categoryProblems
     const requirementText = (problem: string) => {
@@ -439,7 +437,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           <div><h1>{heading.title}</h1>{heading.description && <p>{heading.description}</p>}</div>
           <span>{tr('Step')} {creationStep} {tr('of')} 3</span>
         </header>}
-        <ol className="admin-creation-progress" aria-label={tr('Product creation steps')}>
+        <ol className="admin-creation-progress" aria-label={tr(isNew ? 'Product creation steps' : 'Product editing steps')}>
           {(['Product basics', 'Options & pricing', 'Review & publish'] as const).map((label, index) => {
             const step = (index + 1) as 1 | 2 | 3
             return <li key={label} className={step === creationStep ? 'is-current' : step < creationStep ? 'is-complete' : ''}
@@ -450,11 +448,11 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           })}
         </ol>
         {creationStep === 1 && <section className="admin-creation-step stack" aria-labelledby="creation-step-title">
-          <div><h2 id="creation-step-title">{tr('Product basics')}</h2><p>{tr('Start with the name, category, and main image.')}</p></div>
+          <div><h2 id="creation-step-title">{tr('Product basics')}</h2><p>{tr(isNew ? 'Start with the name, category, and main image.' : 'Update the product name, category, and images.')}</p></div>
           <Bilingual fieldPath="product.title" label={admin.title} value={product.title}
             onChange={value => update({ title: value, ...(entry.version === 0 ? { slug: slugFromTitle(value.en) || `product-${product.id.slice(0, 8)}` } : {}) })} />
           {creationIssues.title && <p role="alert" className="error">{tr(creationIssues.title)}</p>}
-          <AdminField label={admin.category} fieldPath="product.category" required><select value={product.category} onChange={event => {
+          <AdminField label={admin.category} fieldPath="product.category" required><select value={product.category} disabled={!isNew && role !== 'owner'} onChange={event => {
             const category = event.target.value
             const next = definitions[category]
             if (next) update({ category, type: next.defaultType ?? Object.keys(next.types)[0] ?? '' })
@@ -462,12 +460,35 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           <AdminField label={admin.brand} fieldPath="product.brand"><select value={product.brand ?? ''} onChange={event => update({ brand: event.target.value || undefined })}>
             <option value="">{admin.none}</option>{brands.map(brand => <option key={brand.slug} value={brand.slug}>{brand.name[locale]}</option>)}
           </select></AdminField>
+          {Object.keys(definition.types).length > 1 && <AdminField label={admin.type} fieldPath="product.type" required><select value={product.type} onChange={event => update({ type: event.target.value })}>
+            {Object.entries(definition.types).map(([code, label]) => <option key={code} value={code}>{label[locale]}</option>)}
+          </select></AdminField>}
           <div>
-            <ImagesEditor fieldPrefix="product.images" value={product.images} single canUpload={role === 'owner'} disabled={busy}
+            <ImagesEditor fieldPrefix="product.images" value={product.images} single={isNew} canUpload={role === 'owner'} disabled={busy}
               onUploadChange={trackUpload} change={images => update({ images })} />
             {creationIssues.images && <p role="alert" className="error">{tr(creationIssues.images)}</p>}
-            <p className="admin-creation-hint">{tr('The first image is used as the main product image.')}</p>
+            <p className="admin-creation-hint">{tr('The first image is used as the main product image.')} {!isNew && tr('Move an image to position 1 to make it the main image.')}</p>
           </div>
+          <details className="admin-optional-details"><summary>{tr('Additional product details (optional)')}</summary><div className="stack">
+            <Bilingual fieldPath="product.description" label={admin.description} value={product.description} long onChange={description => update({ description })} />
+            {definition.required.map(code => <AttributeInput key={code} fieldPath={`product.attributes.${code}`} code={code}
+              definition={context.attributes[code]} value={product.attributes[code]} required change={value => {
+                const attributes = { ...product.attributes }
+                if (value === undefined) delete attributes[code]; else attributes[code] = value
+                update({ attributes })
+              }} />)}
+            {optionalAttributes.map(code => <AttributeInput key={code} fieldPath={`product.attributes.${code}`} code={code}
+              definition={context.attributes[code]} value={product.attributes[code]} required={false} change={value => {
+                const attributes = { ...product.attributes }
+                if (value === undefined) delete attributes[code]; else attributes[code] = value
+                update({ attributes })
+              }} />)}
+            {(['subtitle', 'badge', 'ingredients', 'directions', 'warnings'] as const).map(field => <Bilingual key={field}
+              fieldPath={`product.${field}`} label={admin[field]} value={product[field]} long={field !== 'subtitle' && field !== 'badge'}
+              onChange={value => update({ [field]: value })} />)}
+            <AdminField label={admin.country} fieldPath="product.country"><input value={product.country ?? ''}
+              onChange={event => update({ country: event.target.value || undefined })} /></AdminField>
+          </div></details>
         </section>}
         {creationStep === 2 && <section className="admin-creation-step stack" aria-labelledby="creation-step-title">
           <div><h2 id="creation-step-title">{tr('Options & pricing')}</h2><p>{tr('Set a price and available stock for each option.')}</p></div>
@@ -482,10 +503,18 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
               <NumberField min={1} fieldPath={`product.variants.${index}.price`} label={admin.price} value={variant.price}
                 required onChange={price => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, price } : item) }))} />
               {creationIssues[variant.id + '.price'] && <p role="alert" className="error">{tr(creationIssues[variant.id + '.price'])}</p>}
-              <NumberField fieldPath={`product.variants.${index}.stock`} label={admin.stock} value={variant.stock ?? undefined}
-                required onChange={stock => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, stock } : item) }))} />
+              <div className="stack">
+                <NumberField fieldPath={`product.variants.${index}.stock`} label={admin.stock} value={variant.stock ?? undefined}
+                  required={variant.stock !== null} disabled={variant.stock === null}
+                  onChange={stock => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, stock } : item) }))} />
+                <label className="inline"><input type="checkbox" checked={variant.stock === null} onChange={event => update(current => ({
+                  variants: current.variants.map(item => item.id === variant.id ? { ...item, stock: event.target.checked ? null : 0 } : item),
+                }))} />{admin.unlimited}</label>
+              </div>
               {creationIssues[variant.id + '.stock'] && <p role="alert" className="error">{tr(creationIssues[variant.id + '.stock'])}</p>}
             </div>
+            {!isNew && <ImagesEditor fieldPrefix={`product.variants.${index}.images`} value={variant.images} canUpload={role === 'owner'} disabled={busy}
+              onUploadChange={trackUpload} change={images => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, images } : item) }))} />}
             {product.variants.length > 1 && <Button type="button" variant="secondary" onClick={() => update({ variants: product.variants.filter(item => item.id !== variant.id) })}>{tr('Remove option')}</Button>}
           </div>)}
           <Button type="button" variant="secondary" onClick={() => {
@@ -495,7 +524,10 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
           }}>{tr('Add another option')}</Button>
         </section>}
         {creationStep === 3 && <section className="admin-creation-step stack" aria-labelledby="creation-step-title">
-          <div><h2 id="creation-step-title">{tr('Review & publish')}</h2><p>{tr('Check the product and its options before publishing.')}</p></div>
+          <div><h2 id="creation-step-title">{tr('Review & publish')}</h2><p>{tr(isNew ? 'Check the product and its options before publishing.' : 'Review your changes and save the product.')}</p></div>
+          {!isNew && wellness(product, context) && <aside className="admin-note"><p>{tr(admin.auditHint)}</p>
+            {entry.version > 0 && <Link href={'/admin/verification/' + encodeURIComponent(product.slug)}>{tr('Open Health & Wellness review')}</Link>}
+          </aside>}
           <div className="admin-creation-summary">
             {product.images[0] && <StoreImage src={product.images[0].url} alt={product.images[0].alt[locale]} width={104} height={104} unoptimized />}
             <div><h3>{product.title[locale] || product.title.en || product.title.ar || tr('Untitled product')}</h3>
@@ -540,7 +572,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
         </section>}
         <footer className="admin-creation-actions">
           {creationStep > 1 ? <Button type="button" variant="secondary" onClick={() => setCreationStep(step => step === 3 ? 2 : 1)}>{tr('Back')}</Button> : <span />}
-          <Button type="submit" value="draft" variant="secondary" loading={busy} disabled={pendingUploads > 0}>{tr('Save as draft')}</Button>
+          <Button type="submit" value="draft" variant="secondary" loading={busy} disabled={pendingUploads > 0}>{tr(isNew || !product.active ? 'Save as draft' : 'Save changes')}</Button>
           {creationStep < 3 ? <Button type="button" loading={busy} disabled={pendingUploads > 0} onClick={continueCreation}>{tr('Continue')}</Button> : role === 'owner' && !product.demoFixture ?
             <Button type="submit" value="publish" loading={busy} disabled={pendingUploads > 0 || !creationReadiness.ready}>{tr('Publish product')}</Button> : null}
         </footer>

@@ -1,6 +1,7 @@
 'use client'
 
 import { cloneElement, createContext, useContext, useRef, useState, type InputHTMLAttributes, type ReactElement } from 'react'
+import NextImage from 'next/image'
 import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, maxProductImages, acceptedProductImageTypes } from '@/lib/media/constants'
 import type { AttributeDefinition, AttributeValue, Copy, Fact, Image, Unit } from '@/lib/catalog/types'
@@ -46,12 +47,12 @@ export function Bilingual({ label, value = emptyCopy, onChange, long = false, re
   </div>
 }
 
-export function NumberField({ label, value, onChange, min = 0, step = 1, fieldPath, required }: {
-  label: string; value?: number; onChange: (value: number | undefined) => void; min?: number; step?: string | number; fieldPath?: string; required?: boolean;
+export function NumberField({ label, value, onChange, min = 0, step = 1, fieldPath, required, disabled }: {
+  label: string; value?: number; onChange: (value: number | undefined) => void; min?: number; step?: string | number; fieldPath?: string; required?: boolean; disabled?: boolean;
 }) {
   const locale = useAdminLocale()
   return <AdminField label={translateAdmin(locale, label)} fieldPath={fieldPath} required={required}>
-    <input type="number" min={min} step={step} value={value ?? ''} onChange={event => {
+    <input type="number" min={min} step={step} disabled={disabled} value={value ?? ''} onChange={event => {
     onChange(event.target.value === '' ? undefined : event.target.valueAsNumber)
   }} /></AdminField>
 }
@@ -128,16 +129,29 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<{ index?: number; image: Image; position: number }>()
   const [files, setFiles] = useState<File[]>([])
+  const [progress, setProgress] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState('')
+  function selectFiles(selected: File[]) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    setFiles(selected)
+    setPreviewUrl(selected[0] ? URL.createObjectURL(selected[0]) : '')
+  }
   const staged = t('Save this record to apply the image changes.', 'احفظ هذا السجل لتطبيق تغييرات الصور.')
   const fieldErrors = fieldPrefix ? issues.filter(issue => issue.path === fieldPrefix || issue.path.startsWith(fieldPrefix + '.')) : []
   function open(index?: number) {
     setError('')
-    setFiles([])
+    selectFiles([])
+    setProgress(0)
     setEditing({ index, image: index === undefined ? { url: '', alt: emptyCopy } : value[index], position: (index ?? value.length) + 1 })
   }
   async function save() {
     if (!editing || !writable || lock.current) return
     const { index, image, position } = editing
+    if (index === undefined && files.length === 0) {
+      setError(t('Choose an image file to upload.', 'اختر ملف صورة لرفعه.'))
+      return
+    }
     if (files.length > (index === undefined ? limit - value.length : 1)) {
       setError(t('The selection exceeds the available image slots.', 'عدد الصور المحددة يتجاوز الحد المتاح.'))
       return
@@ -152,14 +166,9 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
         for (const file of files) {
           if (file.size > maxProductImageBytes) throw new Error('MEDIA_FILE_TOO_LARGE')
           if (!acceptedProductImageTypes.includes(file.type as typeof acceptedProductImageTypes[number])) throw new Error('MEDIA_INVALID_IMAGE')
-          next.push({ ...await uploadAdminImage(file, () => {}), alt: image.alt })
+            next.push({ ...await uploadAdminImage(file, ratio => setProgress(Math.round(ratio * 100))), alt: image.alt })
         }
       } else {
-        const original = index === undefined ? undefined : value[index]
-        if (original?.url !== image.url && (!URL.canParse(image.url) || new URL(image.url).protocol !== 'https:')) {
-          setError(t('Enter an HTTPS image URL or choose an image file.', 'أدخل رابط صورة HTTPS أو اختر ملف صورة.'))
-          return
-        }
         next.push(image)
       }
       const images = value.filter((_, current) => current !== index)
@@ -167,6 +176,7 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
       change(images)
       setNotice(staged)
       setEditing(undefined)
+      selectFiles([])
     } catch (reason) {
       setError(translateAdminError(locale, reason instanceof Error ? reason.message : 'MEDIA_UPLOAD_FAILED'))
     } finally {
@@ -190,26 +200,29 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
           edit={writable ? () => open(index) : undefined}
           remove={writable ? () => change(value.filter((_, current) => current !== index)) : undefined} onDeleted={() => setNotice(staged)}
           details={<><StoreImage className="admin-catalog-image" src={image.url} alt={image.alt[locale]} width={300} height={250} unoptimized />
-            <CatalogDetails fields={[[t('Image URL', 'رابط الصورة'), image.url], [t('English alt text', 'النص البديل بالإنجليزية'), image.alt.en],
+            <CatalogDetails fields={[[t('English alt text', 'النص البديل بالإنجليزية'), image.alt.en],
               [t('Arabic alt text', 'النص البديل بالعربية'), image.alt.ar], [t('Display order', 'ترتيب العرض'), index + 1]]} /></>} />} />
       {!!fieldErrors.length && <ul role="alert" className="error">{fieldErrors.map((issue, index) => <li key={index}>{translateAdmin(locale, issue.message)}</li>)}</ul>}
     </CatalogSection>
     {editing && <CatalogDialog title={editing.index === undefined ? t('Create image', 'إضافة صورة') : t('Edit image', 'تعديل الصورة')}
-      onClose={() => { if (!lock.current) setEditing(undefined) }}>
+      onClose={() => { if (!lock.current) { setEditing(undefined); selectFiles([]) } }}>
       <form className="stack" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void save() }}>
         <fieldset className="stack" disabled={busy}>
-          <label>{t('Choose image files', 'اختر ملفات الصور')}<input type="file" accept={acceptedProductImageTypes.join(',')}
-            multiple={editing.index === undefined && !single} onChange={event => setFiles(Array.from(event.currentTarget.files ?? []))} /></label>
-          <label>{t('Image URL', 'رابط الصورة')}<input dir="ltr" value={editing.image.url} disabled={files.length > 0} onChange={event => {
-            const url = event.target.value
-            const original = editing.index === undefined ? undefined : value[editing.index]
-            setEditing({ ...editing, image: { ...editing.image, url, publicId: url === original?.url ? original.publicId : undefined } })
-          }} /></label>
+          {previewUrl ? <NextImage className="admin-catalog-image" src={previewUrl} alt={t('Selected image preview', 'معاينة الصورة المحددة')} width={300} height={250} unoptimized /> : editing.index !== undefined &&
+            <StoreImage className="admin-catalog-image" src={editing.image.url} alt={editing.image.alt[locale]} width={300} height={250} unoptimized />}
+          <label className={'admin-image-dropzone' + (dragging ? ' is-dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true) }}
+            onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); selectFiles(Array.from(event.dataTransfer.files).slice(0, single ? 1 : limit - value.length || 1)) }}>
+            <span>{t('Upload image', 'رفع صورة')} · {t('Choose image files', 'اختر ملفات الصور')}</span>
+            <input type="file" accept={acceptedProductImageTypes.join(',')} multiple={editing.index === undefined && !single}
+              onChange={event => selectFiles(Array.from(event.currentTarget.files ?? []))} />
+          </label>
+          {!!files.length && <p>{files.map(file => file.name).join(', ')}</p>}
+          {busy && <progress max={100} value={progress}>{progress}%</progress>}
           <Bilingual label={t('Alt text', 'النص البديل')} value={editing.image.alt} onChange={alt => setEditing({ ...editing, image: { ...editing.image, alt } })} />
           {!single && <NumberField min={1} label={t('Display order', 'ترتيب العرض')} value={editing.position} onChange={position => setEditing({ ...editing, position: position ?? 1 })} />}
         </fieldset>
         {error && <p role="alert" className="error">{error}</p>}
-        <div className="admin-confirm-dialog-actions"><Button variant="secondary" disabled={busy} onClick={() => setEditing(undefined)}>{t('Cancel', 'إلغاء')}</Button>
+        <div className="admin-confirm-dialog-actions"><Button variant="secondary" disabled={busy} onClick={() => { setEditing(undefined); selectFiles([]) }}>{t('Cancel', 'إلغاء')}</Button>
           <Button type="submit" loading={busy}>{busy ? t('Uploading…', 'جارٍ الرفع…') : t('Save image', 'حفظ الصورة')}</Button></div>
       </form>
     </CatalogDialog>}

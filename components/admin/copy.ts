@@ -247,6 +247,10 @@ const uiTextAr: Record<string, string> = {
 const adminExtraAr: Record<string, string> = {
   'Step': 'الخطوة', 'of': 'من', 'Back': 'رجوع', 'Continue': 'متابعة', 'Save as draft': 'حفظ كمسودة',
   'Untitled product': 'منتج بلا اسم', 'Product creation steps': 'خطوات إنشاء المنتج',
+  'Move an image to position 1 to make it the main image.': 'انقل الصورة إلى الموضع 1 لتصبح الصورة الرئيسية.',
+  'Product editing steps': 'خطوات تعديل المنتج', 'Update the product name, category, and images.': 'حدّث اسم المنتج وفئته وصوره.',
+  'Review your changes and save the product.': 'راجع تغييراتك واحفظ المنتج.', 'Save changes': 'حفظ التغييرات',
+  'Choose an image file to upload.': 'اختر ملف صورة لرفعه.',
   'Product basics': 'أساسيات المنتج', 'Options & pricing': 'الخيارات والأسعار', 'Review & publish': 'المراجعة والنشر',
   'Start with the name, category, and main image.': 'ابدأ باسم المنتج وفئته وصورته الرئيسية.',
   'Set a price and available stock for each option.': 'حدد السعر والمخزون المتاح لكل خيار.',
