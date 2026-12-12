@@ -8,6 +8,7 @@ export const commerceCopy = {
     summary: 'Order summary', review: 'Review total', reviewing: 'Checking current prices and availability…', applyPromo: 'Promo code (optional)',
     subtotal: 'Subtotal', discount: 'Discount', shipping: 'Delivery fee', total: 'Total', free: 'Free', days: 'days',
     cod: 'Cash on delivery', codHint: 'Pay the total in cash when your order arrives.', place: 'Place COD order', submitting: 'Placing order…',
+    placementUnavailable: 'You can review your total. Order placement is currently unavailable.',
     noBag: 'Your bag is empty.', back: 'Back to bag', remaining: 'Add this amount for free delivery:',
     changed: 'Prices or delivery terms changed. Review the updated total before placing your order.',
     bagChanged: 'Your bag was updated to match current prices and availability.',
@@ -30,6 +31,7 @@ export const commerceCopy = {
     summary: 'ملخص الطلب', review: 'راجع الإجمالي', reviewing: 'جارٍ التحقق من الأسعار والتوفر…', applyPromo: 'كود الخصم (اختياري)',
     subtotal: 'المجموع الفرعي', discount: 'الخصم', shipping: 'رسوم التوصيل', total: 'الإجمالي', free: 'مجاني', days: 'أيام',
     cod: 'الدفع عند الاستلام', codHint: 'ادفع إجمالي الطلب نقدًا عند الاستلام.', place: 'أكّد الطلب والدفع عند الاستلام', submitting: 'جارٍ إرسال الطلب…',
+    placementUnavailable: 'يمكنك مراجعة الإجمالي. إرسال الطلبات غير متاح حاليًا.',
     noBag: 'حقيبتك فارغة.', back: 'العودة إلى الحقيبة', remaining: 'المبلغ المتبقي للحصول على توصيل مجاني:',
     changed: 'تغيّرت الأسعار أو شروط التوصيل. راجع الإجمالي المحدّث قبل تأكيد الطلب.',
     bagChanged: 'تم تحديث الحقيبة حسب الأسعار والتوفر الحاليين.',
@@ -70,6 +72,7 @@ export function commerceMessage(error: unknown, locale: Locale) {
     case 'OUT_OF_STOCK': case 'QUANTITY_LIMIT': return t.stock
     case 'INVALID_PROMO': return t.badPromo
     case 'DELIVERY_UNAVAILABLE': return t.unavailable
+    case 'DEMO_ORDER_PLACEMENT_DISABLED': case 'ORDER_PLACEMENT_DISABLED': return t.placementUnavailable
     case 'TRACKING_NOT_FOUND': return t.missing
     case 'TRACKING_RATE_LIMIT': return t.limited
     case 'INVALID_REQUEST': return t.invalid

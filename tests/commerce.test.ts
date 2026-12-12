@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { courierHandoffReady, egyptPhone, eligiblePromo, quotePriceChanged, totals, transitions, type Promo } from '../lib/commerce'
 import { governorates } from '../config/delivery'
 import { customerInput, quoteInput } from '../server/modules/commerce/schemas'
-import { demoPin, orderPlacementQuoteOnly, previewOrdersEnabled } from '../config/demo'
-import { previewOrderTargetMatches, requireOrderPlacement } from '../server/modules/commerce/service'
+import { demoPin, demoSku, orderPlacementQuoteOnly, previewOrdersEnabled, productionOrdersEnabled } from '../config/demo'
+import { checkoutQuoteOnly, orderTargetMatches, requireOrderPlacement } from '../server/modules/commerce/service'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -43,11 +43,51 @@ describe('shared Neon Preview order placement', () => {
     vi.stubEnv('QAWAM_NEON_DEMO_BRANCH', demoPin(target.branch))
     const execute = vi.fn().mockResolvedValue({ rows: [target] })
     const reader = { execute }
-    expect(await previewOrderTargetMatches(reader)).toBe(true)
+    expect(await orderTargetMatches(reader)).toBe(true)
     for (const mismatch of [{ branch: 'other-branch' }, { branch: null }, { schema: 'other' }, { database_name: 'other' }]) {
       execute.mockResolvedValueOnce({ rows: [{ ...target, ...mismatch }] })
-      expect(await previewOrderTargetMatches(reader)).toBe(false)
+      expect(await orderTargetMatches(reader)).toBe(false)
     }
+  })
+})
+
+describe('commercial COD', () => {
+  it('fails closed without an explicit Production opt-in and matching pinned target', async () => {
+    const host = 'example-pooler.neon.tech'
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_PROJECT_ID', 'prj_0OCuUOXPagYy05QSAlnkpnqbmuiV')
+    vi.stubEnv('VERCEL_ENV', 'production')
+    vi.stubEnv('VERCEL_TARGET_ENV', 'production')
+    vi.stubEnv('QAWAM_NEON_DEMO', undefined)
+    vi.stubEnv('QAWAM_NEON_DEMO_VERCEL', undefined)
+    vi.stubEnv('QAWAM_NEON_DEMO_TARGET', demoPin(host + '|5432|/neondb'))
+    vi.stubEnv('QAWAM_NEON_DEMO_BRANCH', demoPin('approved-branch'))
+    vi.stubEnv('DATABASE_URL', 'postgresql://' + host + '/neondb?sslmode=require')
+    vi.stubEnv('QAWAM_COD_ENABLED', undefined)
+    expect(await checkoutQuoteOnly()).toBe(true)
+    expect(requireOrderPlacement).toThrow('ORDER_PLACEMENT_DISABLED')
+    vi.stubEnv('QAWAM_COD_ENABLED', '1')
+    expect(productionOrdersEnabled()).toBe(true)
+    expect(requireOrderPlacement).not.toThrow()
+
+    vi.stubEnv('QAWAM_NEON_DEMO_VERCEL', '1')
+    expect(productionOrdersEnabled()).toBe(false)
+    vi.stubEnv('QAWAM_NEON_DEMO_VERCEL', undefined)
+    vi.stubEnv('DATABASE_URL', 'postgresql://wrong.neon.tech/neondb')
+    expect(await checkoutQuoteOnly()).toBe(true)
+    vi.stubEnv('DATABASE_URL', 'postgresql://' + host + '/neondb?sslmode=require')
+    vi.stubEnv('VERCEL_PROJECT_ID', 'prj_other')
+    expect(await checkoutQuoteOnly()).toBe(true)
+    vi.stubEnv('VERCEL_PROJECT_ID', 'prj_0OCuUOXPagYy05QSAlnkpnqbmuiV')
+    vi.stubEnv('VERCEL', undefined)
+    expect(await checkoutQuoteOnly()).toBe(true)
+  })
+
+  it('identifies both reserved demo SKU families regardless of casing', () => {
+    expect(demoSku('DEMO-LOCAL')).toBe(true)
+    expect(demoSku(' demo-neon-fixture ')).toBe(true)
+    expect(demoSku('SHOP-100')).toBe(false)
   })
 })
 

@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, or, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { governorates } from '../../../config/delivery'
-import { demoPin, neonDemoEnabled, neonDemoSkuPrefix, neonFixture, orderPlacementQuoteOnly, previewOrdersEnabled, previewOrdersRequested, vercelPreview } from '../../../config/demo'
+import { demoBrandSlug, demoPin, demoSku, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture, orderPlacementQuoteOnly, previewOrdersEnabled, previewOrdersRequested, productionCheckout, productionOrdersEnabled, vercelPreview } from '../../../config/demo'
 import { variantLabel } from '../../../lib/catalog/copy'
 import { courierHandoffReady, egyptPhone, eligiblePromo, statuses, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type Status, type TrackingView } from '../../../lib/commerce'
 import type { Actor } from '../../../lib/catalog/types'
@@ -52,8 +52,12 @@ async function makeQuote(tx: Transaction, input: QuoteInput, lock: boolean) {
     .orderBy(asc(catalogVariants.id)).for('update') : []
   const products = await eligibleCatalog(tx, { variantIds: ids })
   const byId = new Map(products.flatMap(product => product.variants.map(variant => [variant.id, { product, variant }] as const)))
+  const commercial = productionOrdersEnabled()
   const failures = ids.filter(id => {
-    const stock = byId.get(id)?.variant.stock
+    const item = byId.get(id)
+    if (commercial && item && (demoSku(item.variant.sku) || item.variant.demoFixture || item.product.demoFixture ||
+      item.product.brand === demoBrandSlug || neonDemoBrand(item.product.brand) || item.variant.price <= 0)) return true
+    const stock = item?.variant.stock
     return stock === undefined || (stock !== null && stock < (quantities.get(id) ?? 0))
   })
   if (failures.length) throw new CatalogError(409, 'OUT_OF_STOCK', failures)
@@ -97,7 +101,7 @@ async function bumpCatalogVersions(tx: Transaction, productIds: Set<string>) {
     .where(inArray(catalogProducts.id, [...productIds]))
 }
 
-export async function previewOrderTargetMatches(reader: Pick<Reader, 'execute'> = database()) {
+export async function orderTargetMatches(reader: Pick<Reader, 'execute'> = database()) {
   const { rows: [target] } = await reader.execute<{ branch: string | null; schema: string; database_name: string }>(sql`
     select current_setting('neon.branch_id', true) as branch, current_schema() as schema, current_database() as database_name
   `)
@@ -105,9 +109,13 @@ export async function previewOrderTargetMatches(reader: Pick<Reader, 'execute'> 
     target.schema === 'public' && target.database_name === 'neondb')
 }
 
+export async function checkoutQuoteOnly() {
+  return orderPlacementQuoteOnly() || ((previewOrdersEnabled() || productionOrdersEnabled()) && !await orderTargetMatches())
+}
+
 export async function previewOrderReadiness() {
   return database().transaction(async tx => {
-    if (!await previewOrderTargetMatches(tx)) throw new CatalogError(403, 'PREVIEW_DATABASE_MISMATCH')
+    if (!await orderTargetMatches(tx)) throw new CatalogError(403, 'PREVIEW_DATABASE_MISMATCH')
     const { rows: [result] } = await tx.execute<{ products: number; variants: number; catalog_identity: string;
       delivery_zones: number; commerce_schema_ready: boolean }>(sql`
       select
@@ -126,18 +134,25 @@ export async function previewOrderReadiness() {
 }
 
 export function requireOrderPlacement() {
-  if (orderPlacementQuoteOnly()) throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
+  if (orderPlacementQuoteOnly()) {
+    throw new CatalogError(403, neonDemoEnabled() || previewOrdersRequested() ? 'DEMO_ORDER_PLACEMENT_DISABLED' : 'ORDER_PLACEMENT_DISABLED')
+  }
 }
 
 async function requirePreviewOrderTarget(reader: Reader) {
-  if (previewOrdersRequested() && (!previewOrdersEnabled() || !await previewOrderTargetMatches(reader))) {
+  if (previewOrdersRequested() && (!previewOrdersEnabled() || !await orderTargetMatches(reader))) {
     throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
   }
+}
+
+async function requireProductionOrderTarget(reader: Reader) {
+  if (productionOrdersEnabled() && !await orderTargetMatches(reader)) throw new CatalogError(403, 'ORDER_PLACEMENT_DISABLED')
 }
 
 export async function replayOrder(key: string) {
   const db = database()
   await requirePreviewOrderTarget(db)
+  await requireProductionOrderTarget(db)
   const [order] = await db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
   return order && receipt(db, order)
 }
@@ -147,13 +162,15 @@ export async function placeOrder(key: string, input: PlaceInput) {
   const allowNeonFixtures = previewOrdersEnabled()
   return database().transaction(async tx => {
     await requirePreviewOrderTarget(tx)
+    await requireProductionOrderTarget(tx)
     await tx.execute(sql`select pg_advisory_xact_lock(20261204, hashtext(${key}))`)
     const [existing] = await tx.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
     if (existing) return receipt(tx, existing)
 
     await lockCatalog(tx)
     const { quote, locked, promo } = await makeQuote(tx, input, true)
-    if (locked.some(variant => (variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix)) &&
+    if (locked.some(variant => (variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix) ||
+      (productionCheckout() && demoSku(variant.sku))) &&
       !(allowNeonFixtures && variant.payload.demoFixture === neonFixture && variant.sku.startsWith(neonDemoSkuPrefix)))) {
       throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
     }

@@ -203,8 +203,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
             <Button type="button" variant="secondary" disabled={Boolean(busy)} loading={busy === 'quote'} onClick={refresh}>{locale === 'ar' ? 'تطبيق' : 'Apply'}</Button>
           </div></details>
           <fieldset className="checkout-section checkout-payment"><legend><span>3</span>{locale === 'ar' ? 'الدفع' : 'Payment'}</legend><p><strong>{t.cod}</strong><br />{t.codHint}</p></fieldset>
-          {quoteOnly && <p>{locale === 'ar' ? 'تقدر تراجع الإجمالي. إرسال الطلبات متوقف في وضع التطوير.' :
-            'You can review the total. Order submission is disabled in this development preview.'}</p>}
+          {quoteOnly && <p>{t.placementUnavailable}</p>}
           {message && <StoreNotice error className="commerce-feedback">{message}</StoreNotice>}
           <Button type="submit" disabled={confirmDisabled}>
             {busy === 'place' ? t.submitting : `${t.place} · ${reviewed ? money(reviewed.total, locale) : '—'}`}
