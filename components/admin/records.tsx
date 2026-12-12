@@ -8,6 +8,7 @@ import { money } from '@/lib/catalog/copy'
 import { wellness } from '@/lib/catalog/rules'
 import type { CatalogContext, ProductStatus, Role, Variant } from '@/lib/catalog/types'
 import { IconAction, StoreIcon } from '@/components/store/icons'
+import { useStoreActionToast } from '@/components/store/action-feedback'
 import { Button } from '@/components/shared/button'
 import { CatalogCsv } from './catalog-csv'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
@@ -30,10 +31,10 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
   const t = useCatalogText()
   const tr = useAdminText()
   const router = useRouter()
+  const notify = useStoreActionToast()
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<AdminFilterValues>({})
   const [page, setPage] = useState(1)
-  const [notice, setNotice] = useState('')
   const [choosingProduct, setChoosingProduct] = useState(false)
   const pageSize = 25
   const search = query.trim().toLocaleLowerCase()
@@ -65,7 +66,7 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
   const productName = (product: Saved['product']) => localized(product.title, locale) || product.slug
   const categoryName = (code: string) => localized(tree.find(item => item.kind === 'category' && item.code === code)?.label ?? categories[code]?.label, locale) || code
   function changed(message: string) {
-    setNotice(message)
+    notify(message)
     router.refresh()
   }
   function relations(product: Saved['product'], variant?: Variant) {
@@ -75,15 +76,14 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
     return t('Order references', 'ارتباطات الطلبات') + ' (' + orders + ') · ' + t('Verification records', 'سجلات التحقق') + ' (' + approvals + ')'
   }
   return <div className="stack">
-    {notice && <p role="status">{notice}</p>}
     {area === 'inventory' && <div className="admin-page-heading"><div><h1>{routes.inventory}</h1><p>{routes.inventoryDescription}</p></div>
       <IconAction icon="add" label={t('Create variant', 'إنشاء متغير')}
       text={t('Create', 'إنشاء')} variant="primary" tooltip={false} onClick={() => setChoosingProduct(true)} /></div>}
     {choosingProduct && <CatalogDialog title={t('Choose a product', 'اختر منتجًا')} onClose={() => setChoosingProduct(false)}>
       <ul>{items.filter(({ product }) => !product.demoFixture && product.status !== 'archived').map(({ product }) => <li key={product.id}>
-        <Link href={editPath(product.slug) + '#variant-create'}>{productName(product)}</Link>
+        <Link href={editPath(product.slug) + '?from=inventory#variant-create'}>{productName(product)}</Link>
       </li>)}</ul>
-      <Link href="/admin/products/create/new">{t('Create a product', 'إنشاء منتج')}</Link>
+      <Link href="/admin/products/create/new?from=inventory">{t('Create a product', 'إنشاء منتج')}</Link>
     </CatalogDialog>}
     {area === 'products' && <CatalogCsv />}
     <div className="admin-table-toolbar">
@@ -118,7 +118,7 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
               : money(variant.price, locale)}</td>
             <td>{variant.stock ?? copy.unlimited}</td><td><span className={'admin-chip ' + (variant.active ? 'admin-chip-active' : '')}>{states[variant.status ?? (variant.active ? 'active' : 'inactive')]}</span></td>
             <td><CatalogActions kind="variant" name={localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Default option'))}
-              edit={editPath(product.slug) + '?variant=' + variant.id} related={relations(product, variant)}
+              edit={editPath(product.slug) + '?from=inventory&variant=' + encodeURIComponent(variant.id)} related={relations(product, variant)}
               remove={role === 'owner' && !product.demoFixture ? async () => {
                 await request('/products/' + encodeURIComponent(product.slug) + '/variants/' + variant.id, 'DELETE', { version })
               } : undefined} onDeleted={() => changed(t('Deleted.', 'تم الحذف.'))}
@@ -189,6 +189,7 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
 function InventoryEditor({ slug, variant, version, display }: { slug: string; variant: Variant; version: number; display: string }) {
   const locale = useAdminLocale()
   const router = useRouter()
+  const notify = useStoreActionToast()
   const [price, setPrice] = useState<number | undefined>(variant.price)
   const [compareAt, setCompareAt] = useState<number | undefined>(variant.compareAt)
   const [stock, setStock] = useState<number | null | undefined>(variant.stock)
@@ -211,6 +212,7 @@ export function AdminRecords({ area, items, tree, role, context, history }: {
         try {
           await request('/products/' + encodeURIComponent(slug) + '/variants/' + variant.id, 'PATCH', { version, variant: { price, stock, compareAt: compareAt ?? null } })
           setOpen(false)
+          notify(t('Price and stock saved.', 'تم حفظ السعر والمخزون.'))
           router.refresh()
         } catch (error) {
           setError(error instanceof Error ? translateAdminError(locale, error.message) : t('Request failed.', 'تعذر تنفيذ الطلب.'))

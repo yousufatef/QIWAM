@@ -20,22 +20,26 @@ type Promotion = Omit<Promo, 'expiresAt'> & { expiresAt: string | null }
 const numeric = (data: FormData, key: string) => data.get(key) ? Number(data.get(key)) : null
 export function DeliveryForm({ zone, heading }: { zone: Zone; heading?: AdminEditorTitle }) {
   const router = useRouter()
+  const notify = useStoreActionToast()
   const copy = useAdminCopy().commerce
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [active, setActive] = useState(zone.active)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const data = new FormData(event.currentTarget)
     setBusy(true)
+    setMessage('')
     try {
-      const result = await request<Zone>('/delivery', 'PUT', { code: zone.code, active, fee: numeric(data, 'fee'),
+      await request<Zone>('/delivery', 'PUT', { code: zone.code, active, fee: numeric(data, 'fee'),
         daysMin: numeric(data, 'daysMin'), daysMax: numeric(data, 'daysMax') })
-      setActive(result.active)
-      setMessage(copy.deliverySaved)
-      router.refresh()
-    } catch { setMessage(copy.deliveryInvalid) }
-    finally { setBusy(false) }
+      notify(copy.deliverySaved)
+      router.replace(heading?.backHref ?? '/admin/delivery')
+    } catch {
+      setMessage(copy.deliveryInvalid)
+      setBusy(false)
+    }
   }
   return <form className="stack admin-editor admin-record-form admin-setting-form" onSubmit={submit} aria-busy={busy}>
     {heading && <AdminEditorHeader heading={heading} submitLabel={copy.saveZone} busy={busy} />}
@@ -48,7 +52,7 @@ export function DeliveryForm({ zone, heading }: { zone: Zone; heading?: AdminEdi
     <label className="inline"><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} />{copy.enableDelivery}</label>
     </AdminEditorSection>
     {!heading && <Button type="submit" loading={busy}>{copy.saveZone}</Button>}
-    <p role="status">{message}</p>
+    {message && <p role="alert" className="error">{message}</p>}
   </form>
 }
 
@@ -61,24 +65,22 @@ export function PromotionForm({ promo, heading }: { promo?: Promotion; heading?:
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = event.currentTarget
     const data = new FormData(form)
     const expiry = String(data.get('expiry') ?? '')
     setBusy(true)
+    setMessage('')
     try {
       await request<Promotion>('/promos', 'PUT', { code: data.get('code'), kind: data.get('kind'), value: numeric(data, 'value'),
         minSubtotal: numeric(data, 'minimum') ?? 0, usageLimit: numeric(data, 'limit'), active: data.has('active'),
         expiresAt: expiry ? new Date(expiry + ':00Z').toISOString() : null })
-      if (!promo) {
-        notify(tr('Promotion added successfully.'))
-        router.replace('/admin/promos')
-      } else {
-        setMessage(copy.promotionSaved)
-        router.refresh()
-      }
+      notify(promo ? copy.promotionSaved : tr('Promotion added successfully.'))
+      router.replace(heading?.backHref ?? '/admin/promos')
     } catch (error) {
       setMessage(error instanceof Error && error.message === 'PROMO_LIMIT_BELOW_USAGE' ? copy.limitBelowUses : copy.promotionInvalid)
-    } finally { setBusy(false) }
+      setBusy(false)
+    }
   }
   return <form className="stack admin-editor admin-record-form admin-setting-form" onSubmit={submit} aria-busy={busy}>
     {heading && <AdminEditorHeader heading={heading} submitLabel={copy.savePromotion} busy={busy} />}
@@ -94,7 +96,7 @@ export function PromotionForm({ promo, heading }: { promo?: Promotion; heading?:
     <label className="inline"><input name="active" type="checkbox" defaultChecked={promo?.active} />{copy.enablePromotion}</label>
     </AdminEditorSection>
     {!heading && <Button type="submit" loading={busy}>{copy.savePromotion}</Button>}
-    <p role="status">{message}</p>
+    {message && <p role="alert" className="error">{message}</p>}
   </form>
 }
 
@@ -105,6 +107,7 @@ export function DeliveryList({ zones, names }: { zones: Zone[]; names: Record<Zo
   const locale = useAdminLocale()
   const tr = useAdminText()
   const router = useRouter()
+  const notify = useStoreActionToast()
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
@@ -118,6 +121,7 @@ export function DeliveryList({ zones, names }: { zones: Zone[]; names: Record<Zo
     setNotice('')
     try {
       await request('/delivery/' + encodeURIComponent(zone.code), 'DELETE')
+      notify(settings.deliverySaved)
       router.refresh()
     } catch (error) {
       setNotice(error instanceof Error ? translateAdminError(locale, error.message) : tr('The request failed.'))

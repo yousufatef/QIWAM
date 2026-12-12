@@ -184,7 +184,7 @@ try {
     await setField('[data-field-path="product.country"]', initial.country)
     await wait(`!document.querySelector('[aria-label="Fields needing attention"]')`, `${role} country issue did not clear after correction`)
     await evaluate(`document.querySelector('.admin-product-form button[type="submit"]').click()`)
-    await wait(`document.querySelector('.admin-save [role="status"]')?.textContent.includes('Saved')`, `${role} corrected country did not save`)
+    await wait(`location.pathname === '/admin/products' && document.querySelector('.store-action-toast--success')?.textContent.includes('Saved')`, `${role} corrected country did not save and return to the list`)
     await navigate('/admin/products/' + testSlug)
     assert.equal(await evaluate(`document.querySelector('[data-field-path="product.country"]').value`), initial.country,
       `${role} corrected country did not persist`)
@@ -204,7 +204,7 @@ try {
     await setField('[data-field-path="product.variants.0.pack.amount"]', initial.packAmount)
     await wait(`!document.querySelector('[aria-label="Fields needing attention"]')`, `${role} parent pack issue did not clear after correction`)
     await evaluate(`document.querySelector('.admin-product-form button[type="submit"]').click()`)
-    await wait(`document.querySelector('.admin-save [role="status"]')?.textContent.includes('Saved')`, `${role} corrected pack did not save`)
+    await wait(`location.pathname === '/admin/products' && document.querySelector('.store-action-toast--success')?.textContent.includes('Saved')`, `${role} corrected pack did not save and return to the list`)
     await navigate('/admin/products/' + testSlug)
     const restored = await evaluate(`({title:document.querySelector('[data-field-path="product.title.en"]').value,
       amount:document.querySelector('[data-field-path="product.variants.0.pack.amount"]').value,

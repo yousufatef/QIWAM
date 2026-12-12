@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useRef, useState, type FormEvent } from 'react'
 import { statusLabels, transitions, type Status } from '@/lib/commerce'
 import { IconAction } from '@/components/store/icons'
+import { useStoreActionToast } from '@/components/store/action-feedback'
 import { request } from './shared'
 import { useAdminCopy, useAdminLocale } from './navigation'
 import { Button } from '@/components/shared/button'
@@ -13,6 +14,7 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
   number: string; status: Status; courier: string | null; courierReference: string | null; fulfillmentNote: string | null;
 }) {
   const router = useRouter()
+  const notify = useStoreActionToast()
   const copy = useAdminCopy().orderActions
   const locale = useAdminLocale()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -23,17 +25,21 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
   const base = '/orders/' + number
   const allowed = transitions[status]
   const dispatched = status === 'shipped' || status === 'out_for_delivery'
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>, returnToOrders = false) {
     if (submitting.current) return
     submitting.current = true
     setBusy(true)
     setFailed(false)
     setMessage('')
+    let leaving = false
     try {
       await action()
       dialog.current?.close()
-      router.refresh()
-      setMessage(copy.updated)
+      notify(copy.updated)
+      if (returnToOrders) {
+        leaving = true
+        router.replace('/admin/orders')
+      } else router.refresh()
     } catch (error) {
       setFailed(true)
       const code = error instanceof Error ? error.message : ''
@@ -43,14 +49,16 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
         COURIER_HANDOFF_REQUIRED: locale === 'ar' ? 'أدخل شركة الشحن والمرجع الظاهر للعميل قبل تسليم الشحنة.' : 'Add the courier and customer-visible reference before shipping.' }
       setMessage(known[code] ?? copy.fallback)
     } finally {
-      submitting.current = false
-      setBusy(false)
+      if (!leaving) {
+        submitting.current = false
+        setBusy(false)
+      }
     }
   }
   function fulfill(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    return run(() => request(base + '/fulfillment', 'PUT', Object.fromEntries(data)))
+    return run(() => request(base + '/fulfillment', 'PUT', Object.fromEntries(data)), true)
   }
   function cancel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

@@ -110,6 +110,60 @@ async function clickButton(label) {
   await evaluate(`(() => {const button=[...document.querySelectorAll('button')].find(item=>item.textContent.trim()===${JSON.stringify(label)});
     if(!button) throw Error('Missing button '+${JSON.stringify(label)}); button.click();})()`)
 }
+async function savedTo(path, message) {
+  await wait(`location.pathname === ${JSON.stringify(path)} && [...document.querySelectorAll('.store-action-toast--success')]
+    .some(toast => toast.textContent.includes(${JSON.stringify(message)}))`, 'Missing save feedback on ' + path)
+}
+
+async function editorFeedback() {
+  const form = '.admin-record-form'
+  const openForm = async path => {
+    await navigate(path)
+    await wait(`Object.keys(document.querySelector('${form}') || {}).some(key => key.startsWith('__reactProps'))`, 'Editor did not hydrate: ' + path)
+  }
+  await navigate('/admin/promos')
+  await openForm('/admin/promos/create/new')
+  await setInput('input[name=code]', 'C4-TOAST')
+  await setInput('input[name=value]', '15')
+  await evaluate(`document.querySelector('${form}').requestSubmit()`)
+  await savedTo('/admin/promos', 'Promotion added successfully.')
+  await wait(`document.querySelector('.admin-table')?.innerText.includes('C4-TOAST')`, 'Created promotion missing from the refreshed list')
+
+  await openForm('/admin/promos/C4-TOAST')
+  await setInput('input[name=value]', '20')
+  await evaluate(`document.querySelector('${form}').requestSubmit()`)
+  await savedTo('/admin/promos', 'Promotion saved.')
+  await wait(`[...document.querySelectorAll('.admin-table tbody tr')].find(row => row.innerText.includes('C4-TOAST'))?.innerText.includes('20')`, 'Edited promotion missing from the refreshed list')
+
+  const product = {
+    id: randomUUID(), slug: 'c4-owner-toast', category: 'shampoo', type: 'everyday-shampoo',
+    title: { en: 'C4 toast product', ar: 'منتج اختبار' }, description: { en: 'Admin form test', ar: 'اختبار النموذج' },
+    attributes: {}, facts: [], images: [], goals: [], featured: false, imported: false, sortOrder: 0, active: false,
+    createdAt: new Date().toISOString(), variants: [{ id: randomUUID(), sku: 'C4-TOAST-PRODUCT',
+      pack: { amount: 250, unit: 'mL' }, price: 100, stock: 2, images: [], sortOrder: 0, active: false }],
+  }
+  assert.equal(await evaluate(`fetch('/api/admin/products', { method: 'PUT', headers: { 'Content-Type': 'application/json',
+    'x-requested-with': 'qawam-admin' }, body: ${JSON.stringify(JSON.stringify({ product, version: 0 }))} }).then(response => response.status)`), 200)
+  await navigate('/admin/inventory')
+  await open(send, '/admin/products/' + product.slug + '?from=inventory', '.admin-product-form')
+  await wait(`Object.keys(document.querySelector('.admin-product-form') || {}).some(key => key.startsWith('__reactProps'))`, 'Product form did not hydrate')
+  await setInput('[data-field-path="product.country"]', 'Egypt')
+  await evaluate(`document.querySelector('.admin-product-form').requestSubmit()`)
+  await savedTo('/admin/inventory', 'Saved')
+
+  await evaluate(`(() => { localStorage.setItem('qawam.admin.locale', 'ar'); document.cookie = 'qawam.admin.locale=ar; Path=/admin; SameSite=Lax' })()`)
+  await navigate('/admin/delivery')
+  await openForm('/admin/delivery/luxor')
+  await wait(`document.documentElement.dir === 'rtl' && document.querySelector('${form} input[name=fee]')`, 'Arabic delivery form did not load')
+  await setInput('input[name=fee]', '85')
+  await setInput('input[name=daysMin]', '3')
+  await setInput('input[name=daysMax]', '6')
+  await evaluate(`document.querySelector('${form}').requestSubmit()`)
+  await savedTo('/admin/delivery', 'تم حفظ إعدادات التوصيل.')
+  await evaluate(`(() => { localStorage.setItem('qawam.admin.locale', 'en'); document.cookie = 'qawam.admin.locale=en; Path=/admin; SameSite=Lax' })()`)
+  await navigate('/admin/orders')
+  return { createAndEditToast: 'passed', productReturnToInventory: 'passed', deliveryRtlToast: 'passed' }
+}
 async function transition(label, status) {
   await clickButton(label)
   await wait(`location.pathname.startsWith('/admin/orders/') && document.querySelector('.admin-page-heading .admin-chip')?.textContent.trim() === ${JSON.stringify(status)}`, 'Order did not transition to ' + status)
@@ -296,6 +350,7 @@ try {
   const returned = await placeDemoOrder('C4 Synthetic Return')
   assert.match(delivered.number, /^QW-[A-F0-9]{16}$/)
   await login()
+  outcomes.push(await editorFeedback())
   const alertResults = await notifications()
   outcomes.push(alertResults)
   console.log('Live alerts, unread catch-up and both storefront checkouts passed. Checking delivery, return and invoice.')
@@ -309,8 +364,7 @@ try {
   await setInput('input[name="courier"]', 'C4 Test Courier')
   await setInput('input[name="courierReference"]', 'C4-REF-001')
   await clickButton('Save fulfillment')
-  await wait(`document.querySelector('[role="status"]')?.textContent.includes('Order updated')`, 'Courier information did not save')
-  await navigate('/admin/orders')
+  await savedTo('/admin/orders', 'Order updated')
   await navigate('/admin/orders/' + delivered.number)
   assert.equal(await evaluate(`document.querySelector('input[name="courier"]')?.value`), 'C4 Test Courier', 'Saved courier name did not persist after reload')
   assert.equal(await evaluate(`document.querySelector('input[name="courierReference"]')?.value`), 'C4-REF-001', 'Saved courier reference did not persist after reload')
@@ -329,8 +383,7 @@ try {
   await setInput('input[name="courier"]', 'C4 Test Courier')
   await setInput('input[name="courierReference"]', 'C4-REF-002')
   await clickButton('Save fulfillment')
-  await wait(`document.querySelector('[role="status"]')?.textContent.includes('Order updated')`, 'Return-test courier information did not save')
-  await navigate('/admin/orders')
+  await savedTo('/admin/orders', 'Order updated')
   await navigate('/admin/orders/' + returned.number)
   assert.equal(await evaluate(`document.querySelector('input[name="courier"]')?.value`), 'C4 Test Courier', 'Return-test courier name did not persist')
   assert.equal(await evaluate(`document.querySelector('input[name="courierReference"]')?.value`), 'C4-REF-002', 'Return-test courier reference did not persist')

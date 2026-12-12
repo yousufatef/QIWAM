@@ -74,32 +74,40 @@ function draft(definitions: CatalogContext['categories'], template?: (typeof pro
   }
 }
 
-function VerificationEditor({ variant, record, role, reload }: { variant: Variant; record?: Review; role: Role; reload: () => Promise<void> }) {
+function VerificationEditor({ variant, record, role }: { variant: Variant; record?: Review; role: Role }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
   const locale = useAdminLocale()
+  const router = useRouter()
+  const notify = useStoreActionToast()
   const [evidence, setEvidence] = useState<Evidence>(() => record ? {
     classification: record.classification, authorization: record.authorization, labelReference: record.labelReference,
     warnings: record.warnings, allowedClaims: record.allowedClaims, channelEvidence: record.channelEvidence,
     extraEvidence: record.extraEvidence ?? '', expiresOn: record.expiresOn ?? '',
   } : blankEvidence)
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
   const endpoint = '/variants/' + variant.id
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function save(path: string, method: 'PUT' | 'POST', body: unknown) {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
     try {
-      await request(endpoint + '/verification', 'PUT', { ...evidence, expiresOn: evidence.expiresOn || undefined })
-      await reload()
-      setMessage(admin.updatedEvidence)
-    } catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
+      await request(endpoint + path, method, body)
+      notify(admin.updatedEvidence)
+      router.replace('/admin/verification')
+    } catch (error) {
+      setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
+      setBusy(false)
+    }
   }
-  async function review(outcome: 'approved' | 'rejected') {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void save('/verification', 'PUT', { ...evidence, expiresOn: evidence.expiresOn || undefined })
+  }
+  function review(outcome: 'approved' | 'rejected') {
     if (!record) return
-    try {
-      await request(endpoint + '/review', 'POST', { outcome, fingerprint: record.fingerprint, reviewVersion: record.reviewVersion })
-      await reload()
-      setMessage(admin.updatedEvidence)
-    } catch (error) { setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed) }
+    void save('/review', 'POST', { outcome, fingerprint: record.fingerprint, reviewVersion: record.reviewVersion })
   }
   if (record?.fixture) return <section className="panel stack">
     <h3>{admin.verification} · {localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Product option'))}</h3>
@@ -114,17 +122,17 @@ function VerificationEditor({ variant, record, role, reload }: { variant: Varian
         <textarea value={evidence[field]} required={field !== 'extraEvidence'} onChange={event => setEvidence({ ...evidence, [field]: event.target.value })} />
       </label>)}
       <label>{tr('Evidence expiry date')}<input type="date" value={evidence.expiresOn} onChange={event => setEvidence({ ...evidence, expiresOn: event.target.value })} /></label>
-      <Button type="submit">{admin.evidence}</Button>
+      <Button type="submit" loading={busy}>{admin.evidence}</Button>
     </form>
     {role === 'owner' && record && <>
       <dl>{(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field =>
         <div key={field}><dt>{tr(evidenceLabels[field])}</dt><dd>{record[field]}</dd></div>)}</dl>
       <div className="row">
-        <Button type="button" onClick={() => review('approved')} disabled={record.current}>{admin.approve}</Button>
-        <Button type="button" className="secondary" onClick={() => review('rejected')}>{admin.reject}</Button>
+        <Button type="button" onClick={() => review('approved')} disabled={busy || record.current}>{admin.approve}</Button>
+        <Button type="button" className="secondary" onClick={() => review('rejected')} disabled={busy}>{admin.reject}</Button>
       </div>
     </>}
-    <p role="status">{message}</p>
+    {message && <p role="alert" className="error">{message}</p>}
   </section>
 }
 
@@ -266,11 +274,6 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     }
   }, [dirty])
 
-  async function load(slug: string) {
-    const saved = await request<Entry>('/products/' + encodeURIComponent(slug))
-    setPersisted(saved)
-    setEntry(saved)
-  }
   function update(patch: Partial<EditProduct> | ((product: EditProduct) => Partial<EditProduct>)) {
     setDirty(true)
     setCreationIssues({})
@@ -310,18 +313,14 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       setEntry(saved)
       setPersisted(saved)
       setDirty(false)
-      if (isNew) {
-        notify(tr('Product added successfully.'))
-        router.replace('/admin/products')
-      } else {
-        setNotice(admin.saved)
-        router.refresh()
-      }
+      notify(isNew ? tr('Product added successfully.') : admin.saved)
+      router.replace(heading?.backHref ?? '/admin/products')
     } catch (error) {
       setFailed(true)
       setFieldIssues(error instanceof AdminRequestError ? error.fieldIssues : [])
       setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
-    } finally { setBusy(false) }
+      setBusy(false)
+    }
   }
   async function removeSavedVariant(id: string) {
     if (!entry || busy || dirty || pendingUploads) throw new Error('CATALOG_VERSION_CONFLICT')
@@ -350,7 +349,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
       })
       setEntry(apply)
       setPersisted(apply)
-      setNotice(approved ? tr('Vitamin C evidence approved.') : tr('Vitamin C approval withdrawn.'))
+      notify(approved ? tr('Vitamin C evidence approved.') : tr('Vitamin C approval withdrawn.'))
     } catch (error) {
       setFailed(true)
       setNotice(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
@@ -409,7 +408,7 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     {product.variants.length === 0 && <p className="panel">{tr('Add and save an inactive option before submitting evidence.')}</p>}
     {persisted?.product.variants.map(variant => {
       const record = entry.verification?.find(item => item.variantId === variant.id)
-      return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} reload={() => load(product.slug)} />
+      return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} />
     })}
   </div>
   if ((isNew && entry.version === 0) || area === 'editor') {

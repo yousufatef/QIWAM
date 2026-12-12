@@ -8,6 +8,7 @@ import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '@/components/shared/spinner'
 import { Pagination } from './pagination'
+import { useStoreActionToast } from '@/components/store/action-feedback'
 
 type Result = { items: Array<{ slug: string; version: number }>; dryRun: boolean }
 
@@ -16,6 +17,7 @@ export function CatalogCsv() {
   const copy = useAdminCopy().records
   const tr = useAdminText()
   const router = useRouter()
+  const notify = useStoreActionToast()
   const [csv, setCsv] = useState('')
   const [result, setResult] = useState<Result>()
   const [message, setMessage] = useState('')
@@ -42,7 +44,7 @@ export function CatalogCsv() {
       setPreviewPage(1)
       if (dryRun) setMessage(`${tr('Preview valid for')} ${response.items.length} ${tr('products. Review before applying.')}`)
       else {
-        setMessage(`${tr('CSV import complete')} ${response.items.length} ${tr('products.')}`)
+        notify(`${tr('CSV import complete')} ${response.items.length} ${tr('products.')}`)
         setCsv('')
         router.refresh()
       }

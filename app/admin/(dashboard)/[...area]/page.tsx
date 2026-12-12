@@ -14,7 +14,7 @@ import { CatalogError } from '@/server/shared/errors'
 import type { Image } from '@/lib/catalog/types'
 
 export default async function AdminAreaPage({ params, searchParams }: {
-  params: Promise<{ area: string[] }>; searchParams: Promise<{ template?: string | string[]; variant?: string }>;
+  params: Promise<{ area: string[] }>; searchParams: Promise<{ template?: string | string[]; variant?: string; from?: string }>;
 }) {
   const actor = await requireAdmin()
   const segments = (await params).area
@@ -84,7 +84,7 @@ export default async function AdminAreaPage({ params, searchParams }: {
     : (brand.active || brand.slug === entry?.product.brand) && !neonDemoBrand(brand.slug))
   const heading = entry ? localized(entry.product.title, locale) || title : creating ? copy.newProduct : title
   const editorHeading = editor ? {
-    title: heading, description, backHref: '/admin/' + area, backLabel: copy.back,
+    title: heading, description, backHref: query?.from === 'inventory' ? '/admin/inventory' : '/admin/products', backLabel: copy.back,
     cancelLabel: adminCopy[locale].shell.cancel,
   } : undefined
   return <div className={code ? 'stack admin-fullscreen' : 'stack'}>

@@ -42,31 +42,23 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
   const category = area === 'categories' && code ? context.categories[code] : undefined
   const defaultType = row.defaultType && Object.hasOwn(category?.types ?? {}, row.defaultType) ? row.defaultType : category?.defaultType
   const patch = (value: Partial<Row>) => setRow(current => ({ ...current, ...value }))
-  const report = (reason: unknown) => setError(reason instanceof Error ? translateAdminError(locale, reason.message) : t('Request failed.', 'تعذّر تنفيذ الطلب.'))
-  const write = async (path: string, method: string, value?: unknown) => {
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await request(path, method, value)
-      setNotice(t('Saved.', 'تم الحفظ.'))
-      if (method !== 'POST') router.refresh()
-      return true
-    } catch (reason) {
-      report(reason)
-      return false
-    } finally { setBusy(false) }
-  }
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (busy || uploading) return
     const payload = attribute
       ? { ...row.definition, label: row.label, code: row.code, preserveValues: !creating }
       : brand ? { slug: row.slug, name: row.label, description: row.intro, country: row.country || undefined, logoImage: row.image, active: row.active }
         : { code: row.code, slug: row.slug, label: row.label, intro: row.intro, image: row.image,
           department: area === 'categories' ? row.department : undefined, defaultType, active: row.active, sortOrder: row.sortOrder }
-    if (await write(creating ? route : route + '/' + encodeURIComponent(code!), creating ? 'POST' : 'PATCH', payload) && creating) {
-      notify(t('Record added successfully.', 'تمت إضافة السجل بنجاح.'))
+    setBusy(true)
+    setError('')
+    try {
+      await request(creating ? route : route + '/' + encodeURIComponent(code!), creating ? 'POST' : 'PATCH', payload)
+      notify(creating ? t('Record added successfully.', 'تمت إضافة السجل بنجاح.') : t('Changes saved successfully.', 'تم حفظ التعديلات بنجاح.'))
       router.replace('/admin' + route)
+    } catch (reason) {
+      setError(reason instanceof Error ? translateAdminError(locale, reason.message) : t('Request failed.', 'تعذّر تنفيذ الطلب.'))
+      setBusy(false)
     }
   }
   if (!creating && !code) {
@@ -216,24 +208,27 @@ function NamedRecords({ kind, title, values, canEdit, apply, staged = false, usa
 }) {
   const locale = useAdminLocale()
   const t = useCatalogText()
+  const notify = useStoreActionToast()
   const [editing, setEditing] = useState<(Named & { create: boolean })>()
   const [notice, setNotice] = useState('')
   const rows = Object.entries(values).map(([code, label]) => ({ code, label }))
-  const feedback = (deleting: boolean) => setNotice(staged
-    ? t('Save the attribute definition to apply these changes.', 'احفظ تعريف السمة لتطبيق هذه التغييرات.')
-    : deleting ? t('Deleted.', 'تم الحذف.') : t('Saved.', 'تم الحفظ.'))
+  const stagedNotice = t('Save the attribute definition to apply these changes.', 'احفظ تعريف السمة لتطبيق هذه التغييرات.')
   return <CatalogSection title={title} create={canEdit ? () => setEditing({ code: '', label: emptyCopy, create: true }) : undefined}>
     {notice && <p role="status">{notice}</p>}
     <CatalogTable title={title} rows={rows} identify={row => row.code} name={row => localized(row.label, locale)}
       headers={[t('Code', 'الرمز')]} cells={row => [<bdi key="code">{row.code}</bdi>]}
       filter={(row, needle) => [row.code, row.label.ar, row.label.en].some(text => text.toLocaleLowerCase().includes(needle))}
       actions={row => <CatalogActions kind={kind} name={localized(row.label, locale)} edit={canEdit ? () => setEditing({ ...row, create: false }) : undefined}
-        remove={canEdit ? () => apply(row.code, null, false) : undefined} onDeleted={() => feedback(true)}
+        remove={canEdit ? () => apply(row.code, null, false) : undefined} onDeleted={() => setNotice(staged ? stagedNotice : t('Deleted.', 'تم الحذف.'))}
         related={usage[row.code] !== undefined ? t('Linked records', 'السجلات المرتبطة') + ' (' + usage[row.code] + ')' : undefined}
         details={<CatalogDetails fields={[[t('Code', 'الرمز'), <bdi key="code">{row.code}</bdi>], [t('English label', 'التسمية بالإنجليزية'), row.label.en],
           [t('Arabic label', 'التسمية بالعربية'), row.label.ar]]} />} />} />
     {editing && <EditRecordDialog title={editing.create ? t('Create', 'إنشاء') : t('Edit', 'تعديل')} close={() => setEditing(undefined)}
-      save={async () => { await apply(editing.code, editing.label, editing.create); feedback(false) }}>
+      save={async () => {
+        await apply(editing.code, editing.label, editing.create)
+        if (staged) setNotice(stagedNotice)
+        else notify(editing.create ? t('Record added successfully.', 'تمت إضافة السجل بنجاح.') : t('Changes saved successfully.', 'تم حفظ التعديلات بنجاح.'))
+      }}>
       <label>{t('Code', 'الرمز')}<input dir="ltr" required readOnly={!editing.create} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={editing.code}
         onChange={event => setEditing({ ...editing, code: event.target.value })} /></label>
       <Bilingual label={t('Label', 'التسمية')} required value={editing.label} onChange={label => setEditing({ ...editing, label })} />
@@ -247,6 +242,7 @@ function CategoryDetails({ code, category, attributes, canEdit, usage }: {
   const locale = useAdminLocale()
   const t = useCatalogText()
   const router = useRouter()
+  const notify = useStoreActionToast()
   const [assignment, setAssignment] = useState<(AttributeAssignment & { create: boolean })>()
   const [notice, setNotice] = useState('')
   const base = '/categories/' + encodeURIComponent(code)
@@ -282,7 +278,7 @@ function CategoryDetails({ code, category, attributes, canEdit, usage }: {
         close={() => setAssignment(undefined)} save={async () => {
           const { create, ...data } = assignment
           await request(create ? assignmentRoute : assignmentPath(data), create ? 'POST' : 'PATCH', data)
-          setNotice(t('Saved.', 'تم الحفظ.'))
+          notify(create ? t('Record added successfully.', 'تمت إضافة السجل بنجاح.') : t('Changes saved successfully.', 'تم حفظ التعديلات بنجاح.'))
           router.refresh()
         }}>
         <label>{t('Attribute', 'السمة')}<select required disabled={!assignment.create} value={assignment.attribute}
