@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { publicationReadiness } from '../lib/catalog/readiness'
+import { neonFixture } from '../config/demo'
 import type { Product } from '../lib/catalog/types'
 
 const product: Product = {
@@ -32,5 +33,12 @@ describe('commercial publication readiness', () => {
     expect(result.ready).toBe(false)
     expect(result.checks.find(check => check.key === 'Demo fixtures are not approved for commercial publication')?.ready).toBe(false)
     expect(demo.active).toBe(true)
+  })
+
+  it('distinguishes owner-managed SKU text from persisted fixture identity', () => {
+    const variant = { ...product.variants[0], sku: 'DEMO-DESIGN-100' }
+    expect(publicationReadiness({ ...product, variants: [variant] }, ['skinType'], ['brand-a']).ready).toBe(true)
+    const tagged: Product = { ...product, variants: [{ ...variant, demoFixture: neonFixture }] }
+    expect(publicationReadiness(tagged, ['skinType'], ['brand-a']).ready).toBe(false)
   })
 })

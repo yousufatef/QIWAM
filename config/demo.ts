@@ -4,7 +4,6 @@ export const demoBrandSlug = 'qawam-demo'
 export const demoSkuPrefix = 'DEMO-'
 export const neonFixture = 'neon-development-v1'
 export const neonDemoSkuPrefix = 'DEMO-NEON-'
-export const demoSku = (sku: string) => sku.trim().toUpperCase().startsWith(demoSkuPrefix)
 const checkoutProjectId = 'prj_0OCuUOXPagYy05QSAlnkpnqbmuiV'
 
 const development = () => process.env.NODE_ENV === 'development' && !process.env.VERCEL

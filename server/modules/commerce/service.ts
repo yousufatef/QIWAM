@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, or, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { governorates } from '../../../config/delivery'
-import { demoBrandSlug, demoPin, demoSku, neonDemoBrand, neonDemoEnabled, neonDemoSkuPrefix, neonFixture, orderPlacementQuoteOnly, previewOrdersEnabled, previewOrdersRequested, productionCheckout, productionOrdersEnabled, vercelPreview } from '../../../config/demo'
+import { demoPin, neonDemoEnabled, neonDemoSkuPrefix, neonFixture, orderPlacementQuoteOnly, previewOrdersEnabled, previewOrdersRequested, productionOrdersEnabled, vercelPreview } from '../../../config/demo'
 import { variantLabel } from '../../../lib/catalog/copy'
 import { courierHandoffReady, egyptPhone, eligiblePromo, statuses, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type Status, type TrackingView } from '../../../lib/commerce'
 import type { Actor } from '../../../lib/catalog/types'
@@ -52,12 +52,8 @@ async function makeQuote(tx: Transaction, input: QuoteInput, lock: boolean) {
     .orderBy(asc(catalogVariants.id)).for('update') : []
   const products = await eligibleCatalog(tx, { variantIds: ids })
   const byId = new Map(products.flatMap(product => product.variants.map(variant => [variant.id, { product, variant }] as const)))
-  const commercial = productionOrdersEnabled()
   const failures = ids.filter(id => {
-    const item = byId.get(id)
-    if (commercial && item && (demoSku(item.variant.sku) || item.variant.demoFixture || item.product.demoFixture ||
-      item.product.brand === demoBrandSlug || neonDemoBrand(item.product.brand) || item.variant.price <= 0)) return true
-    const stock = item?.variant.stock
+    const stock = byId.get(id)?.variant.stock
     return stock === undefined || (stock !== null && stock < (quantities.get(id) ?? 0))
   })
   if (failures.length) throw new CatalogError(409, 'OUT_OF_STOCK', failures)
@@ -169,8 +165,7 @@ export async function placeOrder(key: string, input: PlaceInput) {
 
     await lockCatalog(tx)
     const { quote, locked, promo } = await makeQuote(tx, input, true)
-    if (locked.some(variant => (variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix) ||
-      (productionCheckout() && demoSku(variant.sku))) &&
+    if (locked.some(variant => (variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix)) &&
       !(allowNeonFixtures && variant.payload.demoFixture === neonFixture && variant.sku.startsWith(neonDemoSkuPrefix)))) {
       throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
     }

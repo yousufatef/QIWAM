@@ -1,4 +1,4 @@
-import { demoBrandSlug, demoSkuPrefix, neonDemoSkuPrefix, neonFixture } from '../../config/demo'
+import { demoBrandSlug, neonDemoBrand, neonDemoSkuPrefix } from '../../config/demo'
 import { validateProduct, wellness } from './rules'
 import type { CatalogContext, Product } from './types'
 
@@ -7,8 +7,8 @@ export type ReadinessCheck = { key: string; ready: boolean }
 export function publicationReadiness(product: Product, optional: readonly string[], knownBrands: readonly string[], approvals: readonly { variantId: string; current: boolean }[] = [], context?: CatalogContext) {
   const images = [...product.images, ...product.variants.flatMap(variant => variant.images)]
   const activeVariants = product.variants.filter(variant => variant.active)
-  const demo = product.demoFixture === neonFixture || product.brand === demoBrandSlug ||
-    product.variants.some(variant => variant.sku.startsWith(demoSkuPrefix) || variant.sku.startsWith(neonDemoSkuPrefix))
+  const demo = Boolean(product.demoFixture) || product.brand === demoBrandSlug || neonDemoBrand(product.brand) ||
+    product.variants.some(variant => variant.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix))
   const categoryProblems = validateProduct(product, optional, true, context)
     .filter(problem => !['PRODUCT_TITLE_REQUIRED', 'NO_ACTIVE_VARIANTS'].includes(problem))
   const checks: ReadinessCheck[] = [

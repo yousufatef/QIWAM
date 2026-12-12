@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { courierHandoffReady, egyptPhone, eligiblePromo, quotePriceChanged, totals, transitions, type Promo } from '../lib/commerce'
 import { governorates } from '../config/delivery'
 import { customerInput, quoteInput } from '../server/modules/commerce/schemas'
-import { demoPin, demoSku, orderPlacementQuoteOnly, previewOrdersEnabled, productionOrdersEnabled } from '../config/demo'
+import { demoPin, orderPlacementQuoteOnly, previewOrdersEnabled, productionOrdersEnabled } from '../config/demo'
 import { checkoutQuoteOnly, orderTargetMatches, requireOrderPlacement } from '../server/modules/commerce/service'
 
 afterEach(() => vi.unstubAllEnvs())
@@ -82,12 +82,6 @@ describe('commercial COD', () => {
     vi.stubEnv('VERCEL_PROJECT_ID', 'prj_0OCuUOXPagYy05QSAlnkpnqbmuiV')
     vi.stubEnv('VERCEL', undefined)
     expect(await checkoutQuoteOnly()).toBe(true)
-  })
-
-  it('identifies both reserved demo SKU families regardless of casing', () => {
-    expect(demoSku('DEMO-LOCAL')).toBe(true)
-    expect(demoSku(' demo-neon-fixture ')).toBe(true)
-    expect(demoSku('SHOP-100')).toBe(false)
   })
 })
 

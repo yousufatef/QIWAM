@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import site from '../server/app'
 import { SITE } from '../config/site'
+import { neonFixture } from '../config/demo'
 import { database } from '../server/db'
 import { commerceOrders, commercePromos, deliveryZones } from '../server/db/commerce-schema'
 import { adminUsers, catalogProducts, catalogVariants } from '../server/db/schema'
@@ -122,6 +123,45 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect((await api(statusPath, { from: 'pending', to: 'confirmed' }, { cookie: staffCookie })).status).toBe(403)
     expect((await api(statusPath, { from: 'pending', to: 'confirmed' }, { cookie: staffCookie, csrf: true })).status).toBe(200)
     expect(await feed(ownerCookie, before.cursor)).toEqual({ ...received, pending: before.pending })
+  })
+
+  it('sells an ordinary owner-published option at the Admin-configured rate for its delivery zone', async () => {
+    const id = randomUUID()
+    const variant = { id, sku: 'DEMO-DESIGN-' + run, pack: { amount: 250, unit: 'mL' },
+      price: 250, compareAt: 300, stock: 2, images: [], sortOrder: 0, active: true } satisfies Product['variants'][number]
+    const product: Product = {
+      id: randomUUID(), slug: 'owner-cod-' + run, category: 'shampoo', type: 'everyday-shampoo',
+      title: { en: 'Owner-managed shampoo', ar: 'شامبو' }, description: { en: 'Owner-entered description', ar: 'وصف الشامبو' },
+      images: [{ url: 'https://example.test/shampoo.png', alt: { en: 'Shampoo bottle', ar: 'زجاجة شامبو' } }],
+      goals: [], attributes: {}, facts: [], featured: false, imported: false, sortOrder: 0,
+      active: true, createdAt: new Date().toISOString(), variants: [variant],
+    }
+    const admin = { method: 'PUT', cookie: ownerCookie, csrf: true }
+    const published = await api('/admin/products', { product, version: 0 }, admin)
+    expect(published.status).toBe(200)
+    await expect(published.json()).resolves.toMatchObject({ product: { active: true,
+      variants: [{ id, sku: variant.sku, price: 250, compareAt: 300, stock: 2 }] } })
+    expect((await api('/admin/delivery', { code: 'luxor', fee: 85, daysMin: 3, daysMax: 6, active: true }, admin)).status).toBe(200)
+    const selection = { ...orderInput(id), zone: 'luxor' }
+    const quoted = await api('/quote', selection)
+    expect(quoted.status).toBe(200)
+    const quote = await quoted.json() as QuoteView
+    expect(quote).toMatchObject({ zone: { code: 'luxor', daysMin: 3, daysMax: 6 }, deliveryFee: 85, total: 335 })
+    const placed = await api('/orders', { ...selection, locale: 'en', customer: input, fingerprint: quote.fingerprint }, { key: randomUUID() })
+    expect(placed.status).toBe(200)
+    await expect(placed.json()).resolves.toMatchObject({ number: expect.stringMatching(/^QW-/), total: 335 })
+    expect(await stock(id)).toBe(1)
+  })
+
+  it('excludes a tagged fixture even when its SKU uses ordinary catalog text', async () => {
+    const { id } = await seed(2)
+    const [variant] = await database().select().from(catalogVariants).where(eq(catalogVariants.id, id))
+    await database().update(catalogVariants).set({ payload: { ...variant.payload, demoFixture: neonFixture } })
+      .where(eq(catalogVariants.id, id))
+    const result = await api('/quote', orderInput(id))
+    expect(result.status).toBe(409)
+    await expect(result.json()).resolves.toMatchObject({ error: { code: 'OUT_OF_STOCK' } })
+    expect(await stock(id)).toBe(2)
   })
 
   it('places a bilingual COD order, replays concurrent duplicate submissions, snapshots prices, protects tracking, and restores once', async () => {
