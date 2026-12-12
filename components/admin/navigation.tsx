@@ -10,6 +10,7 @@ import { admin as englishAdmin, request } from './shared'
 import { Button } from '@/components/shared/button'
 import { StoreIcon, type IconName } from '@/components/store/icons'
 import { StoreActionFeedbackProvider } from '@/components/store/action-feedback'
+import { OrderNotificationBadge, OrderNotificationsProvider, OrderNotificationToast } from './order-notifications'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; setLocale: (locale: AdminLocale) => void }>({ locale: 'en', setLocale: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -50,6 +51,12 @@ export function AdminPreferencesProvider({ initialLocale = 'en', children }: { i
 }
 
 export function useAdminLocale() { return useContext(AdminLocaleContext).locale }
+export function AdminOrderNotifications({ actorId, children }: { actorId: string; children: ReactNode }) {
+  const locale = useAdminLocale()
+  return <OrderNotificationsProvider key={actorId} actorId={actorId}>
+    {children}<OrderNotificationToast locale={locale} />
+  </OrderNotificationsProvider>
+}
 export function useAdminCopy() { return adminCopy[useAdminLocale()] }
 export function useAdminText() {
   const locale = useAdminLocale()
@@ -85,6 +92,7 @@ export function AdminNavigation({ role, onNavigate }: { role: Role; onNavigate?:
     return <Link key={key} href={key === 'overview' ? '/admin' : '/admin/' + key}
       aria-current={active ? 'page' : undefined} onNavigate={onNavigate}>
       <StoreIcon name={icon} /><span>{copy[key]}</span>
+      {key === 'orders' && <OrderNotificationBadge locale={locale} />}
     </Link>
   }
 
@@ -154,7 +162,7 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
       <Button type="button" variant="secondary" className="admin-mobile-navigation-trigger"
         aria-label={copy.openNavigation} aria-haspopup="dialog" aria-expanded={open} aria-controls={id}
         onClick={() => setOpen(true)}>
-        <StoreIcon name="menu" />
+        <StoreIcon name="menu" /><OrderNotificationBadge locale={locale} />
       </Button>
       <Link className="admin-mobile-wordmark" href="/admin" aria-label={copy.overview}>
         <Image src={locale === 'ar' ? '/brand/Qiwam-Arabic-Dark.svg' : '/brand/Qiwam-English-Dark.svg'} alt="" width={144} height={48} />

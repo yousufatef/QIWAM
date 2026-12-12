@@ -178,7 +178,7 @@ export function Checkout({ locale, zones, quoteOnly = false }: { locale: Locale;
         <div className="stack">
           <fieldset className="stack checkout-section" disabled={Boolean(busy)}><legend><span>1</span>{t.contact}</legend>
             <FormField label={t.name} required disabled={Boolean(busy)} error={fieldError('customerName')}><FormControl><input name="customerName" autoComplete="name" minLength={2} maxLength={80} /></FormControl></FormField>
-            <FormField label={t.phone} required disabled={Boolean(busy)} dir="ltr" description={locale === 'ar' ? 'سنرسل تأكيد طلبك إلى هذا الرقم عبر واتساب' : "We'll send your order confirmation to this number on WhatsApp"} error={fieldError('phone')}><FormControl><input name="phone" autoComplete="tel-national" type="tel" inputMode="numeric" maxLength={40} /></FormControl></FormField>
+            <FormField label={t.phone} required disabled={Boolean(busy)} dir="ltr" description={t.phoneHint} error={fieldError('phone')}><FormControl><input name="phone" autoComplete="tel-national" type="tel" inputMode="numeric" maxLength={40} /></FormControl></FormField>
             <FormField label={t.email} optionalLabel={t.optional} disabled={Boolean(busy)} dir="ltr" error={fieldError('email')}><FormControl><input name="email" autoComplete="email" type="email" maxLength={254} /></FormControl></FormField>
           </fieldset>
           <fieldset className="stack checkout-section" disabled={Boolean(busy)}><legend><span>2</span>{t.delivery}</legend>

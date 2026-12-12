@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { vercelPreview } from '../../../config/demo'
 import { and, asc, desc, eq, isNull, lte, or, sql } from 'drizzle-orm'
 import { database } from '../../db'
 import { commerceEmailOutbox, commerceOrderItems, commerceOrders } from '../../db/commerce-schema'
@@ -22,7 +23,7 @@ export async function enqueueStatusEmail(tx: Tx, order: typeof commerceOrders.$i
 }
 
 export async function dispatchEmailOutbox(limit = 10) {
-  const readiness = emailReadiness()
+  const readiness = vercelPreview() ? 'disabled' : emailReadiness()
   if (readiness !== 'ready') return { readiness, claimed: 0, sent: 0, failed: 0, deferred: 0 }
   const now = new Date()
   const retryDeadline = new Date(now.getTime() - 23 * 60 * 60_000)

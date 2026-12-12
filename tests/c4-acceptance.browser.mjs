@@ -2,10 +2,16 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 
-const origin = 'http://127.0.0.1:3188'
-const cdpPort = process.argv[2] ?? '9342'
+const [cdpPort, appPort, fixtureId] = process.argv.slice(2)
+assert.match(cdpPort ?? '', /^\d{1,5}$/)
+assert.match(appPort ?? '', /^\d{1,5}$/)
+assert.match(fixtureId ?? '', /^[\da-f-]{36}$/)
+const origin = 'http://127.0.0.1:' + appPort
 const ownerPassword = process.env.A12_OWNER_PASSWORD
+const staffPassword = process.env.A12_STAFF_PASSWORD
+const shampooSku = 'DEMO-EVERYDAY-SHAMPOO'
 assert.ok(ownerPassword, 'The isolated Owner test password is required.')
+assert.ok(staffPassword, 'The isolated Staff test password is required.')
 
 async function api(path, body, headers = {}) {
   const response = await fetch(origin + '/api' + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) })
@@ -13,12 +19,15 @@ async function api(path, body, headers = {}) {
   assert.equal(response.ok, true, `${path} failed (${response.status}): ${JSON.stringify(value)}`)
   return value
 }
+
+const fixtureCatalog = await api('/products')
+assert.ok(fixtureCatalog.items.some(({ product }) => product.variants.some(variant =>
+  variant.id === fixtureId && variant.sku === 'DEMO-C4-SHAMPOO-LARGE')), 'The browser target did not expose this run’s isolated fixture.')
+
 async function placeDemoOrder(name) {
   const { items } = await api('/products')
-  const listing = items.find(item => item.product.slug === 'everyday-shampoo' && item.product.variants.some(variant => variant.active && variant.stock > 0 && !variant.sku.startsWith('DEMO-NEON-')))
-  const product = listing?.product
-  assert.ok(product, 'The active demo shampoo and synthetic SKU were not available.')
-  const variant = product.variants.find(item => item.active && item.stock > 0 && !item.sku.startsWith('DEMO-NEON-'))
+  const variant = items.find(item => item.product.slug === 'everyday-shampoo')?.product.variants.find(item => item.sku === shampooSku)
+  assert.ok(variant?.active && variant.stock > 0, 'The active demo shampoo and synthetic SKU were not available.')
   const zone = (await api('/delivery-zones')).find(item => item.code === 'cairo')
   assert.ok(zone, 'The isolated demo database must have its seeded Cairo delivery zone.')
   const lines = [{ id: variant.id, qty: 1 }]
@@ -28,22 +37,31 @@ async function placeDemoOrder(name) {
 }
 
 const target = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: 'PUT' }).then(response => response.json())
-const socket = new WebSocket(target.webSocketDebuggerUrl)
-const pending = new Map()
-let requestId = 0
-socket.onmessage = event => {
-  const message = JSON.parse(event.data)
-  const handlers = pending.get(message.id)
-  if (!handlers) return
-  pending.delete(message.id)
-  if (message.error) handlers.reject(Error(message.error.message))
-  else handlers.resolve(message.result)
+function connect(url) {
+  const socket = new WebSocket(url)
+  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
+  const pending = new Map()
+  let requestId = 0
+  socket.onmessage = event => {
+    const message = JSON.parse(event.data)
+    const handlers = pending.get(message.id)
+    if (!handlers) return
+    pending.delete(message.id)
+    if (message.error) handlers.reject(Error(message.error.message))
+    else handlers.resolve(message.result)
+  }
+  return { socket, async send(method, params = {}, sessionId) {
+    await ready
+    return new Promise((resolve, reject) => {
+      const id = ++requestId
+      pending.set(id, { resolve, reject })
+      socket.send(JSON.stringify({ id, method, params, sessionId }))
+    })
+  } }
 }
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++requestId
-  pending.set(id, { resolve, reject })
-  socket.send(JSON.stringify({ id, method, params }))
-})
+const { socket, send } = connect(target.webSocketDebuggerUrl)
+const { webSocketDebuggerUrl } = await fetch(`http://127.0.0.1:${cdpPort}/json/version`).then(response => response.json())
+const browser = connect(webSocketDebuggerUrl)
 async function evaluate(expression) {
   const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
   if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? 'Browser evaluation failed')
@@ -59,13 +77,20 @@ async function wait(expression, description, timeout = 20000) {
     buttons:[...document.querySelectorAll('button')].map(button=>button.textContent.trim()).filter(Boolean), body:document.body?.innerText?.slice(-400) })`).catch(() => ''))
 }
 async function navigate(path) {
-  await send('Page.navigate', { url: origin + path })
-  await wait(`location.pathname === ${JSON.stringify(path)}`, 'Route did not load: ' + path)
-  await wait(`Object.keys(document.querySelector('form') || {}).some(key => key.startsWith('__reactProps')) ||
-    Object.keys(document.querySelector('.admin-sidebar nav') || {}).some(key => key.startsWith('__reactProps'))`, 'React did not hydrate the route: ' + path)
-  if (/^\/admin\/orders\/QW-[A-F0-9]{16}$/.test(path)) {
-    await wait(`(() => {const button=document.querySelector('.order-actions button'); return button && Object.keys(button).some(key=>key.startsWith('__reactProps'));})()`,
-      'Order actions did not hydrate: ' + path)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await send('Page.navigate', { url: origin + path })
+      await wait(`location.pathname === ${JSON.stringify(path)}`, 'Route did not load: ' + path)
+      const ready = /^\/admin\/orders\/QW-[A-F0-9]{16}$/.test(path)
+        ? `Object.keys(document.querySelector('.order-actions button') || {}).some(key => key.startsWith('__reactProps'))`
+        : `Object.keys(document.querySelector('form') || {}).some(key => key.startsWith('__reactProps')) ||
+          Object.keys(document.querySelector('.admin-sidebar nav') || {}).some(key => key.startsWith('__reactProps'))`
+      await wait(ready, 'React did not hydrate the route: ' + path)
+      return
+    } catch (error) {
+      if (attempt) throw error
+      await send('Page.stopLoading')
+    }
   }
 }
 async function login() {
@@ -90,25 +115,194 @@ async function transition(label, status) {
   await wait(`location.pathname.startsWith('/admin/orders/') && document.querySelector('.admin-page-heading .admin-chip')?.textContent.trim() === ${JSON.stringify(status)}`, 'Order did not transition to ' + status)
 }
 
+async function isolatedPage(width) {
+  const { browserContextId } = await browser.send('Target.createBrowserContext')
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId })
+  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true })
+  const call = (method, params) => browser.send(method, params, sessionId)
+  await call('Page.enable')
+  await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 })
+  return { call, close: () => browser.send('Target.disposeBrowserContext', { browserContextId }) }
+}
+
+async function runIn(call, expression) {
+  const { result, exceptionDetails } = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  if (exceptionDetails) throw Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+  return result.value
+}
+
+async function until(call, expression, reason, timeout = 24000) {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    if (await runIn(call, `Boolean(${expression})`).catch(() => false)) return
+    await pause(150)
+  }
+  const details = await runIn(call, `({ url: location.href, notices: window.acceptanceNotices, chimes: window.acceptanceChimes,
+    body: document.body?.innerText?.slice(-450) })`)
+  throw Error(reason + ': ' + JSON.stringify(details))
+}
+
+async function open(call, path, element) {
+  await call('Page.navigate', { url: origin + path })
+  await until(call, `location.pathname === ${JSON.stringify(path.split('?')[0])} && document.querySelector(${JSON.stringify(element)})`, 'Missing ' + element)
+}
+
+async function fill(call, name, value) {
+  await runIn(call, `(() => {
+    const field = document.querySelector(${JSON.stringify(`[name="${name}"]`)})
+    const prototype = Object.getPrototypeOf(field)
+    Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, ${JSON.stringify(value)})
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+}
+
+async function checkout(locale, sku) {
+  const prefix = locale === 'ar' ? '/ar' : ''
+  const page = await isolatedPage(locale === 'ar' ? 390 : 1440)
+  const { call } = page
+  try {
+    const product = prefix + '/products/everyday-shampoo?v=' + sku
+    await open(call, product, '.product-purchase .purchase-add')
+    await until(call, `Object.keys(document.querySelector('.product-purchase .purchase-add')).some(key => key.startsWith('__reactProps'))`, 'Product purchase did not hydrate')
+    await runIn(call, `document.querySelector('.product-purchase .purchase-add').click()`)
+    await until(call, `document.querySelector('.purchase-feedback button, .purchase-feedback a')`, 'Selected SKU did not enter the bag')
+    await open(call, prefix + '/bag', '.bag-line')
+    await until(call, `document.querySelector('.bag-line a[href*="${sku}"]') && document.querySelector('.bag-quantity output')?.textContent === '1'`, 'Bag did not persist the selected SKU')
+    await until(call, `Object.keys(document.querySelector('.bag-quantity button:last-child')).some(key => key.startsWith('__reactProps'))`, 'Bag controls did not hydrate')
+    await runIn(call, `document.querySelector('.bag-quantity button:last-child').click()`)
+    await until(call, `document.querySelector('.bag-quantity output')?.textContent === '2'`, 'Bag quantity did not update')
+    await open(call, prefix + '/checkout', '.checkout-layout')
+    assert.equal(await runIn(call, 'document.documentElement.dir'), locale === 'ar' ? 'rtl' : 'ltr')
+    assert.equal(await runIn(call, 'document.documentElement.scrollWidth <= innerWidth + 1'), true)
+    const phone = locale === 'ar' ? '٠١٠١٢٣٤٥٦٧٨' : '01012345678'
+    const customer = { customerName: 'C4 Browser Buyer ' + locale, phone, city: 'Cairo', address: '123 Synthetic Street' }
+    for (const [name, value] of Object.entries(customer)) await fill(call, name, value)
+    await fill(call, 'zone', 'cairo')
+    await runIn(call, `document.querySelector('.checkout-promo').open = true`)
+    await fill(call, 'promo', 'C4BROWSER')
+    await until(call, `document.querySelector('.checkout-summary button[type=submit]:enabled')`, 'Checkout did not show a current reviewed quote')
+    await runIn(call, `document.querySelector('.checkout-layout').requestSubmit()`)
+    await until(call, `location.pathname === '${prefix}/checkout/success' && document.querySelector('.tracking-heading')`, 'COD success page did not load')
+    const number = await runIn(call, 'new URL(location.href).searchParams.get("n")')
+    assert.match(number, /^QW-[A-F0-9]{16}$/)
+    await runIn(call, `sessionStorage.clear()`)
+    await open(call, prefix + '/track/' + number, '.tracking-lookup')
+    await fill(call, 'phone', phone)
+    await runIn(call, `document.querySelector('.tracking-lookup').requestSubmit()`)
+    await until(call, `document.querySelector('.order-timeline li') && document.querySelector('.tracking-heading').innerText.includes('${number}')`, 'Guest phone-plus-number recovery did not load the timeline')
+    const copy = await runIn(call, `document.querySelector('.commerce-page').innerText`)
+    assert.ok(!copy.includes(customer.customerName) && !copy.includes(customer.address))
+    const { token } = await api('/orders/track', { number, phone })
+    const snapshot = await api('/orders/tracking', { number, token })
+    assert.equal(snapshot.discount, 50)
+    assert.equal(snapshot.deliveryFee, locale === 'ar' ? 0 : 65)
+    assert.equal(snapshot.lines[0].qty, 2)
+    return number
+  } finally { await page.close() }
+}
+
+const observeAlerts = `(() => {
+  let away = false
+  Object.defineProperty(document, 'hidden', { get: () => away })
+  document.addEventListener('visibilitychange', event => { if (event.isTrusted) event.stopImmediatePropagation() }, true)
+  window.acceptanceAway = value => { away = value; document.dispatchEvent(new Event('visibilitychange')) }
+  window.acceptanceChimes = 0
+  window.acceptanceNotices = 0
+  let showingNotice = false
+  new MutationObserver(() => {
+    const showing = Boolean(document.querySelector('.admin-order-notification-toast')?.textContent)
+    if (showing && !showingNotice) window.acceptanceNotices++
+    showingNotice = showing
+  }).observe(document, { childList: true, subtree: true, characterData: true })
+  const create = AudioContext.prototype.createOscillator
+  AudioContext.prototype.createOscillator = function () { window.acceptanceChimes++; return create.call(this) }
+})()`
+
+const unreadText = `document.querySelector('.admin-order-notification-counts span strong')?.textContent`
+const noticeText = `document.querySelector('.admin-order-notification-toast')?.textContent`
+const sound = `document.querySelector('.admin-order-notification-controls input')`
+const mark = `document.querySelector('.admin-order-notification-controls button')`
+
+async function notifications() {
+  const staff = await isolatedPage(390)
+  const staffCall = staff.call
+  try {
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: observeAlerts })
+    await staffCall('Page.addScriptToEvaluateOnNewDocument', { source: observeAlerts + `;
+      localStorage.setItem('qawam.admin.locale', 'ar');
+      document.cookie = 'qawam.admin.locale=ar; Path=/admin; SameSite=Lax';` })
+    await open(send, '/admin/orders', '.admin-order-notifications')
+    await until(send, `${unreadText} === '2' && window.acceptanceNotices === 0`, 'Owner did not see silent historical unread orders')
+    const rect = await evaluate(`(() => { const { x, y, width, height } = document.querySelector('h1').getBoundingClientRect(); return { x: x + width/2, y: y + height/2 }; })()`)
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...rect })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...rect })
+    await evaluate(`${mark}.click()`)
+    await until(send, `${unreadText} === '0'`, 'Owner could not mark orders read')
+
+    await open(staffCall, '/admin/login', 'form input[name=email]')
+    await until(staffCall, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`, 'Staff sign-in did not hydrate')
+    await fill(staffCall, 'email', 'staff-a12@example.test')
+    await fill(staffCall, 'password', staffPassword)
+    await runIn(staffCall, `document.querySelector('form').requestSubmit()`)
+    await until(staffCall, `location.pathname === '/admin' && document.documentElement.dir === 'rtl' && ${unreadText} === '٢'`, 'Staff did not see independent unread state in RTL')
+    assert.equal(await runIn(staffCall, 'document.documentElement.scrollWidth <= innerWidth + 1'), true)
+    assert.equal(await runIn(staffCall, `fetch('/api/admin/delivery').then(response => response.status)`), 403)
+    assert.equal(await runIn(staffCall, noticeText), '')
+    assert.equal(await runIn(staffCall, 'window.acceptanceChimes'), 0)
+    await runIn(staffCall, `${mark}.click()`)
+    await until(staffCall, `${unreadText} === '٠' && ${sound}.checked`, 'Staff could not mark orders read')
+
+    console.log('Owner and Staff alert panels ready. Running desktop English checkout.')
+    const englishOrder = await checkout('en', shampooSku)
+    await until(send, `${unreadText} === '1' && window.acceptanceNotices === 1 && window.acceptanceChimes === 1`, 'Owner did not receive exactly one live sound and notification')
+    await until(staffCall, `${unreadText} === '١' && window.acceptanceNotices === 1`, 'Staff did not receive a live visual notification without an audio-enabling gesture')
+    await until(send, `document.querySelector('.admin-order-results').innerText.includes('${englishOrder}')`, 'Open Orders queue did not refresh')
+    await pause(11000)
+    assert.equal(await evaluate('window.acceptanceChimes'), 1)
+    assert.equal(await evaluate('window.acceptanceNotices'), 1)
+    assert.equal(await evaluate(noticeText), '')
+    assert.equal(await runIn(staffCall, 'window.acceptanceChimes'), 0)
+    assert.equal(await runIn(staffCall, 'window.acceptanceNotices'), 1)
+    await runIn(staffCall, `${sound}.click()`)
+    await until(staffCall, `!${sound}.checked`, 'Staff could not disable sound')
+
+    await evaluate('window.acceptanceAway(true)')
+    console.log('First live alert verified. Running mobile Arabic checkout.')
+    const arabicOrder = await checkout('ar', 'DEMO-C4-SHAMPOO-LARGE')
+    await until(staffCall, `${unreadText} === '٢' && window.acceptanceNotices === 2`, 'Active Staff did not see the second order')
+    assert.equal(await runIn(staffCall, 'window.acceptanceChimes'), 0)
+    await evaluate('window.acceptanceAway(false)')
+    await until(send, `${unreadText} === '2' && window.acceptanceNotices === 1 && window.acceptanceChimes === 1`, 'Returning Owner did not get silent unread catch-up')
+    await open(staffCall, '/admin/orders/' + arabicOrder, '.order-actions')
+    await until(staffCall, `document.querySelector('.order-actions button') && Object.keys(document.querySelector('.order-actions button')).some(key => key.startsWith('__reactProps'))`, 'Staff order actions did not hydrate')
+    await runIn(staffCall, `document.querySelector('.admin-order-transition-actions button').click()`)
+    await until(staffCall, `document.querySelector('.admin-order-heading .admin-chip')?.textContent.includes('مؤكد')`, 'Staff could not confirm an order')
+
+    await open(send, '/admin', '.admin-order-notifications')
+    await until(send, `${unreadText} === '2' && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Reload replayed a historical notification')
+    await open(staffCall, '/admin', '.admin-order-notifications')
+    await until(staffCall, `${unreadText} === '٢' && !${sound}.checked && !${noticeText}`, 'Staff mute or unread state was lost after reload')
+    return { ownerDesktopLtr: 'passed', staffMobileRtl: 'passed', liveSound: 'once', missedOrders: 'silent unread catch-up', guestCheckout: ['en', 'ar'] }
+  } finally { await staff.close() }
+}
+
 const outcomes = []
 try {
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
   await send('Page.enable'); await send('Runtime.enable')
+  await send('Page.bringToFront')
   const delivered = await placeDemoOrder('C4 Synthetic Delivered')
+  const returned = await placeDemoOrder('C4 Synthetic Return')
   assert.match(delivered.number, /^QW-[A-F0-9]{16}$/)
   await login()
+  const alertResults = await notifications()
+  outcomes.push(alertResults)
+  console.log('Live alerts, unread catch-up and both storefront checkouts passed. Checking delivery, return and invoice.')
   await navigate('/admin/orders/' + delivered.number)
   assert.ok(await evaluate(`Boolean(document.querySelector('.admin-order-invoice'))`), 'Printable invoice content is missing')
   assert.equal(await evaluate(`Boolean(document.querySelector('.order-handoff-checks')?.innerText.includes('Review contact details'))`), true,
     'Courier/support/returns handoff checklist is missing')
-  await send('Emulation.setEmulatedMedia', { media: 'print' })
-  const invoice = await send('Page.printToPDF', { printBackground: true })
-  const pdf = Buffer.from(invoice.data, 'base64')
-  assert.equal(pdf.subarray(0, 4).toString(), '%PDF', 'Invoice output was not a PDF')
-  assert.ok(pdf.length > 1000, 'Invoice PDF output was unexpectedly small')
-  outcomes.push({ invoicePdfBytes: pdf.length, syntheticOrder: delivered.number })
-  await send('Emulation.setEmulatedMedia', { media: 'screen' })
-
   await transition('Confirm order', 'Confirmed')
   await clickButton('Mark shipped')
   await wait(`document.querySelector('.order-actions [role="alert"]')?.textContent.includes('Add the courier')`, 'Courier handoff validation did not appear')
@@ -116,23 +310,27 @@ try {
   await setInput('input[name="courierReference"]', 'C4-REF-001')
   await clickButton('Save fulfillment')
   await wait(`document.querySelector('[role="status"]')?.textContent.includes('Order updated')`, 'Courier information did not save')
+  await navigate('/admin/orders')
   await navigate('/admin/orders/' + delivered.number)
   assert.equal(await evaluate(`document.querySelector('input[name="courier"]')?.value`), 'C4 Test Courier', 'Saved courier name did not persist after reload')
   assert.equal(await evaluate(`document.querySelector('input[name="courierReference"]')?.value`), 'C4-REF-001', 'Saved courier reference did not persist after reload')
   await transition('Mark shipped', 'Shipped')
   await transition('Mark out for delivery', 'Out for delivery')
   await transition('Mark delivered', 'Delivered')
+  const deliveredView = await api('/orders/tracking', { number: delivered.number, token: delivered.lookupToken })
+  assert.deepEqual(deliveredView.events.map(event => event.status), ['pending', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'])
+  assert.equal(deliveredView.courierReference, 'C4-REF-001')
   outcomes.push({ deliveredLifecycle: 'passed', courierHandoffGate: 'passed' })
 
   const beforeReturnProducts = await api('/products')
-  const beforeReturnStock = beforeReturnProducts.items.find(item => item.product.slug === 'everyday-shampoo').product.variants[0].stock
-  const returned = await placeDemoOrder('C4 Synthetic Return')
+  const beforeReturnStock = beforeReturnProducts.items.find(item => item.product.slug === 'everyday-shampoo').product.variants.find(item => item.sku === shampooSku).stock
   await navigate('/admin/orders/' + returned.number)
   await transition('Confirm order', 'Confirmed')
   await setInput('input[name="courier"]', 'C4 Test Courier')
   await setInput('input[name="courierReference"]', 'C4-REF-002')
   await clickButton('Save fulfillment')
   await wait(`document.querySelector('[role="status"]')?.textContent.includes('Order updated')`, 'Return-test courier information did not save')
+  await navigate('/admin/orders')
   await navigate('/admin/orders/' + returned.number)
   assert.equal(await evaluate(`document.querySelector('input[name="courier"]')?.value`), 'C4 Test Courier', 'Return-test courier name did not persist')
   assert.equal(await evaluate(`document.querySelector('input[name="courierReference"]')?.value`), 'C4-REF-002', 'Return-test courier reference did not persist')
@@ -149,8 +347,11 @@ try {
   await wait(`document.querySelector('dialog[open]') === null && document.querySelector('.admin-page-heading .admin-chip')?.textContent.trim() === 'Cancelled'`,
     'Returned-order cancellation did not complete')
   const afterReturnProducts = await api('/products')
-  const afterReturnStock = afterReturnProducts.items.find(item => item.product.slug === 'everyday-shampoo').product.variants[0].stock
-  assert.equal(afterReturnStock, beforeReturnStock, 'Cancellation did not restore the test SKU stock')
+  const afterReturnStock = afterReturnProducts.items.find(item => item.product.slug === 'everyday-shampoo').product.variants.find(item => item.sku === shampooSku).stock
+  assert.equal(afterReturnStock, beforeReturnStock + 1, 'Cancellation did not restore the test SKU stock')
+  const cancelledView = await api('/orders/tracking', { number: returned.number, token: returned.lookupToken })
+  assert.deepEqual(cancelledView.events.map(event => event.status), ['pending', 'confirmed', 'shipped', 'cancelled'])
+  assert.ok(!JSON.stringify(cancelledView).includes('Synthetic return accepted'))
   outcomes.push({ returnedOrderCancellation: 'passed', physicalReturnConfirmationRequired: true })
 
   await navigate('/admin/orders')
@@ -158,5 +359,12 @@ try {
   assert.match(countText, /Delivered[\s\S]*1/, 'Delivered status count was not shown')
   assert.match(countText, /Cancelled[\s\S]*1/, 'Cancelled status count was not shown')
   outcomes.push({ statusCounts: 'delivered and cancelled synthetic orders counted' })
+  await open(send, '/admin/orders/' + delivered.number, '.admin-order-invoice')
+  await send('Emulation.setEmulatedMedia', { media: 'print' })
+  const invoice = await send('Page.printToPDF', { printBackground: true })
+  const pdf = Buffer.from(invoice.data, 'base64')
+  assert.equal(pdf.subarray(0, 4).toString(), '%PDF', 'Invoice output was not a PDF')
+  assert.ok(pdf.length > 1000, 'Invoice PDF output was unexpectedly small')
+  outcomes.push({ invoicePdfBytes: pdf.length })
   console.log(JSON.stringify({ result: 'passed', outcomes, note: 'Orders used only an isolated loopback test database; no real customer or Production data.' }, null, 2))
-} finally { socket.close() }
+} finally { socket.close(); browser.socket.close() }

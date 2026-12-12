@@ -11,6 +11,8 @@ const neonDemoEnvironmentAllowed = () => development() || (
   process.env.QAWAM_NEON_DEMO_VERCEL === '1'
 )
 export const demoPin = (value: string) => createHash('sha256').update(value).digest('hex')
+export const vercelPreview = () => process.env.NODE_ENV === 'production' && process.env.VERCEL === '1' &&
+  process.env.VERCEL_ENV === 'preview' && (!process.env.VERCEL_TARGET_ENV || process.env.VERCEL_TARGET_ENV === 'preview')
 
 export function loopbackDemoEnabled() {
   if (!development() || process.env.QAWAM_DEMO_CATALOG !== '1') return false
@@ -27,6 +29,11 @@ export function neonDemoEnabled() {
   return demoPin([url.hostname, url.port || '5432', url.pathname].join('|')) === process.env.QAWAM_NEON_DEMO_TARGET &&
     /^[a-f0-9]{64}$/.test(process.env.QAWAM_NEON_DEMO_BRANCH ?? '')
 }
+
+export const previewOrdersRequested = () => vercelPreview() && process.env.QAWAM_PREVIEW_ORDERS === '1'
+export const previewOrdersEnabled = () => previewOrdersRequested() && neonDemoEnabled() &&
+  URL.parse(process.env.DATABASE_URL ?? '')?.pathname === '/neondb'
+export const orderPlacementQuoteOnly = () => (neonDemoEnabled() || previewOrdersRequested()) && !previewOrdersEnabled()
 
 export const demoCatalogEnabled = () => loopbackDemoEnabled() || neonDemoEnabled()
 export const neonDemoBrand = (brand?: string | null) => Boolean(brand?.startsWith(demoBrandSlug + '-'))

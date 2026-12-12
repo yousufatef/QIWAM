@@ -7,7 +7,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { SITE } from '../config/site'
-import { neonDemoEnabled } from '../config/demo'
+import { neonDemoEnabled, vercelPreview } from '../config/demo'
 import { zoneCodes } from '../config/delivery'
 import { goals } from '../config/catalog'
 import { filterCatalog, compareCatalog, type Filters } from '../lib/catalog/discovery'
@@ -22,7 +22,7 @@ import { catalogContext, removeTaxonomy, resolveCatalogSlugs, writeAssignment, w
 import { assignmentsInput, attributeCode, attributeInput, brandInput, catalogCode, importInput, productInput, reviewInput, saveInput, taxonomyInput, typeInput, variantInput, variantPatch, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
-import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, placeOrder, promotionSettings, quote, replayOrder, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
+import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, orderNotifications, placeOrder, previewOrderReadiness, promotionSettings, quote, replayOrder, requireOrderPlacement, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
 import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 import { database } from './db'
 import { catalogMediaAssets } from './db/schema'
@@ -114,7 +114,7 @@ app.post('/orders/receipt', async c => {
   return c.json(result)
 })
 app.post('/orders', async (c, next) => {
-  if (neonDemoEnabled()) throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
+  requireOrderPlacement()
   const key = z.uuidv4().safeParse(c.req.header('Idempotency-Key'))
   if (!key.success) throw new CatalogError(400, 'INVALID_IDEMPOTENCY_KEY')
   const prior = await replayOrder(key.data)
@@ -200,6 +200,13 @@ const categoryPath = z.object({ category: z.string().regex(/^[a-z0-9]+(?:-[a-z0-
 const deliveryPath = z.object({ code: z.enum(zoneCodes) })
 const promotionPath = z.object({ code: z.string().regex(/^[A-Z0-9-]{1,32}$/) })
 app.get('/admin/orders', validate('query', orderQuery), async c => c.json(await listOrders(c.req.valid('query'))))
+app.get('/admin/orders/notifications', validate('query', z.object({ readThrough: z.coerce.number().int().min(0).max(2147483647).default(0) })),
+  async c => c.json(await orderNotifications(c.req.valid('query').readThrough)))
+app.get('/admin/orders/preview-readiness', async c => {
+  if (!vercelPreview() || !neonDemoEnabled()) throw new CatalogError(404, 'NOT_FOUND')
+  if (c.get('actor').role !== 'owner') throw new CatalogError(403, 'OWNER_REQUIRED')
+  return c.json(await previewOrderReadiness())
+})
 app.get('/admin/orders/:number', validate('param', orderPath), async c => c.json(await orderDetail(c.req.valid('param').number)))
 app.post('/admin/orders/:number/status', validate('param', orderPath), validate('json', transitionInput), async c => {
   const result = await transitionOrder(c.req.valid('param').number, c.req.valid('json'), c.get('actor'))

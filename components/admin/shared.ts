@@ -35,10 +35,10 @@ export const evidenceLabels = {
   channelEvidence: 'Qawam sales channel eligibility evidence', extraEvidence: 'Additional evidence',
 }
 
-export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   const response = await fetch('/api/admin' + path, {
-    method,
+    method, signal,
     headers: { ...(!multipart ? { 'Content-Type': 'application/json' } : {}), 'x-requested-with': SITE.csrfValue },
     ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
   })

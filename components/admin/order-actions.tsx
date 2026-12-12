@@ -61,8 +61,8 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
     <h2>{copy.fulfillment}</h2>
     {allowed.length > 0 ? <form className="stack" key={JSON.stringify([courier, courierReference, fulfillmentNote])} onSubmit={fulfill} aria-busy={busy}>
       <div className="controls">
-        <label>{copy.courier}<input name="courier" maxLength={100} defaultValue={courier ?? ''} disabled={busy} /></label>
-        <label>{copy.courierReference}<input name="courierReference" maxLength={100} defaultValue={courierReference ?? ''} disabled={busy} /></label>
+        <label>{copy.courier}<input name="courier" maxLength={100} defaultValue={courier ?? ''} disabled={busy} required={dispatched} /></label>
+        <label>{copy.courierReference}<input name="courierReference" maxLength={100} defaultValue={courierReference ?? ''} disabled={busy} required={dispatched} /></label>
       </div>
       <label>{copy.privateNotes}<textarea name="fulfillmentNote" maxLength={500} defaultValue={fulfillmentNote ?? ''} disabled={busy} /></label>
       <div className="row"><Button type="submit" variant="secondary" loading={busy}>{copy.save}</Button></div>
@@ -73,7 +73,7 @@ export function OrderActions({ number, status, courier, courierReference, fulfil
     {!!allowed.length && <div className="row admin-order-transition-actions" role="group" aria-label={copy.available}>
       {allowed.filter(item => item !== 'cancelled').map(item => <Button key={item} type="button" loading={busy}
         onClick={() => {
-          if (['shipped', 'out_for_delivery'].includes(item) && (!courier?.trim() || !courierReference?.trim())) {
+          if (['shipped', 'out_for_delivery', 'delivered'].includes(item) && (!courier?.trim() || !courierReference?.trim())) {
             setFailed(true)
             setMessage(locale === 'ar' ? 'أدخل شركة الشحن والمرجع الظاهر للعميل قبل تسليم الشحنة.' : 'Add the courier and customer-visible reference before shipping.')
             return

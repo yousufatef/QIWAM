@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectImageFormat, maxImageBytes, validateImageUpload } from '../server/modules/media/provider'
 import { emailReadiness, emailRecipientAllowed } from '../server/modules/email/provider'
+import { dispatchEmailOutbox } from '../server/modules/email/outbox'
 import { orderEmail } from '../server/modules/email/templates'
 
 afterEach(() => vi.unstubAllEnvs())
@@ -28,6 +29,18 @@ describe('media upload validation', () => {
 })
 
 describe('email readiness and templates', () => {
+  it('keeps the shared order outbox inactive from Vercel Preview even with a configured sender', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    vi.stubEnv('VERCEL_TARGET_ENV', 'preview')
+    vi.stubEnv('EMAIL_ENABLED', 'true')
+    vi.stubEnv('RESEND_API_KEY', 'test')
+    vi.stubEnv('EMAIL_FROM', 'sender@example.com')
+    vi.stubEnv('EMAIL_FROM_VERIFIED', 'true')
+    expect(emailReadiness()).toBe('ready')
+    expect(await dispatchEmailOutbox()).toMatchObject({ readiness: 'disabled', claimed: 0, sent: 0 })
+  })
   it('keeps delivery disabled unless explicitly configured and restricts onboarding sender', () => {
     vi.stubEnv('EMAIL_ENABLED', 'false')
     expect(emailReadiness()).toBe('disabled')

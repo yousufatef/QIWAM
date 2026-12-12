@@ -11,6 +11,14 @@ This phase adds guest checkout for the existing sellable catalog variants. The o
 5. Cancellation of a pending or confirmed order releases the original finite deductions exactly once. Cancellation following dispatch requires physical return confirmation before restoring stock. An originally unlimited SKU is never incremented. If a formerly finite SKU is currently unlimited, it stays unlimited and the actual restoration log records no increment. Cancellation also releases the original promotion use. Delivered and cancelled orders are final.
 6. The guest receives a random order number and a signed, scoped tracking credential. The credential stays in session storage and is sent by POST. Guests on another device can recover access with their order number and normalized phone. Lookups are rate-limited and give a generic mismatch response. Public results allowlist the status timeline, item summary, totals, governorate, city and courier details. They omit phone, email, street, customer name, notes, and internal actor information.
 
+### Internal Admin order alerts
+
+The authenticated Admin shell polls every 10 seconds while visible. It reads committed `pending` creation events from the existing order history and returns a pending count, an unread count, and up to five unread order numbers. Placement holds the catalog write lock through commit, so a later creation event cannot become visible before an earlier one. Status changes update the pending count without creating additional arrival alerts. Courier details must remain present after dispatch and before delivery.
+
+Unread acknowledgments and the sound preference are stored per Admin account in the browser. On a first visit, recorded arrivals are unread. Opening, reloading, or returning to a hidden tab establishes a silent baseline. Mark all as read acknowledges the arrivals in the current view. Tabs for the same account share this state and deduplicate live alerts using browser storage and Web Locks where supported. Separate browser profiles have independent state. Audio starts after browser interaction when supported, and the visual alert is available even when audio is muted or blocked. Multiple arrivals in one poll can share one alert.
+
+The existing transactional email outbox remains separate from the Admin feed. WhatsApp and external order-status notification work are deferred to post-launch.
+
 | Status | Allowed next states |
 | --- | --- |
 | Pending | Confirmed, Cancelled |
@@ -51,6 +59,7 @@ The migration creates commerce tables, indexes, constraints and inactive zones. 
 | `POST /api/orders/receipt` | Recovers a committed receipt using the same idempotency key. |
 | `POST /api/orders/track`, `POST /api/orders/tracking` | Phone-plus-number lookup and signed-credential detail read. Private tracking responses use `Cache-Control: no-store`. |
 | `/api/admin/orders` | Existing admin session protection and CSRF checks for mutations. Exposes the protected queue, details, status and fulfillment. |
+| `GET /api/admin/orders/notifications` | Owner and Staff only. Accepts an acknowledged creation-event ID and returns a noncached feed with counts and recent unread order numbers. |
 | `/api/admin/delivery`, `/api/admin/promos` | Owner-only shipping and promotion configuration. |
 
 The current implementation shares a transaction-level catalog write lock with product, taxonomy and regulatory changes. This favors consistent stock and publication snapshots at launch volume. If volume warrants reducing lock contention, retain deterministic SKU row ordering and catalog version protections when replacing the shared lock.

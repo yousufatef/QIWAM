@@ -94,6 +94,36 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     }
   }, 10000)
 
+  it('reports committed order arrivals to both admin roles without leaking guest details or duplicating retries', async () => {
+    const path = '/admin/orders/notifications'
+    const feed = async (cookie: string, readThrough = 0) => {
+      const response = await api(path + '?readThrough=' + readThrough, undefined, { cookie })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      return response.json()
+    }
+    expect((await api(path)).status).toBe(401)
+    expect((await api(path + '?readThrough=-1', undefined, { cookie: staffCookie })).status).toBe(400)
+    const before = await feed(ownerCookie)
+    const { id } = await seed(1)
+    const { body } = await quoted(id)
+    const key = randomUUID()
+    const [placed, replayed] = await Promise.all([api('/orders', body, { key }), api('/orders', body, { key })])
+    expect(placed.ok && replayed.ok).toBe(true)
+    const { number } = await placed.json() as OrderReceipt
+    expect((await replayed.json()).number).toBe(number)
+    const received = await feed(ownerCookie, before.cursor)
+    expect(received).toEqual({ cursor: expect.any(Number), unreadCount: 1, pending: before.pending + 1, recent: [number] })
+    expect(received.cursor).toBeGreaterThan(before.cursor)
+    expect(await feed(staffCookie, before.cursor)).toEqual(received)
+    expect(await feed(staffCookie, received.cursor)).toEqual({ ...received, unreadCount: 0, recent: [] })
+
+    const statusPath = '/admin/orders/' + number + '/status'
+    expect((await api(statusPath, { from: 'pending', to: 'confirmed' }, { cookie: staffCookie })).status).toBe(403)
+    expect((await api(statusPath, { from: 'pending', to: 'confirmed' }, { cookie: staffCookie, csrf: true })).status).toBe(200)
+    expect(await feed(ownerCookie, before.cursor)).toEqual({ ...received, pending: before.pending })
+  })
+
   it('places a bilingual COD order, replays concurrent duplicate submissions, snapshots prices, protects tracking, and restores once', async () => {
     const { id, productId, slug } = await seed(2, 1500)
     const { quote, body } = await quoted(id, 1, code)
@@ -279,6 +309,11 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
       courier: 'Test courier', courierReference: 'TEST-RETURN', fulfillmentNote: '',
     }, { method: 'PUT', cookie: ownerCookie, csrf: true })).status).toBe(200)
     expect((await change(number, 'confirmed', 'shipped')).status).toBe(200)
+    const cleared = await api('/admin/orders/' + number + '/fulfillment', {
+      courier: 'Test courier', courierReference: '', fulfillmentNote: '',
+    }, { method: 'PUT', cookie: staffCookie, csrf: true })
+    expect(cleared.status).toBe(422)
+    expect(await cleared.json()).toMatchObject({ error: { code: 'COURIER_HANDOFF_REQUIRED' } })
     expect((await change(number, 'shipped', 'cancelled', { reason: 'Test refusal' })).status).toBe(422)
     expect((await change(number, 'shipped', 'cancelled', { reason: 'Test return', returned: true })).status).toBe(200)
     expect(await stock(id)).toBeNull()

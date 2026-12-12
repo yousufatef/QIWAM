@@ -1,8 +1,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { and, asc, count, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, or, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { governorates } from '../../../config/delivery'
-import { neonDemoEnabled, neonDemoSkuPrefix } from '../../../config/demo'
+import { demoPin, neonDemoEnabled, neonDemoSkuPrefix, neonFixture, orderPlacementQuoteOnly, previewOrdersEnabled, previewOrdersRequested, vercelPreview } from '../../../config/demo'
 import { variantLabel } from '../../../lib/catalog/copy'
 import { courierHandoffReady, egyptPhone, eligiblePromo, statuses, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type Status, type TrackingView } from '../../../lib/commerce'
 import type { Actor } from '../../../lib/catalog/types'
@@ -21,7 +21,7 @@ type Order = typeof commerceOrders.$inferSelect
 
 function zoneView(row: ZoneRow): DeliveryZone | undefined {
   const { code, fee, daysMin, daysMax, active } = row
-  if (neonDemoEnabled() && (code === 'cairo' || code === 'giza')) {
+  if (neonDemoEnabled() && !previewOrdersRequested() && (code === 'cairo' || code === 'giza')) {
     return { code, name: governorates[code], fee: code === 'cairo' ? 65 : 80, daysMin: 2, daysMax: 4 }
   }
   if (active && fee !== null && daysMin !== null && daysMax !== null) return { code, name: governorates[code], fee, daysMin, daysMax }
@@ -97,21 +97,64 @@ async function bumpCatalogVersions(tx: Transaction, productIds: Set<string>) {
     .where(inArray(catalogProducts.id, [...productIds]))
 }
 
+export async function previewOrderTargetMatches(reader: Pick<Reader, 'execute'> = database()) {
+  const { rows: [target] } = await reader.execute<{ branch: string | null; schema: string; database_name: string }>(sql`
+    select current_setting('neon.branch_id', true) as branch, current_schema() as schema, current_database() as database_name
+  `)
+  return Boolean(target?.branch && demoPin(target.branch) === process.env.QAWAM_NEON_DEMO_BRANCH &&
+    target.schema === 'public' && target.database_name === 'neondb')
+}
+
+export async function previewOrderReadiness() {
+  return database().transaction(async tx => {
+    if (!await previewOrderTargetMatches(tx)) throw new CatalogError(403, 'PREVIEW_DATABASE_MISMATCH')
+    const { rows: [result] } = await tx.execute<{ products: number; variants: number; catalog_identity: string;
+      delivery_zones: number; commerce_schema_ready: boolean }>(sql`
+      select
+        (select count(*)::int from catalog_products where payload->>'demoFixture' = ${neonFixture}) as products,
+        (select count(*)::int from catalog_variants where payload->>'demoFixture' = ${neonFixture}) as variants,
+        (select md5(coalesce(string_agg(id::text, ',' order by id), '')) from catalog_products) as catalog_identity,
+        (select count(*)::int from delivery_zones where active and fee is not null and "daysMin" is not null and "daysMax" is not null) as delivery_zones,
+        (to_regclass('public.commerce_orders') is not null and to_regclass('public.commerce_order_items') is not null and
+          to_regclass('public.commerce_order_events') is not null and to_regclass('public.commerce_tracking_limits') is not null)
+          as commerce_schema_ready
+    `)
+    return { database: 'neondb', schema: 'public', approvedBranch: true, ordersEnabled: previewOrdersEnabled(),
+      fixtureProducts: result.products, fixtureVariants: result.variants, catalogIdentity: result.catalog_identity,
+      configuredDeliveryZones: result.delivery_zones, commerceSchemaReady: result.commerce_schema_ready }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+export function requireOrderPlacement() {
+  if (orderPlacementQuoteOnly()) throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
+}
+
+async function requirePreviewOrderTarget(reader: Reader) {
+  if (previewOrdersRequested() && (!previewOrdersEnabled() || !await previewOrderTargetMatches(reader))) {
+    throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
+  }
+}
+
 export async function replayOrder(key: string) {
-  const [order] = await database().select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
-  return order && receipt(database(), order)
+  const db = database()
+  await requirePreviewOrderTarget(db)
+  const [order] = await db.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
+  return order && receipt(db, order)
 }
 
 export async function placeOrder(key: string, input: PlaceInput) {
-  if (neonDemoEnabled()) throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
+  requireOrderPlacement()
+  const allowNeonFixtures = previewOrdersEnabled()
   return database().transaction(async tx => {
+    await requirePreviewOrderTarget(tx)
     await tx.execute(sql`select pg_advisory_xact_lock(20261204, hashtext(${key}))`)
     const [existing] = await tx.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
     if (existing) return receipt(tx, existing)
 
     await lockCatalog(tx)
     const { quote, locked, promo } = await makeQuote(tx, input, true)
-    if (locked.some(variant => variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix))) {
+    if (locked.some(variant => (variant.payload.demoFixture || variant.sku.startsWith(neonDemoSkuPrefix)) &&
+      !(allowNeonFixtures && variant.payload.demoFixture === neonFixture && variant.sku.startsWith(neonDemoSkuPrefix)))) {
       throw new CatalogError(403, 'DEMO_ORDER_PLACEMENT_DISABLED')
     }
     if (quote.fingerprint !== input.fingerprint) throw new CatalogError(409, 'QUOTE_CHANGED')
@@ -139,7 +182,7 @@ export async function placeOrder(key: string, input: PlaceInput) {
     await bumpCatalogVersions(tx, changed)
     await tx.insert(commerceOrderItems).values(snapshots)
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, status: 'pending' })
-    await enqueueOrderEmails(tx, order)
+    if (!vercelPreview()) await enqueueOrderEmails(tx, order)
     if (promo) await tx.update(commercePromos).set({ usedCount: promo.usedCount + 1 }).where(eq(commercePromos.code, promo.code))
     return { number, lookupToken, total: order.total, lines: quote.lines.map(({ id, qty }) => ({ id, qty })) }
   })
@@ -168,6 +211,23 @@ function history(reader: Reader, id: string) {
 }
 
 export const orderPageSize = 25
+export async function orderNotifications(readThrough: number) {
+  const unread = and(eq(commerceOrderEvents.status, 'pending'), gt(commerceOrderEvents.id, readThrough))
+  return database().transaction(async tx => {
+    // Placement holds the catalog transaction lock until commit, so creation event IDs are visible in order.
+    const [{ cursor, unreadCount }] = await tx.select({
+      cursor: sql<number>`coalesce(max(${commerceOrderEvents.id}), ${readThrough})`,
+      unreadCount: count(),
+    }).from(commerceOrderEvents).where(unread)
+    const [{ pending }] = await tx.select({ pending: count() }).from(commerceOrders)
+      .where(eq(commerceOrders.status, 'pending'))
+    const recent = unreadCount ? await tx.select({ number: commerceOrders.number })
+      .from(commerceOrderEvents).innerJoin(commerceOrders, eq(commerceOrders.id, commerceOrderEvents.orderId))
+      .where(unread).orderBy(desc(commerceOrderEvents.id)).limit(5) : []
+    return { cursor, unreadCount, pending, recent: recent.map(order => order.number) }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
 export async function listOrders(params: z.infer<typeof orderQuery>) {
   const { q, status, from, to, page, sort } = params
   const sortColumns = sort === 'oldest' ? [asc(commerceOrders.createdAt)]
@@ -221,11 +281,12 @@ async function restore(tx: Transaction, order: Order) {
 
 export async function transitionOrder(number: string, change: z.infer<typeof transitionInput>, actor: Actor) {
   return database().transaction(async tx => {
+    await requirePreviewOrderTarget(tx)
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.number, number)).for('update')
     if (!order) throw notFound()
     if (order.status !== change.from) throw new CatalogError(409, 'ORDER_STATUS_CHANGED')
     if (!transitions[order.status].includes(change.to)) throw new CatalogError(422, 'INVALID_TRANSITION')
-    if (['shipped', 'out_for_delivery'].includes(change.to) && !courierHandoffReady(order.courier, order.courierReference)) {
+    if (['shipped', 'out_for_delivery', 'delivered'].includes(change.to) && !courierHandoffReady(order.courier, order.courierReference)) {
       throw new CatalogError(422, 'COURIER_HANDOFF_REQUIRED')
     }
     if (change.to === 'cancelled') {
@@ -237,17 +298,23 @@ export async function transitionOrder(number: string, change: z.infer<typeof tra
     await tx.update(commerceOrders).set({ status: change.to, updatedAt: now }).where(eq(commerceOrders.id, order.id))
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, actorId: actor.id, status: change.to,
       note: change.to === 'cancelled' ? change.reason : undefined, at: now })
-    await enqueueStatusEmail(tx, { ...order, status: change.to, updatedAt: now }, change.to)
+    if (!vercelPreview()) await enqueueStatusEmail(tx, { ...order, status: change.to, updatedAt: now }, change.to)
     return { status: change.to }
   })
 }
 
 export async function fulfillOrder(number: string, values: z.infer<typeof fulfillmentInput>) {
-  const [order] = await database().update(commerceOrders).set({ ...values, updatedAt: new Date() })
-    .where(and(eq(commerceOrders.number, number), inArray(commerceOrders.status, ['pending', 'confirmed', 'shipped', 'out_for_delivery'])))
-    .returning({ number: commerceOrders.number })
-  if (!order) throw new CatalogError(409, 'FULFILLMENT_UNAVAILABLE')
-  return order
+  return database().transaction(async tx => {
+    await requirePreviewOrderTarget(tx)
+    const [order] = await tx.select({ status: commerceOrders.status }).from(commerceOrders)
+      .where(eq(commerceOrders.number, number)).for('update')
+    if (!order || !transitions[order.status].length) throw new CatalogError(409, 'FULFILLMENT_UNAVAILABLE')
+    if (['shipped', 'out_for_delivery'].includes(order.status) && !courierHandoffReady(values.courier, values.courierReference)) {
+      throw new CatalogError(422, 'COURIER_HANDOFF_REQUIRED')
+    }
+    await tx.update(commerceOrders).set({ ...values, updatedAt: new Date() }).where(eq(commerceOrders.number, number))
+    return { number }
+  })
 }
 
 function requireOwner(actor: Actor) {

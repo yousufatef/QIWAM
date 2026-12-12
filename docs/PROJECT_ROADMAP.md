@@ -38,17 +38,18 @@ Design-system audit, tokens, component guidelines and roadmap preserve the accep
 **Checklist** C2, C4. Deferred bundle/schema work is listed under Post-launch.
 
 - C4 status counts, a printable order-snapshot invoice, and courier/support/returns handoff checks passed a synthetic full-lifecycle browser acceptance on isolated PostgreSQL. Keep COD quote behavior and synthetic order tests isolated; real order placement stays disabled in demo mode. Owner-approved delivery fees and ETAs are waiting for real data.
+- C4 internal order alerts passed isolated PostgreSQL integration and Headless Edge acceptance in desktop English/LTR and mobile Arabic/RTL. Separate Owner and Staff sessions verified live alerts, sound preferences, repeated polling and silent unread catch-up. Hosted Preview verification stays under P3. [Implementation checklist](IMPLEMENTATION_CHECKLIST.md#admin-dashboard-cms-and-integrations)
 - C2 real delivery fees, ETAs and serviceable zones are waiting for owner-approved real data. Demo quote values do not satisfy C2.
 - **Dependencies and blockers** C4 uses synthetic test orders only in an isolated database. Real delivery fees and ETAs are waiting for owner-approved data.
-- **Evidence to close** · Verify transactional stock and promo integrity, fulfillment/cancellation including a returned bundle, printable order data and permitted delivery zones in isolated PostgreSQL and then on the authorized Preview target.
+- **Evidence to close** · Verify transactional stock and promo integrity, fulfillment, cancellation and printable order data in isolated PostgreSQL. On authorized Preview, use P3 for authenticated navigation, quote-only checkout and the demo placement guard. Bundle returns remain post-launch.
 
 ### 4. External integrations
 
 **Checklist** No integration tasks are in the first-version sequence. I1-I4 are listed under Post-launch.
 
 - Cloudinary and Resend readiness is tracked in the Admin integrations section of the implementation checklist. Their migrations are applied to Neon Development. CallMeBot remains under Post-launch.
-- Customer WhatsApp and sharing are deferred. COD order placement remains disabled in demo mode.
-- **Dependencies and blockers** The I2/I3 migrations are unapplied. Those paths stay disabled for the demo; apply both migrations before enabling media, email, or real order placement.
+- WhatsApp integrations, automated customer order-status delivery, and customer sharing are deferred to post-launch. COD order placement remains disabled in demo mode.
+- **Dependencies and blockers** Verify migration state separately on authorized Preview. Provider and delivery acceptance remain post-launch work.
 - **Evidence to close** Verify the hosted environment against the integration entries in the implementation checklist.
 
 ### 5. Quality assurance and security
@@ -92,7 +93,7 @@ C5, C3, A2, A15, A16, S5, C1, I1, I2, I3, I4, A3, A6, A8, A14, E2, E3, E4, Q1, Q
 | --- | --- |
 | **Fully implemented and verified within scope** | Bilingual core storefront through list/details and guest bag, normalized search, bilingual search dialog with recent queries, category filtering, variant selection and comparison state, and persistent guest wishlist. Protected Admin catalog/variant editing, owner-defined pricing and inventory, owner-managed catalog CSV, separate wellness approval, and fixture publish/unpublish. Standalone COD quote, idempotency, last-unit concurrency, test orders, fulfillment transitions, restocking and guest tracking passed against disposable PostgreSQL. Neon Development separately verified demo rendering and quote-only behavior. |
 | **Partially implemented** | Merchandising homepage uses existing catalog data and has no editable CMS. Product/compare and bag have working core controls with polish remaining. Admin uses searchable owner-managed catalog, editable variants, orders, promotions and delivery. Store/user settings, content CMS, sales analytics, detailed readiness and end-to-end operator tooling remain. Catalog import/export is available through JSON and CSV. Metadata and a bilingual sitemap cover eligible core catalog routes. |
-| **Implemented with verification still open** | Hosted Preview owner/CSRF/HTTPS retest on the confirmed target, positive commercial wellness approval, recorded evidence access and withdrawal on all public surfaces, live catalog freshness, sourced media and labels, hosted COD and approved delivery rates, fuller accessibility/real-device tests, production indexing and speed. |
+| **Implemented with verification still open** | Hosted Preview owner/CSRF/HTTPS retest on the confirmed target, positive commercial wellness approval, recorded evidence access and withdrawal on all public surfaces, live catalog freshness, sourced media and labels, hosted quote-only checkout and the demo placement guard, approved delivery rates, fuller accessibility/real-device tests, production indexing and speed. |
 | **Missing** | Hosted media and email acceptance, bundles end to end, CallMeBot owner-alert outbox and resend, customer click-to-chat, managed goals/settings/users, editable CMS/banners and sales reporting, missing SEO artifacts, and repeatable CI/Vercel release automation. |
 
 ## Documentation discrepancies resolved

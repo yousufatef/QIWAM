@@ -62,10 +62,6 @@ export function Tracking({ locale, number, success = false }: { locale: Locale; 
     return () => { active = false }
   }, [locale, number])
   const order = state.order
-  let confirmationPhone = ''
-  if (success && typeof window !== 'undefined') {
-    try { confirmationPhone = JSON.parse(sessionStorage.getItem('qawam:checkout-form') ?? '{}').phone ?? '' } catch { /* The order page remains useful without saved form data. */ }
-  }
   const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' })
   return <div className="stack commerce-page">
     <h1>{success && order ? t.confirmed : t.tracking}</h1>
@@ -80,7 +76,7 @@ export function Tracking({ locale, number, success = false }: { locale: Locale; 
       <div className="panel tracking-heading">
         <p>{t.number} <strong><bdi>{order.number}</bdi></strong></p>
         <span className="stock-label stock-label--on">{statusLabels[order.status][locale]}</span>
-        {success && <><p>{t.finish}</p><p>{locale === 'ar' ? 'سنؤكد طلبك عبر واتساب على الرقم ' : "We'll confirm on WhatsApp at "}<bdi>{confirmationPhone || '—'}</bdi></p><p>{locale === 'ar' ? 'إجمالي الطلب: ' : 'Order total: '}<strong><bdi>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP' }).format(order.total)}</bdi></strong></p><small>{t.save}</small></>}
+        {success && <><p>{t.finish}</p><p>{t.total} <strong><bdi>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP' }).format(order.total)}</bdi></strong></p><small>{t.save}</small></>}
       </div>
       <div className="commerce-grid">
         <section className="panel stack"><h2>{t.timeline}</h2>

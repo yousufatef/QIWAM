@@ -49,12 +49,13 @@ $dataDir = Join-Path $tempRoot 'postgres-data'
 $profileDir = Join-Path $tempRoot 'browser-profile'
 $pgPort = Get-FreePort
 $cdpPort = Get-FreePort
-$appPort = 3188
+$appPort = Get-FreePort
+$fixtureId = [guid]::NewGuid().ToString()
 $dbName = 'qawam_demo_c4acceptance'
 $dbUrl = "postgresql://postgres@127.0.0.1:$pgPort/$dbName"
 $ownerPassword = 'A12-' + [guid]::NewGuid().ToString('N') + '-Owner!'
 $staffPassword = 'A12-' + [guid]::NewGuid().ToString('N') + '-Staff!'
-$envNames = @('DATABASE_URL','A12_DB_URL','NODE_ENV','QAWAM_DEMO_CATALOG','ADMIN_JWT_SECRET','EMAIL_ENABLED','MEDIA_ASSETS_ENABLED','NEXT_PUBLIC_INDEXABLE','A12_OWNER_PASSWORD','A12_STAFF_PASSWORD','A12_REMAINING_ONLY')
+$envNames = @('DATABASE_URL','A12_DB_URL','NODE_ENV','QAWAM_DEMO_CATALOG','ADMIN_JWT_SECRET','EMAIL_ENABLED','MEDIA_ASSETS_ENABLED','NEXT_PUBLIC_INDEXABLE','A12_OWNER_PASSWORD','A12_STAFF_PASSWORD','A12_REMAINING_ONLY','QAWAM_COMMERCE_TEST_DATABASE_URL')
 $oldEnv = @{}
 foreach ($name in $envNames) { $oldEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 $server = $null
@@ -83,9 +84,25 @@ try {
 
   Invoke-Checked (Join-Path $env:ProgramFiles 'nodejs\npm.cmd') @('run','db:seed-demo')
   Invoke-Checked node.exe @('--disable-warning=ExperimentalWarning','--experimental-strip-types','scripts/a12-create-accounts.ts')
+  $browserFixtures = @'
+INSERT INTO catalog_variants (id, product_id, sku, payload)
+SELECT :'fixture_id'::uuid, product_id, 'DEMO-C4-SHAMPOO-LARGE',
+  payload || '{"pack":{"amount":400,"unit":"mL"},"price":800,"sortOrder":1}'::jsonb
+FROM catalog_variants WHERE sku = 'DEMO-EVERYDAY-SHAMPOO';
+INSERT INTO commerce_promos (code, kind, value, active) VALUES ('C4BROWSER', 'fixed', 50, true);
+'@
+  $browserFixtures | & $psql -h 127.0.0.1 -p "$pgPort" -U postgres -d $dbName -v ON_ERROR_STOP=1 -v "fixture_id=$fixtureId"
+  if ($LASTEXITCODE -ne 0) { throw 'Could not seed isolated browser checkout fixtures.' }
 
   $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
   if (-not $npm) { $npm = Join-Path $env:ProgramFiles 'nodejs\npm.cmd' }
+  $integrationDb = 'qawam_commerce_c4acceptance'
+  Invoke-Checked $psql @('-h','127.0.0.1','-p',"$pgPort",'-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',"CREATE DATABASE $integrationDb")
+  $env:QAWAM_COMMERCE_TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:$pgPort/$integrationDb"
+  $env:DATABASE_URL = $env:QAWAM_COMMERCE_TEST_DATABASE_URL
+  Invoke-Checked $npm @('run','db:migrate')
+  Invoke-Checked $npm @('test','--','tests/commerce.integration.test.ts')
+  $env:DATABASE_URL = $dbUrl
   $server = Start-Process -FilePath $npm -ArgumentList @('run','dev','--','--hostname','127.0.0.1','--port',"$appPort") -WorkingDirectory $repo -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $tempRoot 'next.log') -RedirectStandardError (Join-Path $tempRoot 'next-error.log')
 
   $chrome = @(
@@ -94,7 +111,7 @@ try {
     (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
   ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
   if (-not $chrome) { throw 'Google Chrome or Microsoft Edge is required for browser verification.' }
-  $browser = Start-Process -FilePath $chrome -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check',"--remote-debugging-port=$cdpPort","--user-data-dir=`"$profileDir`"",'about:blank') -WindowStyle Hidden -PassThru
+  $browser = Start-Process -FilePath $chrome -ArgumentList @('--headless=new','--no-first-run','--no-default-browser-check','--disable-background-timer-throttling','--disable-renderer-backgrounding',"--remote-debugging-port=$cdpPort","--user-data-dir=`"$profileDir`"",'about:blank') -WindowStyle Hidden -PassThru
 
   $ready = $false
   for ($i = 0; $i -lt 120; $i++) {
@@ -109,9 +126,9 @@ try {
   }
   if (-not $cdpReady) { throw 'The local browser remote-debugging endpoint did not start.' }
 
-  Invoke-Checked node.exe @('tests/c4-acceptance.browser.mjs',"$cdpPort")
+  Invoke-Checked node.exe @('tests/c4-acceptance.browser.mjs',"$cdpPort","$appPort",$fixtureId)
   $success = $true
-  Write-Host 'C4 isolated COD order, invoice PDF, courier handoff, status counts, and return workflow passed. Only synthetic data in a loopback PostgreSQL database was used.' -ForegroundColor Green
+  Write-Host 'C4 isolated commerce integration and browser lifecycle checks passed. Only synthetic data in loopback PostgreSQL databases was used.' -ForegroundColor Green
   Write-Host 'The disposable database and browser profile are removed after the checks pass.'
 }
 finally {
