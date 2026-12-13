@@ -177,8 +177,8 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
         }}>
         <StoreIcon name="filter" />{t.filter}{active.length > 0 && <bdi className="filter-count">{formatCount.format(active.length)}</bdi>}
       </Button>
-      <p className="catalog-count" role="status">{locale === 'ar' ? <>{ui.results.ar} <bdi>{formatCount.format(results)}</bdi></> :
-        <><bdi>{formatCount.format(results)}</bdi> {results === 1 ? 'result' : 'results'}</>}</p>
+      {results > 0 && <p className="catalog-count" role="status">{locale === 'ar' ? <>{ui.results.ar} <bdi>{formatCount.format(results)}</bdi></> :
+        <><bdi>{formatCount.format(results)}</bdi> {results === 1 ? 'result' : 'results'}</>}</p>}
       <details className="sort-control" ref={sortMenu} onKeyDown={event => {
         if (event.key !== 'Escape' || !event.currentTarget.open) return
         event.stopPropagation()
@@ -217,7 +217,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
         </div>
         <div className="filter-fields">{fields}</div>
         <div className="filter-commands">
-          <Button type="button" disabled={!hasChanges} onClick={() => apply(draft)}>{t.view} <bdi>({formatCount.format(visible)})</bdi></Button>
+          <Button type="button" disabled={!hasChanges} onClick={() => apply(draft)}>{t.view}{visible > 0 && <> <bdi>({formatCount.format(visible)})</bdi></>}</Button>
           <Button type="button" className="secondary" disabled={!listingQuery({ ...draft, q: undefined, sort: undefined }, locked)}
             onClick={clear}>{ui.clear[locale]}</Button>
         </div>

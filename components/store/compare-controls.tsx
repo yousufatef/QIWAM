@@ -10,6 +10,7 @@ import type { Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
+import { CatalogEmptyState } from './catalog-empty-state'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 
 const key = SITE.storageKey + ':compare'
@@ -19,13 +20,11 @@ const copy = {
   en: { added: 'Added to comparison.', removed: 'Removed from comparison.', error: 'Could not update comparison. Try again.',
     cleared: 'Comparison cleared.',
     replace: 'Replace product', cancel: 'Cancel', close: 'Close comparison chooser', choose: 'Compare with…', title: 'Choose a product to compare',
-    sameCategory: 'Products in the same category', empty: 'No other products in this category are available for comparison.',
-    noResults: 'No products match your search.', allCategories: 'Choose from all categories' },
+    sameCategory: 'Products in the same category', allCategories: 'Choose from all categories' },
   ar: { added: 'تمت الإضافة إلى المقارنة.', removed: 'تمت الإزالة من المقارنة.', error: 'تعذّر تحديث المقارنة. حاول مرة أخرى.',
     cleared: 'تم مسح المقارنة.',
     replace: 'استبدل المنتج', cancel: 'إلغاء', close: 'أغلق نافذة المقارنة', choose: 'قارن مع…', title: 'اختر منتجًا للمقارنة',
-    sameCategory: 'منتجات من الفئة نفسها', empty: 'لا توجد منتجات أخرى من هذه الفئة متاحة للمقارنة.',
-    noResults: 'لا توجد منتجات مطابقة لبحثك.', allCategories: 'اختر من جميع الفئات' },
+    sameCategory: 'منتجات من الفئة نفسها', allCategories: 'اختر من جميع الفئات' },
 }
 
 function snapshot() {
@@ -142,18 +141,24 @@ export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anc
           <label>{ui.search[locale]}
             <input ref={input} type="search" dir="auto" maxLength={searchQueryLimit} value={query} onChange={event => setQuery(event.target.value)} />
           </label>
-          <p className="muted" role="status">{shown.length ? t.sameCategory + ' · ' + shown.length : t.noResults}</p>
-          <ul className="compare-picker-results">
-            {shown.map(choice => <li key={choice.slug}>
-              <Link prefetch={false} href={comparisonHref(locale, [anchor.slug, choice.slug], { aSku: anchor.sku, bSku: choice.sku })}
-                onNavigate={() => { saveCompareSelection([anchor.slug, choice.slug]); close() }}>
-                <CompareThumbnail src={choice.thumbnail} /><span>{choice.title}</span>
-              </Link>
-            </li>)}
-          </ul>
-        </> : <p className="muted">{t.empty}</p>}
-        <Link className="compare-all-categories" prefetch={false}
+          {shown.length ? <>
+            <p className="muted" role="status">{t.sameCategory} · {shown.length}</p>
+            <ul className="compare-picker-results">
+              {shown.map(choice => <li key={choice.slug}>
+                <Link prefetch={false} href={comparisonHref(locale, [anchor.slug, choice.slug], { aSku: anchor.sku, bSku: choice.sku })}
+                  onNavigate={() => { saveCompareSelection([anchor.slug, choice.slug]); close() }}>
+                  <CompareThumbnail src={choice.thumbnail} /><span>{choice.title}</span>
+                </Link>
+              </li>)}
+            </ul>
+          </> : <CatalogEmptyState locale={locale} variant="search-empty" query={query} onClearSearch={() => {
+            setQuery('')
+            input.current?.focus()
+          }} />}
+        </> : <CatalogEmptyState locale={locale} variant="section-empty" />}
+        {shown.length > 0 && <Link className="compare-all-categories" prefetch={false}
           href={comparisonHref(locale, [anchor.slug], { aSku: anchor.sku })} onNavigate={close}>{t.allCategories}</Link>
+        }
       </div>
     </dialog>
   </>

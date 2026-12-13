@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultTaxonomy } from '../config/catalog'
 import { filterCatalog } from '../lib/catalog/discovery'
-import { activeCatalogTaxonomy, categoryQuery, filterValues, listingQuery } from '../lib/catalog/listing'
+import { activeCatalogTaxonomy, categoryQuery, filterValues, listingQuery, resolveCatalogEmptyVariant } from '../lib/catalog/listing'
 import { listingBadges, listingImages } from '../lib/catalog/listing-card'
 import type { Image, PublicProduct, Variant } from '../lib/catalog/types'
 
@@ -18,6 +18,21 @@ const product = (slug: string, values: Partial<PublicProduct> = {}): PublicProdu
 })
 
 describe('catalog listing refinements', () => {
+  it('keeps detail pages section-empty even when the whole catalog has no published products', () => {
+    const resolve = (overrides: Partial<Parameters<typeof resolveCatalogEmptyVariant>[0]> = {}) =>
+      resolveCatalogEmptyVariant({
+        catalogCount: 4, sectionCount: 3, resultCount: 0, queryCount: 0, filterCount: 1,
+        hasFilters: false, hasQuery: false, isSection: false, ...overrides,
+      })
+
+    expect(resolve({ catalogCount: 0, sectionCount: 0 })).toBe('catalog-empty')
+    expect(resolve({ catalogCount: 0, sectionCount: 0, isSection: true })).toBe('section-empty')
+    expect(resolve({ sectionCount: 0, isSection: true })).toBe('section-empty')
+    expect(resolve({ hasFilters: true, queryCount: 2 })).toBe('filters-empty')
+    expect(resolve({ hasQuery: true })).toBe('search-empty')
+    expect(resolve({ resultCount: 1 })).toBeUndefined()
+  })
+
   it('composes product form with a category, brand and variant filters, and counts only matching in-stock variants', () => {
     const rows = [
       product('matched', { variants: [

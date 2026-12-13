@@ -14,6 +14,7 @@ import type { Locale, TaxonomyRecord } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { Spinner } from '../shared/spinner'
 import { EmptyState } from './empty-state'
+import { CatalogEmptyState } from './catalog-empty-state'
 import { ImagePlaceholder, StoreImage } from './store-image'
 import { IconAction, StoreIcon } from './icons'
 
@@ -23,7 +24,7 @@ const copy = {
     title: 'Search products and brands', close: 'Close search', clearInput: 'Clear search',
     recent: 'Recent searches', clear: 'Clear history',
     remove: 'Remove search', pending: 'Searching…',
-    noResults: 'No products match this search.', error: 'Could not load search results.', retry: 'Try again',
+    error: 'Could not load search results.', retry: 'Try again',
     all: 'View all results', available: 'Products', discover: 'Explore the store', offers: 'View matching offers',
     placeholder: 'Search products, brands, offers…',
   },
@@ -31,7 +32,7 @@ const copy = {
     title: 'ابحث عن المنتجات والعلامات التجارية', close: 'أغلق البحث', clearInput: 'امسح البحث',
     recent: 'عمليات البحث الأخيرة', clear: 'امسح السجل',
     remove: 'احذف البحث', pending: 'جارٍ البحث…',
-    noResults: 'لا توجد منتجات مطابقة لهذا البحث.', error: 'تعذّر تحميل نتائج البحث.', retry: 'حاول مرة أخرى',
+    error: 'تعذّر تحميل نتائج البحث.', retry: 'حاول مرة أخرى',
     all: 'عرض كل النتائج', available: 'المنتجات', discover: 'استكشف المتجر', offers: 'عرض العروض المطابقة',
     placeholder: 'ابحث عن منتج أو عرض…',
   },
@@ -253,9 +254,12 @@ export function SearchOverlay({ locale, navigation }: { locale: Locale; navigati
                 input.current?.focus()
                 setAttempt(previous => previous + 1)
               }}>{t.retry}</Button>} /></div> :
-              !response.data.total ? <div className="search-status" role="status"><EmptyState heading="h3" variant="compact"
-                icon="search" title={t.noResults}
-                description={locale === 'ar' ? 'جرّب اسم منتج أو علامة تجارية مختلفة.' : 'Try a different product or brand name.'} /></div> :
+              !response.data.total ? <div className="search-status"><CatalogEmptyState locale={locale} variant="search-empty" query={query}
+                onClearSearch={() => {
+                  edit('')
+                  setRecent(history.read())
+                  input.current?.focus()
+                }} /></div> :
                 <p className="muted search-status" role="status"><bdi>{number.format(response.data.total)}</bdi> {ui.results[locale]}</p>)}
           {query && items.length > 0 && <>
             <section className="search-result-section" aria-labelledby="search-products-title">

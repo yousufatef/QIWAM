@@ -5,8 +5,30 @@ import { searchQueryLimit } from './search-query'
 import type { ProductForm, TaxonomyRecord } from './types'
 
 export type Query = Record<string, string | string[] | undefined>
+export type CatalogEmptyVariant = 'catalog-empty' | 'section-empty' | 'filters-empty' | 'search-empty'
 export const first = (value: Query[string]) => Array.isArray(value) ? value[0] : value
 export const isProductForm = (value: unknown): value is ProductForm => typeof value === 'string' && Object.hasOwn(productForms, value)
+
+export function resolveCatalogEmptyVariant({
+  catalogCount, sectionCount, resultCount, queryCount, filterCount, hasFilters, hasQuery, isSection,
+}: {
+  catalogCount: number
+  sectionCount: number
+  resultCount: number
+  queryCount: number
+  filterCount: number
+  hasFilters: boolean
+  hasQuery: boolean
+  isSection: boolean
+}): CatalogEmptyVariant | undefined {
+  if (resultCount > 0) return undefined
+  if (catalogCount === 0) return isSection ? 'section-empty' : 'catalog-empty'
+  if (sectionCount === 0) return 'section-empty'
+  if (hasFilters && (queryCount > 0 || filterCount === 0)) return 'filters-empty'
+  if (hasQuery) return 'search-empty'
+  if (hasFilters) return 'filters-empty'
+  return 'section-empty'
+}
 
 export function filterValues(query: Query): Filters {
   const sort = first(query.sort)

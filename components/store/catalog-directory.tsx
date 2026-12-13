@@ -5,9 +5,13 @@ import { activeCatalogTaxonomy, categoryQuery, listingQuery, type Query, filterV
 import { localized } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, taxonomy } from '@/server/modules/catalog/service'
-import { EmptyState } from './empty-state'
+import { CatalogEmptyState } from './catalog-empty-state'
 
 export async function CatalogDirectory({ locale, kind, query }: { locale: Locale; kind: 'categories' | 'brands'; query: Query }) {
+  const [brands, tree] = await Promise.all([
+    kind === 'brands' ? listPublicBrands() : Promise.resolve([]),
+    kind === 'categories' ? taxonomy() : Promise.resolve([]),
+  ])
   const selection = filterValues(query)
   const title = ui[kind][locale]
   const other = kind === 'categories' ? 'brands' : 'categories'
@@ -18,14 +22,16 @@ export async function CatalogDirectory({ locale, kind, query }: { locale: Locale
       <h1>{title}</h1>
       <Link href={pathFor(locale, '/' + other) + filters}>{ui[other][locale]}</Link>
     </header>
-    {kind === 'categories' ? <CategoryGroups locale={locale} selection={selection} /> : <BrandGrid locale={locale} selection={selection} />}
+    {kind === 'categories'
+      ? <CategoryGroups locale={locale} selection={selection} tree={tree} />
+      : <BrandGrid locale={locale} selection={selection} brands={brands} />}
   </div>
 }
 
 type DirectoryProps = { locale: Locale; selection: ReturnType<typeof filterValues> }
 
-async function CategoryGroups({ locale, selection }: DirectoryProps) {
-  const { departments, categories: activeCategories } = activeCatalogTaxonomy(await taxonomy())
+function CategoryGroups({ locale, selection, tree }: DirectoryProps & { tree: Awaited<ReturnType<typeof taxonomy>> }) {
+  const { departments, categories: activeCategories } = activeCatalogTaxonomy(tree)
   return <div className="stack">
     {departments.map(department => {
       const children = activeCategories.filter(category => category.department === department.code)
@@ -38,17 +44,15 @@ async function CategoryGroups({ locale, selection }: DirectoryProps) {
         </li>)}</ul>
       </section>
     })}
-    {!activeCategories.length && <EmptyState variant="informational" icon="filter" title={ui.empty[locale]}
-      action={<Link className="button" href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} />}
+    {!activeCategories.length && <CatalogEmptyState locale={locale} variant="catalog-empty" />}
   </div>
 }
 
-async function BrandGrid({ locale, selection }: DirectoryProps) {
-  const brands = await listPublicBrands()
+function BrandGrid({ locale, selection, brands }: DirectoryProps & {
+  brands: Awaited<ReturnType<typeof listPublicBrands>>
+}) {
   const filters = listingQuery({ ...selection, brand: undefined })
-  if (!brands.length) return <EmptyState variant="informational" icon="tag"
-    title={locale === 'ar' ? 'لا توجد علامات تجارية متاحة حاليًا.' : 'No brands are currently available.'}
-    action={<Link className="button" href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>} />
+  if (!brands.length) return <CatalogEmptyState locale={locale} variant="catalog-empty" />
   return <div className="directory-section">
     <ul>{brands.map(brand => <li key={brand.slug}>
       <Link href={pathFor(locale, '/brands/' + brand.publicSlug) + filters}>

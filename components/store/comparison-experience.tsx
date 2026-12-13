@@ -12,6 +12,7 @@ import { inStock, localized, sale, servingSize, servings } from '@/lib/catalog/r
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction, StoreIcon } from './icons'
+import { CatalogEmptyState } from './catalog-empty-state'
 import { QuickAdd } from './bag'
 import { CompareThumbnail } from './compare-thumbnail'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
@@ -26,7 +27,6 @@ const copy = {
     count: 'products selected', clear: 'Clear all', remove: 'Remove product', swap: 'Swap products',
     add: 'Add product', addFirst: 'Add first product', addAnother: 'Add another product',
     view: 'View product details', pickerTitle: 'Add a product to compare', closePicker: 'Close product picker',
-    noProducts: 'No eligible products are available to compare.', noResults: 'No products match your search.',
     emptyTitle: 'Your comparison is empty', emptyBody: 'Add up to two products to compare their details side by side.',
     scrollHint: 'Swipe or scroll sideways to see both products.',
     added: 'Product added to comparison.', removed: 'Product removed from comparison.',
@@ -41,7 +41,6 @@ const copy = {
     count: 'منتجات مختارة', clear: 'مسح الكل', remove: 'إزالة المنتج', swap: 'تبديل مواضع المنتجات',
     add: 'إضافة منتج', addFirst: 'إضافة المنتج الأول', addAnother: 'إضافة منتج آخر',
     view: 'عرض تفاصيل المنتج', pickerTitle: 'أضف منتجًا للمقارنة', closePicker: 'أغلق نافذة اختيار المنتج',
-    noProducts: 'لا توجد منتجات متاحة للمقارنة.', noResults: 'لا توجد منتجات مطابقة لبحثك.',
     emptyTitle: 'قائمة المقارنة فارغة', emptyBody: 'أضف منتجين كحد أقصى لمقارنة التفاصيل جنبًا إلى جنب.',
     scrollHint: 'اسحب أو مرّر أفقيًا لرؤية المنتجين.',
     added: 'تمت إضافة المنتج إلى المقارنة.', removed: 'تمت إزالة المنتج من المقارنة.',
@@ -426,16 +425,21 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
           <input ref={search} type="search" dir="auto" maxLength={searchQueryLimit} value={pickerQuery}
             onChange={event => setPickerQuery(event.target.value)} />
         </label>
-        {!choices.length ? <p className="muted">{t.noProducts}</p> :
-          !availableChoices.length ? <p className="muted">{t.noResults}</p> :
-            <ul className="comparison-picker-results">
-              {availableChoices.map(choice => <li key={choice.slug}>
-                <CompareThumbnail src={choice.thumbnail} />
-                <span className="comparison-picker-copy"><strong>{choice.title}</strong><small>{localized(choice.categoryLabel ?? categories[choice.category]?.label, locale)}</small></span>
-                <IconAction icon="add" label={t.add + ' · ' + choice.title} tooltip={t.add}
-                  loading={addingSlug === choice.slug} disabled={!!addingSlug} onClick={() => addProduct(choice)} />
-              </li>)}
-            </ul>}
+        {!choices.length ? <CatalogEmptyState locale={locale} variant="section-empty" /> :
+          !availableChoices.length ? pickerQuery
+            ? <CatalogEmptyState locale={locale} variant="search-empty" query={pickerQuery} onClearSearch={() => {
+              setPickerQuery('')
+              search.current?.focus()
+            }} />
+            : <CatalogEmptyState locale={locale} variant="section-empty" /> :
+              <ul className="comparison-picker-results">
+                {availableChoices.map(choice => <li key={choice.slug}>
+                  <CompareThumbnail src={choice.thumbnail} />
+                  <span className="comparison-picker-copy"><strong>{choice.title}</strong><small>{localized(choice.categoryLabel ?? categories[choice.category]?.label, locale)}</small></span>
+                  <IconAction icon="add" label={t.add + ' · ' + choice.title} tooltip={t.add}
+                    loading={addingSlug === choice.slug} disabled={!!addingSlug} onClick={() => addProduct(choice)} />
+                </li>)}
+              </ul>}
       </div>
     </dialog>
   </div>

@@ -158,9 +158,9 @@ export function DepartmentCarousel({ departments, locale, heading, counts }: {
           <span className="department-card-description">
             {localized(department.intro, locale) || descriptions[department.code]?.[locale]}
           </span>
-          <span className="department-card-count">
+          {count > 0 && <span className="department-card-count">
             <bdi>{number.format(count)}</bdi> {locale === 'ar' ? 'منتج' : count === 1 ? 'product' : 'products'}
-          </span></span>
+          </span>}</span>
           <span className="department-card-arrow"><StoreIcon name={locale === 'ar' ? 'chevron-left' : 'chevron-right'} /></span>
         </span>
       </Link>

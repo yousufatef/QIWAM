@@ -6,7 +6,6 @@ import { parseOptionMeasure } from './creation'
 export const ui = {
   loading: copy('Loading…', 'جارٍ التحميل…'),
   catalog: copy('Shop all', 'تسوّق الكل'), compare: copy('Compare', 'قارن'), departments: copy('Departments', 'الأقسام'),
-  empty: copy('No products available for this selection.', 'لا توجد منتجات متاحة لهذا الاختيار.'),
   all: copy('All', 'الكل'), category: copy('Category', 'الفئة'), brand: copy('Brand', 'العلامة التجارية'),
   categories: copy('Browse categories', 'تصفح الفئات'), brands: copy('Browse brands', 'تصفح العلامات التجارية'),
   form: copy('Product form', 'شكل المنتج'),
@@ -33,6 +32,37 @@ export const ui = {
   bagRefreshed: copy('Availability and prices checked.', 'تم التحقق من التوفر والأسعار.'),
   emptyBag: copy('Your bag is empty.', 'حقيبتك فارغة.'),
   removeFromBag: copy('Remove', 'إزالة'),
+}
+
+export const catalogEmptyCopy = {
+  en: {
+    catalogTitle: 'Something lovely is on its way',
+    catalogSubtitle: "We're preparing our first collection.",
+    sectionTitle: 'Nothing here yet',
+    sectionSubtitle: 'This shelf is being restocked.',
+    filtersTitle: 'No matches for these filters',
+    filtersSubtitle: 'Try widening your search.',
+    searchTitleBefore: 'Nothing found for “',
+    searchTitleAfter: '”',
+    browseCategories: 'Browse other categories',
+    clearFilters: 'Clear filters',
+    clearSearch: 'Clear search',
+    searchSubtitle: 'Check the spelling or try a broader word.',
+  },
+  ar: {
+    catalogTitle: 'شيء جميل في الطريق',
+    catalogSubtitle: 'نحضّر مجموعتنا الأولى.',
+    sectionTitle: 'لا شيء هنا بعد',
+    sectionSubtitle: 'نعيد تجهيز هذا الرف.',
+    filtersTitle: 'لا توجد نتائج لهذه الفلاتر',
+    filtersSubtitle: 'جرّب توسيع نطاق البحث.',
+    searchTitleBefore: 'لم نعثر على «',
+    searchTitleAfter: '»',
+    browseCategories: 'تصفّح فئات أخرى',
+    clearFilters: 'مسح الفلاتر',
+    clearSearch: 'مسح البحث',
+    searchSubtitle: 'تحقّق من الإملاء أو جرّب كلمة أوسع.',
+  },
 }
 
 export const sorts = {
