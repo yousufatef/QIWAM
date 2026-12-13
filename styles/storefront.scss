@@ -501,8 +501,8 @@ html:has(.search-dialog[open], .image-dialog[open]) { overflow:hidden; }
 .home-loading-logo {
   --loading-logo: url('/brand/Qiwam-English-Dark.svg');
   position: relative;
-  inline-size: clamp(18rem, 68vw, 36rem);
-  max-inline-size: 95vw;
+  inline-size: clamp(15rem, 68vw, 32rem);
+  max-inline-size: calc(100vw - 2rem);
   aspect-ratio: 3 / 1;
   background: var(--color-border);
   mask: var(--loading-logo) center / contain no-repeat;
