@@ -504,10 +504,14 @@ html:has(.search-dialog[open], .image-dialog[open]) { overflow:hidden; }
   inline-size: clamp(18rem, 90vw, 40rem);
   max-inline-size: calc(100vw - 2rem);
   aspect-ratio: 3 / 1;
+  translate: 8% 0;
   background: var(--color-border);
   mask: var(--loading-logo) center / contain no-repeat;
 }
-.home-loading-logo:lang(ar) { --loading-logo: url('/brand/Qiwam-Arabic-Dark.svg'); }
+.home-loading-logo:lang(ar) {
+  --loading-logo: url('/brand/Qiwam-Arabic-Dark.svg');
+  translate: 0;
+}
 .home-loading-logo::before,
 .home-loading-logo::after {
   content: '';
