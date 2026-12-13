@@ -71,10 +71,13 @@ describe('email readiness and templates', () => {
     const items = [{ sku: 'SKU', title: { en: 'Product', ar: '<منتج>' }, option: { en: 'Default', ar: 'افتراضي' }, unitPrice: 100, qty: 1 }]
     const ar = orderEmail({ kind: 'order_customer', order, items })
     const en = orderEmail({ kind: 'status_customer', status: 'shipped', order: { ...order, locale: 'en' }, items })
+    const ownerEn = orderEmail({ kind: 'order_owner', order: { ...order, locale: 'en' }, items })
     expect(ar.html).toContain('dir="rtl"')
     expect(ar.html).toContain('&lt;منتج&gt;')
     expect(ar.html).not.toContain('<منتج>')
     expect(en.html).toContain('dir="ltr"')
     expect(en.text).toContain('Shipped')
+    expect(en.text).toContain('Thank you for choosing Qiwam.')
+    expect(ownerEn.subject).toContain('New Qiwam order')
   })
 })

@@ -71,6 +71,18 @@ async function verifyRecords(reader: Reader, variantIds: string[]) {
   return new Map(rows.map(row => [row.variantId, row.record]))
 }
 
+export type VerificationSummary = Record<string, { status: Verification['status']; current: boolean }>
+
+export async function adminVerificationSummary(entries: EditRecord[]): Promise<VerificationSummary> {
+  const reviews = await verifyRecords(database(), entries.flatMap(({ product }) => product.variants.map(variant => variant.id)))
+  const summary: VerificationSummary = {}
+  for (const { product } of entries) for (const variant of product.variants) {
+    const record = reviews.get(variant.id)
+    if (record) summary[variant.id] = { status: record.status, current: isCurrentApproval(product, variant, record) }
+  }
+  return summary
+}
+
 const taxonomyKey = ({ kind, code }: { kind: string; code: string }) => kind + ':' + code
 
 export async function deactivateTaxonomy(actor: Actor, kind: 'category' | 'department', code: string) {

@@ -7,14 +7,15 @@ import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 import { adminAreas, type AdminArea } from '@/config/admin-areas'
 import { neonDemoBrand, neonFixture } from '@/config/demo'
 import { catalogContext } from '@/server/modules/catalog/definitions'
-import { adminCatalog, adminProduct, adminVariantHistory, listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
+import { adminCatalog, adminProduct, adminVariantHistory, adminVerificationSummary, listBrands, publicCatalog, taxonomy } from '@/server/modules/catalog/service'
+import { AdminRecords, type CatalogListItem } from '@/components/admin/records'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
 import { localized, wellness } from '@/lib/catalog/rules'
 import { CatalogError } from '@/server/shared/errors'
 import type { Image } from '@/lib/catalog/types'
 
 export default async function AdminAreaPage({ params, searchParams }: {
-  params: Promise<{ area: string[] }>; searchParams: Promise<{ template?: string | string[]; variant?: string; from?: string }>;
+  params: Promise<{ area: string[] }>; searchParams: Promise<{ variant?: string }>;
 }) {
   const actor = await requireAdmin()
   const segments = (await params).area
@@ -63,8 +64,8 @@ export default async function AdminAreaPage({ params, searchParams }: {
       rows={rows} tree={tree} context={context} role={actor.role} creating={creating} title={title} usage={usage} />
   }
 
-  if (area !== 'products' && area !== 'inventory' && area !== 'verification') notFound()
-  if ((area !== 'products' && creating) || (area === 'inventory' && code)) notFound()
+  if (area !== 'products' && area !== 'verification') notFound()
+  if (area !== 'products' && creating) notFound()
   const editor = area === 'products' && !!code
   const evidence = area === 'verification' && !!code
   const [items, brands, entry, visible, query] = await Promise.all([
@@ -78,24 +79,35 @@ export default async function AdminAreaPage({ params, searchParams }: {
     editor ? searchParams : undefined,
   ])
   if (evidence && (!entry || !wellness(entry.product, context))) notFound()
-  const history = await adminVariantHistory((entry ? [entry] : items).flatMap(({ product }) => product.variants.map(variant => variant.id)))
+  const list = area === 'verification' ? items.filter(({ product }) => wellness(product, context)) : items
+  const [history, verification] = await Promise.all([
+    area === 'products' ? adminVariantHistory((entry ? [entry] : list).flatMap(({ product }) => product.variants.map(variant => variant.id))) : {},
+    area === 'verification' && !code ? adminVerificationSummary(list) : {},
+  ])
+  const listItems: CatalogListItem[] = list.map(({ product, version }) => {
+    const { id, slug, title, description, category, images, active, status, demoFixture, variants } = product
+    return { version, product: { id, slug, title, description, category, images, active, status, demoFixture,
+      variants: variants.map(({ id, sku, label, pack, options, price, compareAt, stock, active, status, vitaminCReview }) =>
+        ({ id, sku, label, pack, options, price, compareAt, stock, active, status, hasVitaminReview: Boolean(vitaminCReview) })) } }
+  })
   const editorBrands = brands.filter(brand => entry?.product.demoFixture === neonFixture
     ? brand.slug === entry.product.brand
     : (brand.active || brand.slug === entry?.product.brand) && !neonDemoBrand(brand.slug))
   const heading = entry ? localized(entry.product.title, locale) || title : creating ? copy.newProduct : title
   const editorHeading = editor ? {
-    title: heading, description, backHref: query?.from === 'inventory' ? '/admin/inventory' : '/admin/products', backLabel: copy.back,
+    title: heading, description, backHref: '/admin/products', backLabel: copy.back,
     cancelLabel: adminCopy[locale].shell.cancel,
   } : undefined
   return <div className={code ? 'stack admin-fullscreen' : 'stack'}>
     {evidence && <IconAction icon="chevron-left" href="/admin/verification" label={copy.back} text={copy.back} tooltip={false} />}
-    {!editorHeading && area !== 'inventory' && <div className="admin-page-heading"><div><h1>{heading}</h1>{!code && <p>{description}</p>}</div>
+    {!editorHeading && <div className="admin-page-heading"><div><h1>{heading}</h1>{!code && <p>{description}</p>}</div>
       {area === 'products' && <IconAction icon="add" label={copy.create} text={copy.create} tooltip={false}
         variant="primary" href="/admin/products/create/new" />}
     </div>}
-    <AdminCatalog key={area + ':' + (code ?? '')} initial={items} brands={editorBrands} tree={tree} role={actor.role}
-      context={context} heading={editorHeading} area={editor ? 'editor' : evidence ? 'evidence' : area} initialEntry={entry}
-      isNew={creating} storefrontVisible={visible.length > 0} template={typeof query?.template === 'string' ? query.template : undefined}
+    {editor || evidence ? <AdminCatalog key={area + ':' + code} brands={editorBrands} role={actor.role}
+      context={context} heading={editorHeading} area={editor ? 'editor' : 'evidence'} initialEntry={entry}
+      isNew={creating} storefrontVisible={visible.length > 0}
       initialVariant={typeof query?.variant === 'string' ? query.variant : undefined} history={history} />
+      : <AdminRecords key={area} area={area} items={listItems} tree={tree} role={actor.role} context={context} history={history} verification={verification} />}
   </div>
 }

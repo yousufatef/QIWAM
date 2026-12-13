@@ -8,12 +8,20 @@ vi.mock('../components/admin/navigation', () => ({ useAdminLocale: () => 'en' })
 describe('shared Admin table UI', () => {
   it('renders a localized search control with a programmatic label and RTL support', () => {
     const html = renderToStaticMarkup(
-      <AdminTableSearch label="Search records" placeholder="Find a record" value="" onChange={() => undefined} dir="rtl" />,
+      <AdminTableSearch label="ابحث في السجلات" placeholder="ابحث في السجلات" value="" onChange={() => undefined} dir="rtl" />,
     )
     expect(html).toContain('class="admin-table-search" dir="rtl"')
-    expect(html).toContain('class="visually-hidden">Search records</span>')
+    expect(html).toContain('class="visually-hidden">ابحث في السجلات</span>')
+    expect(html).toContain('type="search" dir="rtl"')
+    expect(html).toContain('placeholder="ابحث في السجلات"')
+  })
+
+  it('keeps the icon in the RTL layout and lets the query determine input direction', () => {
+    const html = renderToStaticMarkup(
+      <AdminTableSearch label="ابحث في السجلات" placeholder="ابحث في السجلات" value="SKU-123" onChange={() => undefined} dir="rtl" />,
+    )
+    expect(html).toContain('class="admin-table-search" dir="rtl"><svg')
     expect(html).toContain('type="search" dir="auto"')
-    expect(html).toContain('placeholder="Find a record"')
   })
 
   it('renders a collapsed, localized filter trigger with applied state', () => {

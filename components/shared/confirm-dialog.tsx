@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from './button'
+import { clickedDialogBackdrop, DialogClose } from './dialog-dismissal'
 
 type ConfirmDialogProps = {
-  title: string
+  title: ReactNode
   description?: ReactNode
   confirmLabel: string
   cancelLabel: string
@@ -53,11 +54,13 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
     {children(() => { setError(''); setIsOpen(true) })}
     <dialog ref={dialog} className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined} dir={dir}
-      onCancel={event => { if (lock.current) event.preventDefault(); else setIsOpen(false) }}
+      onCancel={event => { event.preventDefault(); if (!lock.current) setIsOpen(false) }}
+      onClick={event => { if (!lock.current && clickedDialogBackdrop(event)) setIsOpen(false) }}
       onClose={() => { setIsOpen(false); onDismiss?.() }}>
       <div className="stack">
-        <h2 id={`${id}-title`}>{title}</h2>
-        {description && <p id={`${id}-description`}>{description}</p>}
+        <div className="admin-dialog-heading"><h2 id={`${id}-title`}>{title}</h2>
+          <DialogClose label={dir === 'rtl' ? 'إغلاق' : 'Close'} disabled={pending} onClick={() => setIsOpen(false)} /></div>
+        {description && <div id={`${id}-description`}>{description}</div>}
         {error && <div className="error" role="alert">{error}</div>}
         <div className="admin-confirm-dialog-actions">
           <Button type="button" variant="secondary" autoFocus disabled={pending} onClick={() => setIsOpen(false)}>{cancelLabel}</Button>

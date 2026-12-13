@@ -32,7 +32,7 @@ export const admin = {
 export const evidenceLabels = {
   classification: 'Egyptian product classification', authorization: 'Registration or authorization reference',
   labelReference: 'Exact Egyptian-market label evidence', warnings: 'Verified warnings', allowedClaims: 'Permitted claims',
-  channelEvidence: 'Qawam sales channel eligibility evidence', extraEvidence: 'Additional evidence',
+  channelEvidence: 'Qiwam sales channel eligibility evidence', extraEvidence: 'Additional evidence',
 }
 
 export async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {

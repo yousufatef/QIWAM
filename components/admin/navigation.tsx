@@ -9,8 +9,10 @@ import { adminCopy, translateAdmin, type AdminLocale } from './copy'
 import { admin as englishAdmin, request } from './shared'
 import { Button } from '@/components/shared/button'
 import { StoreIcon, type IconName } from '@/components/store/icons'
-import { StoreActionFeedbackProvider } from '@/components/store/action-feedback'
+import { StoreActionFeedbackProvider } from '../store/action-feedback'
 import { OrderNotificationBadge, OrderNotificationsProvider, OrderNotificationToast } from './order-notifications'
+import { ConfirmDialog } from '../shared/confirm-dialog'
+import { DialogClose, clickedDialogBackdrop } from '../shared/dialog-dismissal'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; setLocale: (locale: AdminLocale) => void }>({ locale: 'en', setLocale: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -51,6 +53,7 @@ export function AdminPreferencesProvider({ initialLocale = 'en', children }: { i
 }
 
 export function useAdminLocale() { return useContext(AdminLocaleContext).locale }
+export function useAdminPreferences() { return useContext(AdminLocaleContext) }
 export function AdminOrderNotifications({ actorId, children }: { actorId: string; children: ReactNode }) {
   const locale = useAdminLocale()
   return <OrderNotificationsProvider key={actorId} actorId={actorId}>
@@ -68,7 +71,7 @@ export function useAdminLabels() {
 }
 
 const catalogLinks = [
-  ['products', 'shopping-bag'], ['inventory', 'compare'], ['verification', 'check'],
+  ['products', 'shopping-bag'], ['verification', 'check'],
   ['departments', 'menu'], ['categories', 'filter'], ['brands', 'tag'], ['attributes', 'edit'],
 ] as const
 const settingsLinks = [['delivery', 'swap'], ['promos', 'tag']] as const
@@ -118,10 +121,9 @@ export function AdminSidebar({ role, mobile = false, onNavigate }: {
   return <aside className={mobile ? 'admin-sidebar admin-sidebar--mobile' : 'admin-sidebar admin-desktop-sidebar'}>
     <div className={mobile ? 'admin-sidebar-header admin-mobile-sidebar-header' : 'admin-sidebar-header'}>
       <Link className="admin-wordmark" href="/admin" aria-label={copy.overview} onNavigate={onNavigate}>
-        <Image src={locale === 'ar' ? '/brand/Qiwam-Arabic-Light.svg' : '/brand/Qiwam-English-Light.svg'} alt="" width={144} height={48} />
+        <Image src={'/brand/Qiwam-' + (locale === 'ar' ? 'Arabic' : 'English') + (mobile ? '-Dark.svg' : '-Light.svg')} alt="" width={144} height={48} />
       </Link>
-      {mobile && <Button type="button" variant="secondary" className="admin-mobile-sidebar-close"
-        aria-label={copy.closeNavigation} onClick={onNavigate}><StoreIcon name="close" /></Button>}
+      {mobile && onNavigate && <DialogClose label={copy.closeNavigation} onClick={onNavigate} />}
     </div>
     <div className="admin-sidebar-scroll"><AdminNavigation role={role} onNavigate={onNavigate} /></div>
     <AdminSession role={role} />
@@ -169,8 +171,9 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
       </Link>
     </header>
     <dialog id={id} ref={dialog} className="admin-mobile-sidebar-dialog" aria-label={copy.navigation}
-      onCancel={event => { event.preventDefault(); setOpen(false) }} onClose={() => setOpen(false)}
-      onClick={event => { if (event.target === event.currentTarget) setOpen(false) }}>
+      onCancel={event => { if (event.target === event.currentTarget) { event.preventDefault(); setOpen(false) } }}
+      onClose={event => { if (event.target === event.currentTarget) setOpen(false) }}
+      onClick={event => { if (clickedDialogBackdrop(event)) setOpen(false) }}>
       {open && <AdminSidebar role={role} mobile onNavigate={() => setOpen(false)} />}
     </dialog>
   </>
@@ -181,36 +184,36 @@ export function AdminSession({ role }: { role: Role }) {
   const pathname = usePathname()
   const { locale, setLocale } = useContext(AdminLocaleContext)
   const copy = adminCopy[locale].shell
-  const id = useId()
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [logout, setLogout] = useState(false)
   const accountMenu = useRef<HTMLDetailsElement>(null)
   const languageMenu = useRef<HTMLDetailsElement>(null)
   const languageTrigger = useRef<HTMLElement | null>(null)
-  const logoutDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !accountMenu.current?.contains(event.target)) closeMenu()
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [])
+  function closeMenu() {
+    if (accountMenu.current) accountMenu.current.open = false
+    if (languageMenu.current) languageMenu.current.open = false
+  }
   function chooseLocale(next: AdminLocale) {
     setLocale(next)
     if (languageMenu.current) languageMenu.current.open = false
     router.refresh()
   }
   async function signOut() {
-    setBusy(true)
-    setMessage('')
-    try {
-      await request('/logout', 'POST')
-      logoutDialog.current?.close()
-      router.replace('/admin/login')
-      router.refresh()
-    } catch {
-      setMessage(copy.failed)
-      setBusy(false)
-    }
+    await request('/logout', 'POST')
+    router.replace('/admin/login')
+    router.refresh()
   }
   return <div className="admin-session">
     <details className="admin-account-menu" ref={accountMenu} onKeyDown={event => {
       if (event.key === 'Escape' && accountMenu.current?.open) {
         event.preventDefault()
-        if (accountMenu.current) accountMenu.current.open = false
+        closeMenu()
         accountMenu.current?.querySelector('summary')?.focus()
       }
     }}>
@@ -236,35 +239,19 @@ export function AdminSession({ role }: { role: Role }) {
             <Button type="button" aria-pressed={locale === 'ar'} onClick={() => chooseLocale('ar')}>{copy.arabic}</Button>
           </div>
         </details>
-        <Link className="admin-account-option" href="/admin/profile" aria-current={pathname === '/admin/profile' ? 'page' : undefined} onClick={() => {
-          if (accountMenu.current) accountMenu.current.open = false
-        }}>
+        <Link className="admin-account-option" href="/admin/profile" aria-current={pathname === '/admin/profile' ? 'page' : undefined} onClick={closeMenu}>
           <StoreIcon name="account" /><span>{copy.profile}</span>
         </Link>
-        <Button type="button" variant="secondary" className="admin-account-logout" disabled={busy}
-          onClick={() => {
-            if (accountMenu.current) accountMenu.current.open = false
-            setMessage('')
-            logoutDialog.current?.showModal()
-          }}>
+        <Button type="button" variant="secondary" className="admin-account-logout" onClick={() => { closeMenu(); setLogout(true) }}>
           <StoreIcon name="logout" /><span>{copy.signOut}</span>
         </Button>
       </div>
     </details>
-    <dialog className="admin-logout-dialog" ref={logoutDialog} aria-labelledby={`${id}-logout-title`} aria-describedby={`${id}-logout-description`}>
-      <div className="admin-logout-heading">
-        <h2 id={`${id}-logout-title`}>{copy.logoutTitle}</h2>
-        <Button type="button" className="admin-logout-close" aria-label={copy.closeLogout}
-          onClick={() => logoutDialog.current?.close()}>×</Button>
-      </div>
-      <p id={`${id}-logout-description`}>{copy.logoutDescription}</p>
-      {message && <p className="admin-session-message" role="alert">{message}</p>}
-      <div className="admin-logout-actions">
-        <Button type="button" variant="secondary" disabled={busy} onClick={() => logoutDialog.current?.close()}>{copy.cancel}</Button>
-        <Button type="button" className="admin-signout-confirm" loading={busy} onClick={() => { void signOut() }}>
-          {busy ? copy.signingOut : copy.confirmSignOut}
-        </Button>
-      </div>
-    </dialog>
+    {logout && <ConfirmDialog initiallyOpen className="admin-confirm-dialog--compact" title={copy.logoutTitle} description={copy.logoutDescription}
+      dir={locale === 'ar' ? 'rtl' : 'ltr'} confirmLabel={copy.confirmSignOut} cancelLabel={copy.cancel} pendingLabel={copy.signingOut}
+      errorMessage={() => copy.failed} onConfirm={signOut} onDismiss={() => {
+        setLogout(false)
+        accountMenu.current?.querySelector('summary')?.focus()
+      }}>{() => null}</ConfirmDialog>}
   </div>
 }

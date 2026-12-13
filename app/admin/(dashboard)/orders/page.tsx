@@ -1,15 +1,19 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { cookies } from 'next/headers'
 import { StoreIcon } from '@/components/store/icons'
 import { adminCopy } from '@/components/admin/copy'
 import { AdminQueryFilter, AdminRowActions, AdminRowLink } from '@/components/admin/table-ui'
 import { OrderStatus } from '@/components/admin/order-status'
+import { OrderSheet, OrderStatusMenu } from '@/components/admin/order-overlays'
+import { AdminOrderDetail } from '@/components/admin/order-detail'
+import { AdminLoading } from '@/components/admin/loading'
 import { OrderNotificationPanel } from '@/components/admin/order-notifications'
 import { Pagination } from '@/components/admin/pagination'
 import { money } from '@/lib/catalog/copy'
 import { statuses, statusLabels } from '@/lib/commerce'
 import { requireAdmin } from '@/server/modules/auth/admin-page'
-import { orderQuery } from '@/server/modules/commerce/schemas'
+import { orderNumber, orderQuery } from '@/server/modules/commerce/schemas'
 import { listOrders, orderPageSize } from '@/server/modules/commerce/service'
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -19,11 +23,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const ar = locale === 'ar'
   const format = new Intl.NumberFormat(ar ? 'ar-EG' : 'en-EG')
   const date = new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' })
-  const parsed = orderQuery.safeParse(await searchParams)
+  const params = await searchParams
+  const selected = typeof params.order === 'string' && orderNumber.test(params.order) ? params.order : undefined
+  const parsed = orderQuery.safeParse(params)
   const options = parsed.success ? parsed.data : { page: 1 }
   const { items, total, statusCounts, page } = await listOrders(options)
   const { q, status, from, to, sort } = options
-  const query = (target: number, state = status) => {
+  const query = (target: number, state = status, detail?: string) => {
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     if (state) params.set('status', state)
@@ -31,6 +37,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     if (to) params.set('to', to)
     if (sort && sort !== 'newest') params.set('sort', sort)
     if (target > 1) params.set('page', String(target))
+    if (detail) params.set('order', detail)
     return params.size ? '/admin/orders?' + params : '/admin/orders'
   }
   const activeFilters = [q, status, from, to, sort && sort !== 'newest'].filter(Boolean).length
@@ -48,20 +55,25 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       </Link></li>)}</ul>
     </section>
     <form id="admin-order-query" className="admin-table-toolbar" action="/admin/orders" key={JSON.stringify(options)}>
-      <label className="admin-table-search">
+      <label className="admin-table-search" dir={ar ? 'rtl' : 'ltr'}>
         <StoreIcon name="search" />
         <span className="visually-hidden">{copy.numberNamePhone}</span>
         <input type="search" name="q" placeholder={copy.numberNamePhone} defaultValue={q} maxLength={100} dir="auto" />
       </label>
       <AdminQueryFilter label={ar ? 'تصفية' : 'Filter'} applyLabel={ar ? 'تطبيق' : 'Apply'} formId="admin-order-query"
-        applied={{ status, from, to, sort: sort === 'newest' ? undefined : sort }}>
+        applied={{ status, from, to }}>
         <div className="admin-filter-fields">
           <label>{copy.status}<select form="admin-order-query" name="status" defaultValue={status ?? ''}><option value="">{copy.allStatuses}</option>
             {statuses.map(item => <option key={item} value={item}>{statusLabels[item][locale]}</option>)}
           </select></label>
           <label>{copy.from}<input form="admin-order-query" type="date" name="from" defaultValue={from} /></label>
           <label>{copy.through}<input form="admin-order-query" type="date" name="to" defaultValue={to} /></label>
-          <label>{ar ? 'الترتيب' : 'Sort by'}<select form="admin-order-query" name="sort" defaultValue={sort ?? 'newest'}>
+        </div>
+      </AdminQueryFilter>
+      <AdminQueryFilter label={ar ? 'الترتيب' : 'Sort'} applyLabel={ar ? 'تطبيق' : 'Apply'} formId="admin-order-query"
+        applied={{ sort: sort === 'newest' ? undefined : sort }} icon="swap">
+        <div className="admin-filter-fields">
+          <label>{ar ? 'الترتيب حسب' : 'Sort by'}<select form="admin-order-query" name="sort" defaultValue={sort ?? 'newest'}>
             <option value="newest">{ar ? 'الأحدث أولًا' : 'Newest first'}</option>
             <option value="oldest">{ar ? 'الأقدم أولًا' : 'Oldest first'}</option>
             <option value="total-high">{ar ? 'الأعلى إجماليًا' : 'Highest total'}</option>
@@ -81,16 +93,16 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               .map(label => <th role="columnheader" key={label} scope="col">{label}</th>)}
           </tr></thead>
           <tbody role="rowgroup">{items.map(order => {
-            const href = '/admin/orders/' + order.number
+            const href = query(page, status, order.number)
             return <tr key={order.id} role="row">
-              <th scope="row" role="rowheader"><Link href={href}><bdi>{order.number}</bdi></Link></th>
+              <th scope="row" role="rowheader"><Link href={href} scroll={false}><bdi>{order.number}</bdi></Link></th>
               <td role="cell" className="admin-order-customer" data-label={copy.customer}>
                 <strong><bdi>{order.customerName}</bdi></strong><small><bdi>{order.phone}</bdi></small></td>
               <td role="cell" data-label={copy.placed}><time dateTime={order.createdAt.toISOString()}>{date.format(order.createdAt)}</time></td>
-              <td role="cell" className="admin-order-status-cell"><OrderStatus status={order.status} locale={locale} /></td>
+              <td role="cell" className="admin-order-status-cell"><OrderStatusMenu key={order.status} number={order.number} status={order.status} detailsHref={href} /></td>
               <td role="cell" className="admin-order-total" data-label={copy.total}><strong><bdi>{money(order.total, locale)}</bdi></strong></td>
               <td role="cell" className="admin-order-view"><AdminRowActions label={actions}><AdminRowLink icon="external-link" href={href}
-                label={openOrder + ' ' + order.number} text={openOrder} /></AdminRowActions></td>
+                label={openOrder + ' ' + order.number} text={openOrder} scroll={false} /></AdminRowActions></td>
             </tr>
           })}</tbody>
         </table>
@@ -101,5 +113,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <Pagination page={page} pageCount={resultPages} previous={copy.previous} next={copy.next} label={copy.pages}
         previousHref={page > 1 ? query(page - 1) : undefined} nextHref={page < resultPages ? query(page + 1) : undefined} />
     </section>
+    {selected && <OrderSheet key={selected} number={selected} closeHref={query(page)}>
+      <Suspense fallback={<AdminLoading />}><AdminOrderDetail number={selected} locale={locale} sheet /></Suspense>
+    </OrderSheet>}
   </div>
 }

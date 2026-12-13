@@ -30,19 +30,19 @@ export function DashboardOverview({ products, published, variants, departments, 
   const pageProducts = filteredProducts.slice((page - 1) * pageSize, page * pageSize)
   const metrics = [
     { label: copy.productRecords, count: products, detail: `${published} ${copy.published} · ${products - published} ${copy.draft}`, href: '/admin/products' },
-    { label: copy.variantRecords, count: variants, detail: copy.inventory, href: '/admin/inventory' },
+    { label: copy.variantRecords, count: variants, detail: copy.productsVariants, href: '/admin/products' },
     { label: copy.departmentCount, count: departments, detail: `${categories} ${copy.categoryCount}`, href: '/admin/departments' },
     { label: copy.brands, count: brands, detail: copy.brandManagement, href: '/admin/brands' },
   ]
   const wellnessDescription = copy.wellnessCount.replace('{count}', new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(wellnessProducts))
-  return <div className="stack">
+  return <div className="stack admin-dashboard-overview">
     <div className="admin-page-heading"><div><h1>{copy.title}</h1><p>{copy.intro}</p></div>
       <IconAction icon="add" label={copy.newProduct} text={copy.newProduct} tooltip={false} variant="primary" href="/admin/products/create/new" />
     </div>
-    <OrderNotificationPanel locale={locale} />
-    <div className="admin-metrics">{metrics.map(metric => <Link key={metric.href} href={metric.href} className="panel admin-metric">
+    <div className="admin-metrics">{metrics.map(metric => <Link key={metric.label} href={metric.href} className="panel admin-metric">
       <span>{metric.label}</span><strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(metric.count)}</strong><small>{metric.detail}</small>
     </Link>)}</div>
+    <OrderNotificationPanel locale={locale} />
     <section className="panel admin-overview">
       <h2>{copy.workflows}</h2>
       <div className="admin-workflows">

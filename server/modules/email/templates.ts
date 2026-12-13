@@ -25,10 +25,10 @@ export function orderEmail(input: OrderEmailInput): EmailContent {
   const direction = arabic ? 'rtl' : 'ltr'
   const money = new Intl.NumberFormat(arabic ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 })
   const title = arabic ? (input.kind === 'order_owner' ? 'طلب جديد في قوام' : input.kind === 'status_customer' ? 'تحديث حالة الطلب' : 'تم استلام طلبك')
-    : (input.kind === 'order_owner' ? 'New Qawam order' : input.kind === 'status_customer' ? 'Order status update' : 'We received your order')
+    : (input.kind === 'order_owner' ? 'New Qiwam order' : input.kind === 'status_customer' ? 'Order status update' : 'We received your order')
   const labels = arabic
     ? { order: 'رقم الطلب', customer: 'العميل', phone: 'الهاتف', address: 'العنوان', items: 'المنتجات', total: 'الإجمالي', status: 'الحالة', thanks: 'شكراً لاختيارك قوام.' }
-    : { order: 'Order number', customer: 'Customer', phone: 'Phone', address: 'Address', items: 'Items', total: 'Total', status: 'Status', thanks: 'Thank you for choosing Qawam.' }
+    : { order: 'Order number', customer: 'Customer', phone: 'Phone', address: 'Address', items: 'Items', total: 'Total', status: 'Status', thanks: 'Thank you for choosing Qiwam.' }
   const changedStatus = input.status ?? input.order.status
   const linesText = input.items.map(item => `${item.title[locale]} · ${item.option[locale]} · ${item.qty} × ${money.format(item.unitPrice)}`).join('\n')
   const details = input.kind === 'order_owner'

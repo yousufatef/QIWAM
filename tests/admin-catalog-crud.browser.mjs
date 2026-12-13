@@ -100,7 +100,7 @@ async function submitDialog() {
 async function view(name, expected, action = 'View') {
   await menu(name, action)
   await until(`${modal}?.innerText.includes(${q(expected)})`)
-  await click(scopeInput(modal, '.admin-page-heading button'))
+  await click(scopeInput(modal, '.admin-dialog-close'))
   await until(missing(modal))
 }
 async function cancelDelete(name, arabic = false) {
@@ -257,12 +257,11 @@ try {
   await image('product.variants.0.images', 'Variant image', 'صورة المتغير')
   await click(button(form, 'Save draft'))
   await until('location.pathname.endsWith(' + q('/' + product) + ')')
-  await navigate('/admin/inventory')
-  await view(sku, productLabel)
-  await cancelDelete(sku)
-  await menu(sku, 'Edit')
+  await navigate('/admin/products')
+  await view(productLabel, sku)
+  await menu(productLabel, 'Edit')
   await until('location.pathname.endsWith(' + q('/' + product) + ')')
-  const variantEditorUrl = await evaluate('location.pathname+location.search')
+  const variantEditorUrl = await evaluate('location.pathname')
   await evaluate('document.cookie="qawam.admin.locale=ar; path=/"')
   await navigate(variantEditorUrl)
   await view(sku, '100', 'عرض')

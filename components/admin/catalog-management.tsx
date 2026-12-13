@@ -13,6 +13,8 @@ import { useAdminLocale } from './navigation'
 import { useStoreActionToast } from '@/components/store/action-feedback'
 import { request } from './shared'
 import { CatalogActions, CatalogDetails, CatalogDialog, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
+import { AdminStatusFilter, AdminStatusSwitch, matchesAdminStatus, useAdminListStatus, type AdminFilterValues } from './table-ui'
+import { AdminFormGuard } from './form-guard'
 
 export type ManagementArea = 'departments' | 'categories' | 'brands' | 'attributes'
 type Row = { code: string; label: Copy; slug?: string; active?: boolean; intro?: Copy; image?: Image; department?: string; defaultType?: string; sortOrder?: number; country?: string; definition?: AttributeDefinition }
@@ -32,16 +34,21 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
     definition: { label: emptyCopy, kind: 'text' },
   })
   const [busy, setBusy] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<AdminFilterValues>({})
+  const [listRows, saveStatus] = useAdminListStatus(rows)
   const canEdit = role === 'owner'
   const attribute = area === 'attributes'
   const brand = area === 'brands'
   const category = area === 'categories' && code ? context.categories[code] : undefined
   const defaultType = row.defaultType && Object.hasOwn(category?.types ?? {}, row.defaultType) ? row.defaultType : category?.defaultType
-  const patch = (value: Partial<Row>) => setRow(current => ({ ...current, ...value }))
+  const patch = (value: Partial<Row>) => {
+    setDirty(true)
+    setRow(current => ({ ...current, ...value }))
+  }
   async function save(event: FormEvent) {
     event.preventDefault()
     if (busy || uploading) return
@@ -54,6 +61,7 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
     setError('')
     try {
       await request(creating ? route : route + '/' + encodeURIComponent(code!), creating ? 'POST' : 'PATCH', payload)
+      setDirty(false)
       notify(creating ? t('Record added successfully.', 'تمت إضافة السجل بنجاح.') : t('Changes saved successfully.', 'تم حفظ التعديلات بنجاح.'))
       router.replace('/admin' + route)
     } catch (reason) {
@@ -64,19 +72,27 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
   if (!creating && !code) {
     const kind = area === 'departments' ? 'department' : area === 'categories' ? 'category' : brand ? 'brand' : 'attribute'
     const active = (item: Row) => item.active ? t('Active', 'نشط') : t('Inactive', 'غير نشط')
-    const selected = rows.filter(item => !status || item.active === (status === 'active'))
+    const selected = listRows.filter(item => matchesAdminStatus(Boolean(item.active), status))
+    async function updateStatus(item: Row, next: boolean) {
+      const path = route + '/' + encodeURIComponent(item.code)
+      if (brand) await request(path, 'PATCH', { slug: item.slug, name: item.label, description: item.intro,
+        country: item.country, logoImage: item.image, active: next })
+      else if (!next) await request('/taxonomy/' + kind + '/' + encodeURIComponent(item.code), 'DELETE')
+      else await request(path, 'PATCH', { slug: item.slug, label: item.label, intro: item.intro, image: item.image,
+        department: item.department, defaultType: item.defaultType, active: next, sortOrder: item.sortOrder })
+      saveStatus(item.code, next)
+    }
     return <div className="stack">
       <div className="admin-page-heading"><h1>{title}</h1>
         {canEdit && <IconAction icon="add" label={t('Create', 'إنشاء')} text={t('Create', 'إنشاء')} variant="primary" tooltip={false} href={'/admin' + route + '/create/new'} />}
       </div>
       {notice && <p role="status">{notice}</p>}
-      {!attribute && <label>{t('Status', 'الحالة')} <select value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="">{t('All', 'الكل')}</option><option value="active">{t('Active', 'نشط')}</option><option value="inactive">{t('Inactive', 'غير نشط')}</option>
-      </select></label>}
       <CatalogTable title={title} rows={selected} identify={item => item.code} name={item => localized(item.label, locale)}
+        filters={!attribute && <AdminStatusFilter values={status} onChange={setStatus} />}
         headers={attribute ? [t('Code', 'الرمز')] : [t('Code', 'الرمز'), t('Status', 'الحالة')]}
-        cells={item => [<bdi key="code">{item.code}</bdi>, ...(!attribute ? [active(item)] : [])]}
-        filter={(item, needle) => [item.code, item.label.en, item.label.ar].some(value => value.toLocaleLowerCase().includes(needle))}
+        cells={item => [<bdi key="code">{item.code}</bdi>, ...(!attribute ? [<AdminStatusSwitch key="status" name={localized(item.label, locale)}
+          active={Boolean(item.active)} onChange={canEdit ? next => updateStatus(item, next) : undefined} />] : [])]}
+        filter={(item, needle) => [item.code, item.slug ?? '', item.label.en, item.label.ar].some(value => value.toLocaleLowerCase().includes(needle))}
         actions={item => {
           const count = new Intl.NumberFormat(locale).format(usage[item.code] ?? 0)
           const relation = t('Linked records', 'السجلات المرتبطة') + ' (' + count + ')'
@@ -92,13 +108,15 @@ export function CatalogManagement({ area, rows, tree, context, role, code, creat
               [t('Department', 'القسم'), localized(tree.find(record => record.kind === 'department' && record.code === item.department)?.label, locale)],
               [t('Description', 'الوصف'), localized(item.intro, locale)], [t('Country of origin', 'بلد المنشأ'), item.country],
               [t('Allowed values', 'القيم المسموح بها'), Object.values(item.definition?.choices ?? {}).map(value => localized(value, locale)).join(', ')],
-              [t('Image', 'الصورة'), item.image?.url], [t('Linked records', 'السجلات المرتبطة'), count],
+              [t('Image', 'الصورة'), item.image && <a href={item.image.url} target="_blank" rel="noreferrer">{t('View image', 'عرض الصورة')}</a>],
+              [t('Display order', 'ترتيب العرض'), item.sortOrder], [t('Linked records', 'السجلات المرتبطة'), count],
             ]} />} />
         }} />
     </div>
   }
   const definition = row.definition ?? { kind: 'text' as const, label: row.label }
   return <div className="stack admin-fullscreen">
+    <AdminFormGuard dirty={dirty} />
     <Link href={'/admin' + route}>{t('Back to list', 'العودة إلى القائمة')}</Link>
     <h1>{creating ? t('New record', 'سجل جديد') : localized(row.label, locale)}</h1>
     {error && <p className="error" role="alert">{error}</p>}
@@ -177,9 +195,11 @@ function EditRecordDialog({ title, close, save, children }: {
   const locale = useAdminLocale()
   const t = useCatalogText()
   const [busy, setBusy] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
-  return <CatalogDialog title={title} onClose={() => { if (!busy) close() }}>
-    <form className="stack" onSubmit={async event => {
+  return <CatalogDialog title={title} onClose={close} busy={busy} dirty={dirty}
+    footer={dismiss => <Button variant="secondary" onClick={dismiss} disabled={busy}>{t('Cancel', 'إلغاء')}</Button>}>
+    <form className="stack" onChange={() => setDirty(true)} onSubmit={async event => {
       event.preventDefault()
       event.stopPropagation()
       if (busy) return
@@ -195,7 +215,6 @@ function EditRecordDialog({ title, close, save, children }: {
       <fieldset disabled={busy} className="stack">{children}</fieldset>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="admin-confirm-dialog-actions">
-        <Button variant="secondary" onClick={close} disabled={busy}>{t('Cancel', 'إلغاء')}</Button>
         <Button type="submit" loading={busy}>{t('Save', 'حفظ')}</Button>
       </div>
     </form>

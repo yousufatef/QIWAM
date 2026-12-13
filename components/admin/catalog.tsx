@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/shared/button'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
-import type { productTemplates } from '@/config/product-templates'
-import { AdminRecords } from './records'
+import { AdminFormGuard } from './form-guard'
 import { CatalogActions, CatalogDetails, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
 import type { VariantHistory } from '@/server/modules/catalog/service'
 import { AdminEditorHeader, type AdminEditorTitle } from './editor-ui'
@@ -18,7 +17,7 @@ import { catalogEditorSchemas, publicationCopyInput } from '@/lib/catalog/editor
 import { parseOptionMeasure } from '@/lib/catalog/creation'
 import { demoImagePath } from '@/lib/media/constants'
 import { publicationReadiness } from '@/lib/catalog/readiness'
-import type { AttributeValue, CatalogContext, Copy, Product, Role, TaxonomyRecord, Variant, Verification } from '@/lib/catalog/types'
+import type { AttributeValue, CatalogContext, Copy, Product, Role, Variant, Verification } from '@/lib/catalog/types'
 import { AdminField, AdminFieldIssues, AttributeInput, Bilingual, emptyCopy, FactsEditor, ImagesEditor, NumberField } from './fields'
 import { admin as englishAdmin, evidenceLabels, request } from './shared'
 import { translateAdminError, translateAdminPath } from './copy'
@@ -62,22 +61,23 @@ function missingVariantFields(variant: EditVariant, requiresPack: boolean) {
   ].filter((value): value is string => typeof value === 'string')
 }
 
-function draft(definitions: CatalogContext['categories'], template?: (typeof productTemplates)[number]): Entry {
-  const category = template?.category ?? Object.keys(definitions)[0] ?? ''
+function draft(definitions: CatalogContext['categories']): Entry {
+  const category = Object.keys(definitions)[0] ?? ''
   const id = crypto.randomUUID()
   return {
     version: 0,
-    product: { id, slug: template?.type ?? `product-${id.slice(0, 8)}`, category, type: template?.type ?? definitions[category]?.defaultType ?? Object.keys(definitions[category]?.types ?? {})[0] ?? '',
-      title: template?.title ?? emptyCopy, description: emptyCopy,
+    product: { id, slug: `product-${id.slice(0, 8)}`, category, type: definitions[category]?.defaultType ?? Object.keys(definitions[category]?.types ?? {})[0] ?? '',
+      title: emptyCopy, description: emptyCopy,
       attributes: {}, facts: [], images: [], goals: [], featured: false, imported: false, sortOrder: 0, active: false,
       createdAt: new Date().toISOString(), variants: [draftVariant()] },
   }
 }
 
-function VerificationEditor({ variant, record, role }: { variant: Variant; record?: Review; role: Role }) {
+function VerificationEditor({ variant, record, role, markDirty }: { variant: Variant; record?: Review; role: Role; markDirty: (id: string, dirty: boolean) => void }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
   const locale = useAdminLocale()
+  const t = useCatalogText()
   const router = useRouter()
   const notify = useStoreActionToast()
   const [evidence, setEvidence] = useState<Evidence>(() => record ? {
@@ -85,19 +85,26 @@ function VerificationEditor({ variant, record, role }: { variant: Variant; recor
     warnings: record.warnings, allowedClaims: record.allowedClaims, channelEvidence: record.channelEvidence,
     extraEvidence: record.extraEvidence ?? '', expiresOn: record.expiresOn ?? '',
   } : blankEvidence)
+  const [baseline] = useState(evidence)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const endpoint = '/variants/' + variant.id
+  function changeEvidence(next: Evidence) {
+    setEvidence(next)
+    markDirty(variant.id, Object.keys(next).some(key => next[key as keyof Evidence] !== baseline[key as keyof Evidence]))
+  }
   async function save(path: string, method: 'PUT' | 'POST', body: unknown) {
     if (busy) return
     setBusy(true)
     setMessage('')
     try {
       await request(endpoint + path, method, body)
+      markDirty(variant.id, false)
       notify(admin.updatedEvidence)
-      router.replace('/admin/verification')
+      router.refresh()
     } catch (error) {
       setMessage(error instanceof Error ? translateAdminError(locale, error.message) : admin.failed)
+    } finally {
       setBusy(false)
     }
   }
@@ -109,29 +116,41 @@ function VerificationEditor({ variant, record, role }: { variant: Variant; recor
     if (!record) return
     void save('/review', 'POST', { outcome, fingerprint: record.fingerprint, reviewVersion: record.reviewVersion })
   }
+  const option = localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Product option'))
   if (record?.fixture) return <section className="panel stack">
-    <h3>{admin.verification} · {localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Product option'))}</h3>
+    <h2><bdi>{option}</bdi></h2>
     <p>{tr('Development-only regulatory fixture. No commercial or regulatory approval was granted.')}</p>
     <p>{record.classification} · {record.current ? tr('Current for demo only') : tr('Inactive or stale fixture')}</p>
   </section>
-  return <section className="panel stack">
-    <h3>{admin.verification} · {localized(variant.label, locale) || (variant.pack ? `${variant.pack.amount} ${variant.pack.unit}` : tr('Product option'))}</h3>
-    <p>{record ? admin[record.status] : admin.draft}{record?.status === 'approved' && !record.current ? ' · ' + admin.stale : ''}</p>
-    <form className="controls" onSubmit={submit}>
+  const state = record?.current ? 'approved' : record?.status === 'rejected' ? 'rejected' : 'pending'
+  const explanation = !record ? t('Submit evidence for this SKU before it can be reviewed.', 'أرسل مستندات هذا الرمز قبل مراجعته.')
+    : record.current ? t('This SKU has current verification approval.', 'هذا الرمز لديه موافقة تحقق سارية.')
+      : record.status === 'approved' ? t('The approval expired or the product or SKU evidence changed. It needs a new review.', 'انتهت صلاحية الموافقة أو تغيّرت بيانات المنتج أو مستندات هذا الرمز. يلزم إجراء مراجعة جديدة.')
+        : record.status === 'rejected' ? t('The submitted evidence was rejected. Update the evidence and submit it for review again.', 'رُفضت المستندات المقدمة. حدّثها وأعد إرسالها للمراجعة.')
+          : t('Evidence was submitted and is waiting for an owner to review it.', 'أُرسلت المستندات وهي بانتظار مراجعة المالك.')
+  const pendingEdits = Object.keys(evidence).some(key => evidence[key as keyof Evidence] !== baseline[key as keyof Evidence])
+  return <section className="panel stack admin-verification-card">
+    <header className="admin-page-heading"><div><h2><bdi>{option}</bdi></h2><p><bdi>{variant.sku ?? '—'}</bdi></p></div>
+      <span className={'admin-chip admin-chip--review-' + state}>{admin[state]}</span></header>
+    <p className="admin-note">{explanation}</p>
+    {record && <section>
+      <h3>{t('Submitted evidence', 'المستندات المقدمة')}</h3>
+      <CatalogDetails fields={(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field => [tr(evidenceLabels[field]), record[field]])} />
+    </section>}
+    {role === 'owner' && record && <div className="row">
+      <Button type="button" onClick={() => review('approved')} disabled={busy || record.current || pendingEdits}>{admin.approve}</Button>
+      <Button type="button" variant="secondary" onClick={() => review('rejected')} disabled={busy || record.status === 'rejected' || pendingEdits}>{admin.reject}</Button>
+    </div>}
+    <details className="admin-verification-evidence" open={!record || undefined}>
+      <summary>{record ? t('Update supporting evidence', 'تحديث المستندات الداعمة') : t('Add supporting evidence', 'إضافة المستندات الداعمة')}</summary>
+      <form className="controls" onSubmit={submit}>
       {(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field => <label key={field}>{tr(evidenceLabels[field])}
-        <textarea value={evidence[field]} required={field !== 'extraEvidence'} onChange={event => setEvidence({ ...evidence, [field]: event.target.value })} />
+        <textarea value={evidence[field]} required={field !== 'extraEvidence'} onChange={event => changeEvidence({ ...evidence, [field]: event.target.value })} />
       </label>)}
-      <label>{tr('Evidence expiry date')}<input type="date" value={evidence.expiresOn} onChange={event => setEvidence({ ...evidence, expiresOn: event.target.value })} /></label>
+      <label>{tr('Evidence expiry date')}<input type="date" value={evidence.expiresOn} onChange={event => changeEvidence({ ...evidence, expiresOn: event.target.value })} /></label>
       <Button type="submit" loading={busy}>{admin.evidence}</Button>
-    </form>
-    {role === 'owner' && record && <>
-      <dl>{(Object.keys(evidenceLabels) as Array<keyof typeof evidenceLabels>).map(field =>
-        <div key={field}><dt>{tr(evidenceLabels[field])}</dt><dd>{record[field]}</dd></div>)}</dl>
-      <div className="row">
-        <Button type="button" onClick={() => review('approved')} disabled={busy || record.current}>{admin.approve}</Button>
-        <Button type="button" className="secondary" onClick={() => review('rejected')} disabled={busy}>{admin.reject}</Button>
-      </div>
-    </>}
+      </form>
+    </details>
     {message && <p role="alert" className="error">{message}</p>}
   </section>
 }
@@ -214,12 +233,12 @@ function VariantEditor({ variant, product, change, reviewVitaminC, reviewBlocked
   </fieldset>
 }
 
-export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, isNew, template, heading, storefrontVisible, context: suppliedContext, initialVariant, history }: {
+export function AdminCatalog({ brands, role, area, initialEntry, isNew, heading, storefrontVisible, context: suppliedContext, initialVariant, history }: {
   initialVariant?: string; history: VariantHistory;
   storefrontVisible?: boolean; context?: CatalogContext
   heading?: AdminEditorTitle
-  initial: Saved[]; brands: Brand[]; tree: TaxonomyRecord[]; role: Role;
-  area: 'products' | 'inventory' | 'verification' | 'editor' | 'evidence'; initialEntry?: Entry; isNew: boolean; template?: string;
+  brands: Brand[]; role: Role;
+  area: 'editor' | 'evidence'; initialEntry?: Entry; isNew: boolean;
 }) {
   const admin = useAdminLabels()
   const tr = useAdminText()
@@ -232,15 +251,14 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     categories: Object.fromEntries(Object.entries(categories).map(([code, def]) => [code, { ...def, wellness: def.department === 'health-wellness', pack: true }])),
   }
   const definitions = context.categories
-  const templates = Object.entries(definitions).flatMap(([category, definition]) => Object.entries(definition.types)
-    .map(([type, title]) => ({ category, department: definition.department, type, title })))
-  const [entry, setEntry] = useState<EditEntry | undefined>(() => initialEntry ?? (isNew ? draft(definitions, templates.find(item => item.category + ':' + item.type === template || item.type === template)) : undefined))
+  const [entry, setEntry] = useState<EditEntry | undefined>(() => initialEntry ?? (isNew ? draft(definitions) : undefined))
   const [persisted, setPersisted] = useState(initialEntry)
   const [notice, setNotice] = useState('')
   const [failed, setFailed] = useState(false)
   const [fieldIssues, setFieldIssues] = useState<FieldIssue[]>([])
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [dirtyEvidence, setDirtyEvidence] = useState<string[]>([])
   const [pendingUploads, setPendingUploads] = useState(0)
   const [editingVariant, setEditingVariant] = useState(initialVariant ?? (isNew ? entry?.product.variants[0]?.id : undefined))
   const [creationStep, setCreationStep] = useState<1 | 2 | 3>(1)
@@ -359,9 +377,6 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
   const definition = product && definitions[product.category]
   const localizedFields = ['title', 'description', 'subtitle', 'badge', 'ingredients', 'directions', 'warnings'] as const
 
-  if (area === 'products' || area === 'inventory' || area === 'verification') {
-    return <AdminRecords area={area} items={initial} tree={tree} role={role} context={context} history={history} />
-  }
   if (!entry || !product) return null
   if (!definition) return <p role="status">{locale === 'ar' ? 'أنشئ فئة قبل إضافة منتج.' : 'Create a category before adding a product.'}</p>
   const optionalAttributes = definition.assignments?.filter(row => row.scope === 'product' && !row.required).map(row => row.attribute) ?? definition.optional
@@ -403,12 +418,17 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
     } : item) }))
   }
   if (area === 'evidence') return <div className="stack admin-record-form">
+    <AdminFormGuard dirty={dirtyEvidence.length > 0} />
     <p>{tr(admin.auditHint)} {tr('Evidence is private. An owner must approve each Health & Wellness option before it can be made available.')}</p>
     <Link href={'/admin/products/' + encodeURIComponent(product.slug)}>{tr('Open product editor')}</Link>
+    <section className="panel stack"><h2>{t('Product label information', 'معلومات ملصق المنتج')}</h2>
+      <CatalogDetails fields={[[admin.ingredients, localized(product.ingredients, locale) || '—'],
+        [admin.warnings, localized(product.warnings, locale) || '—']]} /></section>
     {product.variants.length === 0 && <p className="panel">{tr('Add and save an inactive option before submitting evidence.')}</p>}
     {persisted?.product.variants.map(variant => {
-      const record = entry.verification?.find(item => item.variantId === variant.id)
-      return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role} />
+      const record = initialEntry?.verification?.find(item => item.variantId === variant.id)
+      return <VerificationEditor key={variant.id + (record?.reviewVersion ?? '')} variant={variant} record={record} role={role}
+        markDirty={(id, changed) => setDirtyEvidence(current => changed ? [...new Set([...current, id])] : current.filter(item => item !== id))} />
     })}
   </div>
   if ((isNew && entry.version === 0) || area === 'editor') {
@@ -688,9 +708,9 @@ export function AdminCatalog({ initial, brands, tree, role, area, initialEntry, 
             {admin[field === 'active' ? 'published' : field]}
           </label>)}
         </fieldset>
-        {role === 'owner' && entry.version > 0 && !product.demoFixture && <Button type="button" variant="secondary" onClick={() =>
-          update({ status: product.status === 'archived' ? 'inactive' : 'archived', active: false })}>
-          {product.status === 'archived' ? (locale === 'ar' ? 'استعادة المنتج' : 'Restore product') : (locale === 'ar' ? 'أرشفة المنتج' : 'Archive product')}
+        {role === 'owner' && product.status === 'archived' && !product.demoFixture && <Button type="button" variant="secondary" onClick={() =>
+          update({ status: 'inactive', active: false })}>
+          {t('Restore product', 'استعادة المنتج')}
         </Button>}
         {definition.serving && <fieldset className="stack"><legend>{tr('Shared label information')}</legend>
           <Bilingual fieldPath="product.servingSize" label={admin.servingSize} value={product.servingSize} onChange={servingSize => update({ servingSize: servingSize.en || servingSize.ar ? servingSize : undefined })} />

@@ -58,7 +58,7 @@ export async function requestPasswordReset(email: string, ip: string, locale: 'e
   url.searchParams.set('lang', locale)
   url.hash = token
   const arabic = locale === 'ar'
-  const subject = arabic ? 'إعادة تعيين كلمة مرور قوام' : 'Reset your Qawam Admin password'
+  const subject = arabic ? 'إعادة تعيين كلمة مرور قوام' : 'Reset your Qiwam Admin password'
   const message = arabic
     ? 'استخدم الرابط لإعادة تعيين كلمة المرور خلال 30 دقيقة. إذا لم تطلب ذلك، يمكنك تجاهل الرسالة.'
     : 'Use this link to reset your password within 30 minutes. If you did not request a reset, you can ignore this email.'

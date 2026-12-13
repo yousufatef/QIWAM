@@ -76,12 +76,15 @@ async function wait(expression, description, timeout = 20000) {
   throw Error(description + ': ' + await evaluate(`JSON.stringify({ path:location.pathname, status:document.querySelector('.admin-page-heading .admin-chip')?.textContent,
     buttons:[...document.querySelectorAll('button')].map(button=>button.textContent.trim()).filter(Boolean), body:document.body?.innerText?.slice(-400) })`).catch(() => ''))
 }
-async function navigate(path) {
+async function navigate(path, readySelector) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      await pause(300)
       await send('Page.navigate', { url: origin + path })
       await wait(`location.pathname === ${JSON.stringify(path)}`, 'Route did not load: ' + path)
-      const ready = /^\/admin\/orders\/QW-[A-F0-9]{16}$/.test(path)
+      const ready = readySelector
+        ? `Object.keys(document.querySelector(${JSON.stringify(readySelector)}) || {}).some(key => key.startsWith('__reactProps'))`
+        : /^\/admin\/orders\/QW-[A-F0-9]{16}$/.test(path)
         ? `Object.keys(document.querySelector('.order-actions button') || {}).some(key => key.startsWith('__reactProps'))`
         : `Object.keys(document.querySelector('form') || {}).some(key => key.startsWith('__reactProps')) ||
           Object.keys(document.querySelector('.admin-sidebar nav') || {}).some(key => key.startsWith('__reactProps'))`
@@ -95,15 +98,24 @@ async function navigate(path) {
 }
 async function login() {
   await navigate('/admin/login')
+  await clickButton('العربية')
+  await wait(`document.documentElement.dir === 'rtl' && document.querySelector('[name="email"]')`, 'Arabic login did not switch to RTL')
+  await clickButton('English')
+  await wait(`document.documentElement.dir === 'ltr'`, 'English login did not switch to LTR')
   await evaluate(`(() => {const set=(name,value)=>{const field=document.querySelector('form input[name="'+name+'"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);
     field.dispatchEvent(new Event('input',{bubbles:true})); field.dispatchEvent(new Event('change',{bubbles:true}));};
     set('email','owner-a12@example.test'); set('password',${JSON.stringify(ownerPassword)}); document.querySelector('form').requestSubmit();})()`)
   await wait(`location.pathname === '/admin' && document.querySelector('.admin-sidebar nav')`, 'Synthetic Owner login failed')
+  await wait(`Object.keys(document.querySelector('.admin-account-trigger') || {}).some(key => key.startsWith('__reactProps'))`, 'Account menu did not hydrate')
+  await evaluate(`document.querySelector('.admin-account-trigger').click()`)
+  await wait(`document.querySelector('.admin-account-menu').open`, 'Account menu did not open')
+  await evaluate(`document.querySelector('.admin-workspace').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`)
+  await wait(`!document.querySelector('.admin-account-menu').open`, 'Outside click did not close the account menu')
 }
 async function setInput(selector, value) {
   await evaluate(`(() => { const element=document.querySelector(${JSON.stringify(selector)}); if(!element) throw Error('Missing '+${JSON.stringify(selector)});
-    const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; setter.call(element,${JSON.stringify(value)});
+    const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element),'value').set; setter.call(element,${JSON.stringify(value)});
     element.dispatchEvent(new Event('input',{bubbles:true})); element.dispatchEvent(new Event('change',{bubbles:true})); })()`)
 }
 async function clickButton(label) {
@@ -117,10 +129,7 @@ async function savedTo(path, message) {
 
 async function editorFeedback() {
   const form = '.admin-record-form'
-  const openForm = async path => {
-    await navigate(path)
-    await wait(`Object.keys(document.querySelector('${form}') || {}).some(key => key.startsWith('__reactProps'))`, 'Editor did not hydrate: ' + path)
-  }
+  const openForm = path => navigate(path, form)
   await navigate('/admin/promos')
   await openForm('/admin/promos/create/new')
   await setInput('input[name=code]', 'C4-TOAST')
@@ -144,14 +153,60 @@ async function editorFeedback() {
   }
   assert.equal(await evaluate(`fetch('/api/admin/products', { method: 'PUT', headers: { 'Content-Type': 'application/json',
     'x-requested-with': 'qawam-admin' }, body: ${JSON.stringify(JSON.stringify({ product, version: 0 }))} }).then(response => response.status)`), 200)
-  await navigate('/admin/inventory')
-  await open(send, '/admin/products/' + product.slug + '?from=inventory', '.admin-product-form')
+  await navigate('/admin/products', '.admin-table-search input')
+  await setInput('.admin-table-search input', 'C4-TOAST-PRODUCT')
+  const row = `[...document.querySelectorAll('.admin-product-table > table > tbody > tr')].find(row => row.innerText.includes('C4 toast product'))`
+  await wait(`${row}?.querySelector('.admin-variant-toggle')`, 'Product row missing')
+  for (const width of [390, 768, 1440]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 })
+    await wait(`document.documentElement.scrollWidth <= ${width} + 2 && ${row}?.getBoundingClientRect().width <= ${width} + 2`,
+      'Products list overflowed at ' + width + 'px')
+  }
+  await evaluate(`${row}.querySelector('.admin-variant-toggle').click()`)
+  await wait(`document.querySelector('.admin-expanded-row')?.innerText.includes('C4-TOAST-PRODUCT')`, 'Variant did not expand')
+  await evaluate(`document.querySelector('.admin-expanded-row .admin-inventory-edit-flag').click()`)
+  await wait(`document.querySelector('dialog[open] .admin-inventory-editor-form')`, 'Quick stock editor did not open')
+  const price = '.admin-inventory-editor-form input[type=number]'
+  await evaluate(`document.querySelector(${JSON.stringify(price)}).focus()`)
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', code: 'KeyA', modifiers: 2, windowsVirtualKeyCode: 65 })
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', modifiers: 2, windowsVirtualKeyCode: 65 })
+  await send('Input.insertText', { text: '110' })
+  await wait(`document.querySelector(${JSON.stringify(price)}).value === '110'`, 'Keyboard input did not update the price')
+  await evaluate(`document.querySelector('dialog[open] .admin-dialog-close').click()`)
+  await wait(`[...document.querySelectorAll('dialog[open]')].some(dialog => dialog.textContent.includes('Discard unsaved changes?'))`, 'Quick edit did not guard unsaved edits')
+  await clickButton('Keep editing')
+  await wait(`document.querySelectorAll('dialog[open]').length === 1`, 'Discard confirmation did not close')
+  await evaluate(`document.querySelector('.admin-inventory-editor-form').requestSubmit()`)
+  await savedTo('/admin/products', 'Price and stock saved.')
+  await wait(`document.querySelector('.admin-expanded-row')?.innerText.includes('110')`, 'Updated price is missing from variants')
+  await evaluate(`${row}.querySelector('.admin-row-actions-trigger').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))`)
+  const deleteItem = `[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === 'Delete')`
+  await wait(deleteItem, 'Product delete menu item did not appear')
+  await evaluate(`${deleteItem}.click()`)
+  const deleteDialog = `document.querySelector('.admin-confirm-dialog--delete[open]')`
+  await wait(`${deleteDialog}?.querySelector('h2')?.textContent === 'Delete Product' &&
+    ${deleteDialog}?.querySelector('.admin-delete-description strong')?.textContent === 'C4 toast product'`, 'Product delete dialog did not match its title and description layout')
+  await evaluate(`${deleteDialog}.querySelector('.q-button--secondary').click()`)
+  await wait('!' + deleteDialog, 'Product delete dialog did not close')
+  await open(send, '/admin/products/' + product.slug, '.admin-product-form')
   await wait(`Object.keys(document.querySelector('.admin-product-form') || {}).some(key => key.startsWith('__reactProps'))`, 'Product form did not hydrate')
   await setInput('[data-field-path="product.country"]', 'Egypt')
   await evaluate(`document.querySelector('.admin-product-form').requestSubmit()`)
-  await savedTo('/admin/inventory', 'Saved')
+  await savedTo('/admin/products', 'Saved')
 
   await evaluate(`(() => { localStorage.setItem('qawam.admin.locale', 'ar'); document.cookie = 'qawam.admin.locale=ar; Path=/admin; SameSite=Lax' })()`)
+  for (const path of ['/admin', '/admin/categories']) {
+    await navigate(path, '.admin-table-search input')
+    await wait(`(() => {
+      const search = document.querySelector('.admin-table-search')
+      const input = search?.querySelector('input')
+      const icon = search?.querySelector('svg')
+      if (!input || !icon) return false
+      const style = getComputedStyle(input)
+      return input.matches(':placeholder-shown') && style.direction === 'rtl' && style.textAlign === 'right' &&
+        icon.getBoundingClientRect().left > input.getBoundingClientRect().left
+    })()`, 'Arabic search placeholder and icon did not align right on ' + path)
+  }
   await navigate('/admin/delivery')
   await openForm('/admin/delivery/luxor')
   await wait(`document.documentElement.dir === 'rtl' && document.querySelector('${form} input[name=fee]')`, 'Arabic delivery form did not load')
@@ -162,7 +217,26 @@ async function editorFeedback() {
   await savedTo('/admin/delivery', 'تم حفظ إعدادات التوصيل.')
   await evaluate(`(() => { localStorage.setItem('qawam.admin.locale', 'en'); document.cookie = 'qawam.admin.locale=en; Path=/admin; SameSite=Lax' })()`)
   await navigate('/admin/orders')
-  return { createAndEditToast: 'passed', productReturnToInventory: 'passed', deliveryRtlToast: 'passed' }
+  return { createAndEditToast: 'passed', productQuickEdit: 'passed', deliveryRtlToast: 'passed', deleteDialog: 'passed', rtlSearchPlaceholder: 'passed' }
+}
+
+async function statusSwitches() {
+  const brand = { slug: 'c4-status-brand', name: { en: 'C4 Status Brand', ar: 'علامة اختبار' }, active: true }
+  assert.equal(await evaluate(`fetch('/api/admin/brands', { method: 'POST', headers: { 'Content-Type': 'application/json',
+    'x-requested-with': 'qawam-admin' }, body: JSON.stringify(${JSON.stringify(brand)}) }).then(response => response.status)`), 201)
+  for (const area of ['departments', 'categories', 'brands', 'delivery', 'promos']) {
+    await navigate('/admin/' + area, '[role=switch]')
+    const label = await evaluate(`document.querySelector('[role=switch][aria-checked=true]')?.getAttribute('aria-label')`)
+    assert.ok(label, 'Missing active status switch in ' + area)
+    const selector = `[...document.querySelectorAll('[role=switch]')].find(control => control.getAttribute('aria-label') === ${JSON.stringify(label)})`
+    for (const status of ['false', 'true']) {
+      await wait(`${selector} && !${selector}.disabled`, 'Status control unavailable in ' + area)
+      await evaluate(`${selector}.click()`)
+      await wait(`${selector}?.getAttribute('aria-checked') === '${status}'`, 'Status did not update in ' + area)
+      await wait(`document.querySelector('.store-action-toast--success')?.textContent.includes('Status updated.')`, 'Status toast missing in ' + area)
+    }
+  }
+  return { settingsSwitches: 'passed for all five modules' }
 }
 async function transition(label, status) {
   await clickButton(label)
@@ -276,7 +350,7 @@ const observeAlerts = `(() => {
 const unreadText = `document.querySelector('.admin-order-notification-counts span strong')?.textContent`
 const noticeText = `document.querySelector('.admin-order-notification-toast')?.textContent`
 const sound = `document.querySelector('.admin-order-notification-controls input')`
-const mark = `document.querySelector('.admin-order-notification-controls button')`
+const mark = `[...document.querySelectorAll('.admin-order-notification-controls button')].find(button => /Mark all as read|وضع علامة مقروء على الكل/.test(button.textContent))`
 
 async function notifications() {
   const staff = await isolatedPage(390)
@@ -338,6 +412,11 @@ async function notifications() {
     await until(send, `${unreadText} === '2' && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Reload replayed a historical notification')
     await open(staffCall, '/admin', '.admin-order-notifications')
     await until(staffCall, `${unreadText} === '٢' && !${sound}.checked && !${noticeText}`, 'Staff mute or unread state was lost after reload')
+    const preview = await evaluate(`(() => { const button = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Test sound');
+      const { x, y, width, height } = button.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; })()`)
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...preview })
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...preview })
+    await until(send, 'window.acceptanceChimes === 1', 'Test sound did not create an audible notification')
     return { ownerDesktopLtr: 'passed', staffMobileRtl: 'passed', liveSound: 'once', missedOrders: 'silent unread catch-up', guestCheckout: ['en', 'ar'] }
   } finally { await staff.close() }
 }
@@ -346,19 +425,33 @@ const outcomes = []
 try {
   await send('Page.enable'); await send('Runtime.enable')
   await send('Page.bringToFront')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
   const delivered = await placeDemoOrder('C4 Synthetic Delivered')
   const returned = await placeDemoOrder('C4 Synthetic Return')
   assert.match(delivered.number, /^QW-[A-F0-9]{16}$/)
   await login()
   outcomes.push(await editorFeedback())
+  console.log('Verified promotion and delivery editors, product expansion and quick edits.')
+  outcomes.push(await statusSwitches())
+  console.log('Verified status switches and save feedback across all five settings lists.')
   const alertResults = await notifications()
   outcomes.push(alertResults)
   console.log('Live alerts, unread catch-up and both storefront checkouts passed. Checking delivery, return and invoice.')
+  await navigate('/admin/orders')
+  const orderRow = `[...document.querySelectorAll('.admin-orders-table tbody tr')].find(row => row.innerText.includes(${JSON.stringify(delivered.number)}))`
+  await wait(`${orderRow}?.querySelector('.admin-status-trigger')`, 'Order status control missing')
+  await evaluate(`${orderRow}.querySelector('.admin-status-trigger').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))`)
+  await wait(`[...document.querySelectorAll('[role=menuitem]')].some(item => item.textContent.trim() === 'Confirmed')`, 'Status badge menu did not open')
+  await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === 'Confirmed').click()`)
+  await wait(`${orderRow}?.querySelector('.admin-order-status')?.textContent.trim() === 'Confirmed'`, 'List status did not update')
+  await evaluate(`${orderRow}.querySelector('th a').click()`)
+  await wait(`document.querySelector('.admin-order-sheet[open] .admin-order-invoice')`, 'Order details sheet did not open')
+  await evaluate(`document.querySelector('.admin-order-sheet > .stack > .admin-dialog-heading button').click()`)
+  await wait(`!document.querySelector('.admin-order-sheet[open]')`, 'Order details sheet did not close')
   await navigate('/admin/orders/' + delivered.number)
   assert.ok(await evaluate(`Boolean(document.querySelector('.admin-order-invoice'))`), 'Printable invoice content is missing')
   assert.equal(await evaluate(`Boolean(document.querySelector('.order-handoff-checks')?.innerText.includes('Review contact details'))`), true,
     'Courier/support/returns handoff checklist is missing')
-  await transition('Confirm order', 'Confirmed')
   await clickButton('Mark shipped')
   await wait(`document.querySelector('.order-actions [role="alert"]')?.textContent.includes('Add the courier')`, 'Courier handoff validation did not appear')
   await setInput('input[name="courier"]', 'C4 Test Courier')
@@ -391,11 +484,11 @@ try {
   await clickButton('Cancel order')
   await wait(`document.querySelector('dialog[open]')`, 'Cancellation handoff dialog did not open')
   assert.equal(await evaluate(`document.querySelector('dialog input[name="returned"]')?.required`), true, 'Physical return was not required')
-  await evaluate(`document.querySelector('dialog textarea[name="reason"]').value='Synthetic return accepted'; document.querySelector('dialog form').requestSubmit()`)
+  await setInput('dialog textarea[name="reason"]', 'Synthetic return accepted')
+  await evaluate(`document.querySelector('dialog form').requestSubmit()`)
   await pause(250)
   assert.equal(await evaluate(`Boolean(document.querySelector('dialog[open]'))`), true, 'Cancellation should remain blocked until the physical return is checked')
-  await evaluate(`document.querySelector('dialog textarea[name="reason"]').value='Synthetic return accepted';
-    document.querySelector('dialog input[name="returned"]').checked=true; document.querySelector('dialog input[name="returned"]').dispatchEvent(new Event('change',{bubbles:true}));
+  await evaluate(`document.querySelector('dialog input[name="returned"]').click();
     document.querySelector('dialog form').requestSubmit()`)
   await wait(`document.querySelector('dialog[open]') === null && document.querySelector('.admin-page-heading .admin-chip')?.textContent.trim() === 'Cancelled'`,
     'Returned-order cancellation did not complete')

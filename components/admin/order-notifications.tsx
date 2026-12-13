@@ -10,8 +10,9 @@ import { request } from './shared'
 type Feed = { cursor: number; unreadCount: number; pending: number; recent: string[] }
 const pollInterval = 10_000
 const Notifications = createContext<{
-  feed?: Feed; notice: boolean; muted: boolean; changeSound: (muted: boolean) => void; markRead: () => void
-}>({ notice: false, muted: false, changeSound() {}, markRead() {} })
+  feed?: Feed; notice: boolean; muted: boolean; changeSound: (muted: boolean) => void; markRead: () => void;
+  previewSound: () => Promise<boolean>
+}>({ notice: false, muted: false, changeSound() {}, markRead() {}, async previewSound() { return false } })
 
 function stored(key: string) {
   try { return localStorage.getItem(key) } catch { return null }
@@ -50,18 +51,20 @@ export function OrderNotificationsProvider({ actorId, children }: { actorId: str
   const alerted = useRef(0)
   const mutedRef = useRef(false)
   const audio = useRef<AudioContext>(undefined)
+  const queuedSound = useRef(false)
   const pollNow = useRef<() => void>(undefined)
   const storage = 'qawam.admin.orders.' + actorId
   const readKey = storage + '.read'
   const alertKey = storage + '.alert'
   const soundKey = storage + '.muted'
 
-  const unlockSound = useCallback(() => {
-    if ((stored(soundKey) ?? String(mutedRef.current)) === 'true') return
+  const unlockSound = useCallback(async () => {
+    if ((stored(soundKey) ?? String(mutedRef.current)) === 'true') return false
     try {
       audio.current ??= new AudioContext()
-      if (audio.current.state !== 'running') void audio.current.resume().catch(() => {})
-    } catch { /* Visual alerts are available with or without browser audio support. */ }
+      if (audio.current.state !== 'running') await audio.current.resume()
+      return audio.current?.state === 'running'
+    } catch { return false }
   }, [soundKey])
 
   useEffect(() => {
@@ -103,7 +106,10 @@ export function OrderNotificationsProvider({ actorId, children }: { actorId: str
           setNotice(true)
           window.clearTimeout(noticeTimer)
           noticeTimer = window.setTimeout(() => setNotice(false), 7000)
-          if ((stored(soundKey) ?? String(mutedRef.current)) !== 'true') chime(audio.current)
+          if ((stored(soundKey) ?? String(mutedRef.current)) !== 'true') {
+            if (audio.current?.state === 'running') chime(audio.current)
+            else queuedSound.current = true
+          }
         }
 
         if (navigator.locks) await navigator.locks.request(alertKey, announce).catch(announce)
@@ -133,6 +139,7 @@ export function OrderNotificationsProvider({ actorId, children }: { actorId: str
       }
       if (event.key === soundKey) {
         mutedRef.current = event.newValue === 'true'
+        if (mutedRef.current) queuedSound.current = false
         setMuted(mutedRef.current)
       }
     }
@@ -152,11 +159,19 @@ export function OrderNotificationsProvider({ actorId, children }: { actorId: str
   }, [alertKey, readKey, router, soundKey])
 
   useEffect(() => {
-    window.addEventListener('pointerdown', unlockSound)
-    window.addEventListener('keydown', unlockSound)
+    async function activate() {
+      if (await unlockSound() && queuedSound.current) {
+        queuedSound.current = false
+        chime(audio.current)
+      }
+    }
+    window.addEventListener('pointerup', activate)
+    window.addEventListener('pointerdown', activate)
+    window.addEventListener('keydown', activate)
     return () => {
-      window.removeEventListener('pointerdown', unlockSound)
-      window.removeEventListener('keydown', unlockSound)
+      window.removeEventListener('pointerup', activate)
+      window.removeEventListener('pointerdown', activate)
+      window.removeEventListener('keydown', activate)
       void audio.current?.close().catch(() => {})
       audio.current = undefined
     }
@@ -166,7 +181,8 @@ export function OrderNotificationsProvider({ actorId, children }: { actorId: str
     mutedRef.current = value
     setMuted(value)
     remember(soundKey, String(value))
-    if (!value) unlockSound()
+    if (value) queuedSound.current = false
+    else void unlockSound()
   }
 
   function markRead() {
@@ -175,10 +191,17 @@ export function OrderNotificationsProvider({ actorId, children }: { actorId: str
     remember(readKey, String(read.current))
     setFeed({ ...feed, unreadCount: 0, recent: [] })
     setNotice(false)
+    queuedSound.current = false
     pollNow.current?.()
   }
 
-  return <Notifications.Provider value={{ feed, notice, muted, changeSound, markRead }}>
+  async function previewSound() {
+    if (!await unlockSound()) return false
+    chime(audio.current)
+    return true
+  }
+
+  return <Notifications.Provider value={{ feed, notice, muted, changeSound, markRead, previewSound }}>
     {children}
   </Notifications.Provider>
 }
@@ -197,7 +220,8 @@ export function OrderNotificationBadge({ locale }: { locale: AdminLocale }) {
 }
 
 export function OrderNotificationPanel({ locale }: { locale: AdminLocale }) {
-  const { feed, muted, changeSound, markRead } = useContext(Notifications)
+  const { feed, muted, changeSound, markRead, previewSound } = useContext(Notifications)
+  const [previewFailed, setPreviewFailed] = useState(false)
   const copy = labels[locale]
   const format = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG')
   return <section className="panel admin-order-notifications" aria-label={copy.orders}>
@@ -206,12 +230,15 @@ export function OrderNotificationPanel({ locale }: { locale: AdminLocale }) {
       <span>{copy.unread} <strong>{format.format(feed.unreadCount)}</strong></span>
     </div>}
     {!!feed?.recent.length && <ul aria-label={copy.unread}>
-      {feed.recent.map(number => <li key={number}><Link href={'/admin/orders/' + number}><bdi>{number}</bdi></Link></li>)}
+      {feed.recent.map(number => <li key={number}><Link href={'/admin/orders?order=' + encodeURIComponent(number)}><bdi>{number}</bdi></Link></li>)}
     </ul>}
     <div className="admin-order-notification-controls">
-      <label><input type="checkbox" checked={!muted} onChange={event => changeSound(!event.currentTarget.checked)} />{copy.sound}</label>
+      <label><input type="checkbox" checked={!muted} onChange={event => { setPreviewFailed(false); changeSound(!event.currentTarget.checked) }} />{copy.sound}</label>
+      <Button variant="secondary" type="button" disabled={muted} onClick={async () => setPreviewFailed(!await previewSound())}>
+        {locale === 'ar' ? 'اختبار الصوت' : 'Test sound'}</Button>
       {!!feed?.unreadCount && <Button variant="secondary" type="button" onClick={markRead}>{copy.mark}</Button>}
     </div>
+    {previewFailed && <p role="status">{locale === 'ar' ? 'تعذّر تشغيل الصوت في هذا المتصفح.' : 'Sound could not play in this browser.'}</p>}
   </section>
 }
 

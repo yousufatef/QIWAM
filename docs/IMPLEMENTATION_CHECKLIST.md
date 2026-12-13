@@ -59,9 +59,23 @@ The following two checked records describe the retired workflow and are retained
 - [x] Verify an authenticated write without a CSRF header is rejected, logout clears the cookie, and logout-all invalidates the previous token.
 - [ ] **Q4** Verify wrong-password timing, deployed proxy/IP handling, expiry, deactivation, role changes, and multi-session behavior beyond the tested logout-all path.
 
+## Admin refinement · 13 December 2026
+
+- [x] Refined dashboard and sign-in layouts, removed the storefront action from sign-in, and reused Admin language preferences on the login page. Profile menus dismiss on outside clicks. Admin overlays share close controls, keyboard dismissal, and discard confirmation for edited forms.
+- [x] Added order status controls to the list and a details sheet that preserves the active list query. Filter and Sort use separate controls. Status changes still use the existing transition API and courier and return requirements. Historical order URLs still open a standalone view.
+- [x] Moved pricing and stock into expandable product rows with a versioned quick editor. Added product details, reference counts and searchable category, publication and stock filters. Low stock is a display classification for one to five units summed across non-archived variants. The Admin Inventory route, CSV controls, template picker and product archive action were retired. Inventory, CSV and catalog APIs remain available.
+- [x] Added a dedicated verification summary and SKU search with category and status filters. Verification uses the existing Pending, Approved and Rejected states. Current approvals are evaluated with the same exact-SKU check used for publication. Product list payloads carry only reference counts for verification records.
+- [x] Added status switches, combined search and filters, and detail dialogs for departments, categories, brands, delivery zones and promotions. Switches call the existing APIs and change the displayed status after success. Failures leave the prior state in place and show an error toast.
+- [x] Ran all 149 Vitest tests with the auth, catalog, commerce and sourcing integration suites enabled on separate disposable PostgreSQL databases bound to loopback. These covered API authorization, publication and evidence redaction, inventory restoration, and order status rules.
+- [x] Passed TypeScript, the production build and `git diff --check`. ESLint reported nine existing warnings in storefront, shared media and test files, with zero errors.
+- [x] Verified English and Arabic sign-in direction, outside-click account-menu dismissal, product list layout at 390, 768 and 1440 pixels, product search by SKU, variant expansion, unsaved-edit confirmation and persistence after a quick price update. The isolated browser run also verified promotion edits and Arabic delivery saves.
+- [x] Verified that each of the five settings lists can deactivate and reactivate a fixture record in place and shows success feedback after the save.
+- [x] Passed the isolated C4 browser suite. Verified the Orders list status dropdown, opening and dismissing the order sheet, one live chime, the Test sound control, mute persistence and silent unread catch-up. The suite also verified English and Arabic checkout, courier handoff validation, physical-return confirmation, stock restoration and PDF generation. The tests used synthetic data on loopback only.
+- [ ] Incorporate the separately mentioned Orders filter implementation when its source is available. The supplied request did not include it. The current date and status filters remain available.
+
 ## Catalog data, pricing, and inventory
 
-- [x] Verify taxonomy relationships, owner-entered variants, and direct publication validation in code and tests. Product templates are optional starters; there is no required assortment count.
+- [x] Verify taxonomy relationships, owner-entered variants, and direct publication validation in code and tests. The Admin product form creates new products directly. Seed fixtures still use the configured assortment independently of the Admin form.
 - [x] Verify the shared model enforces category/type membership and catches duplicate normalized pack/flavor combinations.
 - [x] Verify skin type accepts supported overlapping values and Arabic content falls back to English when needed.
 - [x] Verify combined price, stock, and flavor filters match one eligible variant.

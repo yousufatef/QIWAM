@@ -249,7 +249,7 @@ app.post('/admin/products/:slug/variants/:variant/vitamin-c-review', validate('j
 })
 app.get('/admin/catalog/export', async c => {
   c.header('Content-Type', 'text/csv; charset=utf-8')
-  c.header('Content-Disposition', 'attachment; filename="qawam-catalog.csv"')
+  c.header('Content-Disposition', 'attachment; filename="qiwam-catalog.csv"')
   return c.body(exportCatalogCsv(await adminCatalog()))
 })
 app.post('/admin/catalog/import', validate('json', catalogCsvInput), async c => {

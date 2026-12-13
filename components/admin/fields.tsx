@@ -1,6 +1,6 @@
 'use client'
 
-import { cloneElement, createContext, useContext, useRef, useState, type InputHTMLAttributes, type ReactElement } from 'react'
+import { cloneElement, createContext, useContext, useId, useRef, useState, type InputHTMLAttributes, type ReactElement } from 'react'
 import NextImage from 'next/image'
 import { attributes, factDefinitions } from '@/config/catalog'
 import { maxProductImageBytes, maxProductImages, acceptedProductImageTypes } from '@/lib/media/constants'
@@ -13,7 +13,7 @@ import { admin, uploadAdminImage } from './shared'
 import { IconAction } from '@/components/store/icons'
 import { useAdminLocale } from './navigation'
 import { translateAdmin, translateAdminError } from './copy'
-import { CatalogActions, CatalogDetails, CatalogDialog, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
+import { AdminDeleteDescription, CatalogActions, CatalogDetails, CatalogDialog, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
 import type { FieldIssue } from './validation'
 
 export const emptyCopy: Copy = { en: '', ar: '' }
@@ -123,6 +123,7 @@ export function AttributeInput({ code, value, required, change, fieldPath, defin
 
 export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; change: (value: Fact[]) => void; fieldPrefix?: string }) {
   const locale = useAdminLocale()
+  const t = useCatalogText()
   function update(index: number, fact: Fact) {
     change(value.map((old, i) => i === index ? fact : old))
   }
@@ -136,8 +137,11 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
       <label>{translateAdmin(locale, admin.unit)}<select data-field-path={fieldPrefix ? `${fieldPrefix}.${index}.unit` : undefined} value={fact.unit} onChange={event => update(index, { ...fact, unit: event.target.value as Unit })}>
         {factDefinitions[fact.code]?.units.map(unit => <option value={unit} key={unit}>{unit}</option>)}
       </select></label>
-      <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} title={translateAdmin(locale, 'Remove this label fact?')}
-        confirmLabel={translateAdmin(locale, admin.remove)} cancelLabel={translateAdmin(locale, 'Cancel')}
+      <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} className="admin-confirm-dialog--delete"
+        title={t('Delete Label Fact', 'حذف بيان الملصق')}
+        description={<AdminDeleteDescription entity={t('Label Fact', 'بيان الملصق')} name={factDefinitions[fact.code]?.label[locale] ?? fact.code}
+          detail={t('This label fact will be removed when you save.', 'سيُحذف بيان الملصق عند حفظ التغييرات.')} />}
+        confirmLabel={t('Delete', 'حذف')} cancelLabel={translateAdmin(locale, 'Cancel')}
         onConfirm={() => change(value.filter((_, i) => i !== index))}>
         {open => <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove fact')} ${index + 1}`}
           text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
@@ -154,6 +158,7 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
   disabled?: boolean; onUploadChange?: (uploading: boolean) => void
 }) {
   const locale = useAdminLocale()
+  const formId = useId()
   const t = useCatalogText()
   const title = translateAdmin(locale, admin.images)
   const issues = useContext(AdminFieldIssues)
@@ -168,6 +173,10 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
   const [progress, setProgress] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [previewUrl, setPreviewUrl] = useState('')
+  const originalPosition = (editing?.index ?? value.length) + 1
+  const originalAlt = editing?.index === undefined ? emptyCopy : value[editing.index]?.alt ?? emptyCopy
+  const dirty = editing && (files.length > 0 || editing.position !== originalPosition ||
+    editing.image.alt.en !== originalAlt.en || editing.image.alt.ar !== originalAlt.ar)
   function selectFiles(selected: File[]) {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setFiles(selected)
@@ -241,8 +250,12 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
       {!!fieldErrors.length && <ul role="alert" className="error">{fieldErrors.map((issue, index) => <li key={index}>{translateAdmin(locale, issue.message)}</li>)}</ul>}
     </CatalogSection>
     {editing && <CatalogDialog className="admin-media-dialog" title={editing.index === undefined ? t('Create image', 'إضافة صورة') : t('Edit image', 'تعديل الصورة')}
-      onClose={() => { if (!lock.current) { setEditing(undefined); selectFiles([]) } }}>
-      <form className="stack" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void save() }}>
+      onClose={() => { if (!lock.current) { setEditing(undefined); selectFiles([]) } }} busy={busy} dirty={dirty}
+      footer={dismiss => <>
+        <Button variant="secondary" disabled={busy} onClick={dismiss}>{t('Cancel', 'إلغاء')}</Button>
+        <Button type="submit" form={formId} loading={busy}>{busy ? t('Uploading…', 'جارٍ الرفع…') : t('Save image', 'حفظ الصورة')}</Button>
+      </>}>
+      <form id={formId} className="stack" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void save() }}>
         <fieldset className="stack" disabled={busy}>
           {previewUrl ? <NextImage className="admin-catalog-image" src={previewUrl} alt={t('Selected image preview', 'معاينة الصورة المحددة')} width={300} height={250} unoptimized /> : editing.index !== undefined &&
             <StoreImage className="admin-catalog-image" src={editing.image.url} alt={editing.image.alt[locale]} width={300} height={250} unoptimized />}
@@ -258,8 +271,6 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
           {!single && <NumberField min={1} label={t('Display order', 'ترتيب العرض')} value={editing.position} onChange={position => setEditing({ ...editing, position: position ?? 1 })} />}
         </fieldset>
         {error && <p role="alert" className="error">{error}</p>}
-        <div className="admin-confirm-dialog-actions"><Button variant="secondary" disabled={busy} onClick={() => { setEditing(undefined); selectFiles([]) }}>{t('Cancel', 'إلغاء')}</Button>
-          <Button type="submit" loading={busy}>{busy ? t('Uploading…', 'جارٍ الرفع…') : t('Save image', 'حفظ الصورة')}</Button></div>
       </form>
     </CatalogDialog>}
   </div>

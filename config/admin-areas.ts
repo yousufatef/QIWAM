@@ -3,7 +3,6 @@ export const adminAreas = {
   categories: ['Categories', 'Manage category names, descriptions, and visibility.'],
   brands: ['Brands', 'Create or edit the brands available to the catalog.'],
   products: ['Products', 'Create, publish, edit, and manage owner-defined products and variants.'],
-  inventory: ['Inventory & pricing', 'Review recorded stock and price by SKU. Open the linked variant to make changes.'],
   attributes: ['Category attributes', 'Configure the optional attributes offered by each category.'],
   verification: ['Health & Wellness verification', 'Review exact-SKU evidence before making a Health & Wellness variant available.'],
 } as const
