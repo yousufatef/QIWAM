@@ -121,11 +121,11 @@ export function CatalogActions({ kind, name, details, edit, remove, onDeleted, e
   </>
 }
 
-export function CatalogSection({ title, create, children }: { title: string; create?: () => void; children: ReactNode }) {
+export function CatalogSection({ title, create, createLabel, children }: { title: string; create?: () => void; createLabel?: string; children: ReactNode }) {
   const t = useCatalogText()
   return <section className="panel stack">
     <div className="admin-page-heading"><h2>{title}</h2>
-      {create && <IconAction icon="add" label={t('Create', 'إنشاء')} text={t('Create', 'إنشاء')} variant="primary" tooltip={false} onClick={create} />}
+      {create && <IconAction icon="add" label={createLabel ?? t('Create', 'إنشاء')} text={createLabel ?? t('Create', 'إنشاء')} variant="primary" tooltip={false} onClick={create} />}
     </div>
     {children}
   </section>

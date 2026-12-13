@@ -15,19 +15,21 @@ import { useAdminLocale } from './navigation'
 import { translateAdmin, translateAdminError } from './copy'
 import { AdminDeleteDescription, CatalogActions, CatalogDetails, CatalogDialog, CatalogSection, CatalogTable, useCatalogText } from './catalog-actions'
 import type { FieldIssue } from './validation'
+import { englishText, arabicText } from '@/lib/catalog/editor-schemas'
 
 export const emptyCopy: Copy = { en: '', ar: '' }
 export const AdminFieldIssues = createContext<readonly FieldIssue[]>([])
 
-export function AdminField({ label, fieldPath, required, children }: {
+export function AdminField({ label, fieldPath, required, error: localError, children }: {
   label: string; fieldPath?: string; required?: boolean
+  error?: string
   children: ReactElement<InputHTMLAttributes<HTMLInputElement> & { 'data-field-path'?: string }>
 }) {
   const locale = useAdminLocale()
   const issues = useContext(AdminFieldIssues)
   const issue = fieldPath ? issues.find(item => item.path === fieldPath) : undefined
   return <FormField label={label} required={required} optionalLabel={locale === 'ar' ? 'اختياري' : 'optional'}
-    error={issue && translateAdmin(locale, issue.message)}>
+    error={localError ?? (issue && translateAdmin(locale, issue.message))}>
     <FormControl>{cloneElement(children, { 'data-field-path': fieldPath })}</FormControl>
   </FormField>
 }
@@ -36,13 +38,17 @@ export function Bilingual({ label, value = emptyCopy, onChange, long = false, re
   label: string; value?: Copy; onChange: (value: Copy) => void; long?: boolean; required?: boolean; fieldPath?: string;
 }) {
   const locale = useAdminLocale()
+  const [blurErrors, setBlurErrors] = useState<Partial<Record<'en' | 'ar', string>>>(() => ({
+    en: englishText().safeParse(value.en).error?.issues[0]?.message,
+    ar: arabicText().safeParse(value.ar).error?.issues[0]?.message,
+  }))
   return <div className="admin-field-grid">
     {(['en', 'ar'] as const).map(fieldLocale => <AdminField key={fieldLocale} required={required}
       label={`${translateAdmin(locale, label)} (${translateAdmin(locale, admin[fieldLocale === 'en' ? 'english' : 'arabic'])})`}
-      fieldPath={fieldPath ? `${fieldPath}.${fieldLocale}` : undefined}>
+      fieldPath={fieldPath ? `${fieldPath}.${fieldLocale}` : undefined} error={blurErrors[fieldLocale]}>
       {long ?
-        <textarea dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} lang={fieldLocale} value={value[fieldLocale]} onChange={event => onChange({ ...value, [fieldLocale]: event.target.value })} /> :
-        <input dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} lang={fieldLocale} value={value[fieldLocale]} onChange={event => onChange({ ...value, [fieldLocale]: event.target.value })} />}
+        <textarea dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} lang={fieldLocale} value={value[fieldLocale]} onBlur={event => setBlurErrors(current => ({ ...current, [fieldLocale]: (fieldLocale === 'en' ? englishText() : arabicText()).safeParse(event.target.value).error?.issues[0]?.message }))} onChange={event => { onChange({ ...value, [fieldLocale]: event.target.value }); if ((fieldLocale === 'en' ? englishText() : arabicText()).safeParse(event.target.value).success) setBlurErrors(current => ({ ...current, [fieldLocale]: undefined })) }} /> :
+        <input dir={fieldLocale === 'ar' ? 'rtl' : 'ltr'} lang={fieldLocale} value={value[fieldLocale]} onBlur={event => setBlurErrors(current => ({ ...current, [fieldLocale]: (fieldLocale === 'en' ? englishText() : arabicText()).safeParse(event.target.value).error?.issues[0]?.message }))} onChange={event => { onChange({ ...value, [fieldLocale]: event.target.value }); if ((fieldLocale === 'en' ? englishText() : arabicText()).safeParse(event.target.value).success) setBlurErrors(current => ({ ...current, [fieldLocale]: undefined })) }} />}
     </AdminField>)}
   </div>
 }
@@ -97,9 +103,12 @@ export function AttributeInput({ code, value, required, change, fieldPath, defin
   code: string; definition?: AttributeDefinition; value?: AttributeValue; required: boolean; change: (value: AttributeValue | undefined) => void; fieldPath?: string;
 }) {
   const locale = useAdminLocale()
+  const issues = useContext(AdminFieldIssues)
+  const issue = fieldPath ? issues.find(item => item.path === fieldPath) : undefined
+  const errorId = useId()
   const field = definition ?? attributes[code]
   const title = (locale === 'ar' ? field.label.ar : field.label.en) + (required ? ' *' : '')
-  if (field.kind === 'multiple') return <fieldset><legend>{title}</legend>
+  if (field.kind === 'multiple') return <><fieldset tabIndex={-1} aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} data-field-path={fieldPath}><legend>{title}</legend>
     {Object.entries(field.choices ?? {}).map(([key, label]) => <label key={key} className="inline">
       <input data-field-path={fieldPath} type="checkbox" checked={Array.isArray(value) && value.includes(key)} onChange={event => {
         const existing = Array.isArray(value) ? value : []
@@ -107,27 +116,31 @@ export function AttributeInput({ code, value, required, change, fieldPath, defin
         change(next.length ? next : undefined)
       }} />{locale === 'ar' ? label.ar : label.en}
     </label>)}
-  </fieldset>
-  if (field.kind === 'single') return <label>{title}<select data-field-path={fieldPath} value={String(value ?? '')} onChange={event => change(event.target.value || undefined)}>
+  </fieldset>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
+  if (field.kind === 'single') return <><label>{title}<select aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} data-field-path={fieldPath} value={String(value ?? '')} onChange={event => change(event.target.value || undefined)}>
     <option value="">{translateAdmin(locale, admin.choose)}</option>
     {Object.entries(field.choices ?? {}).map(([key, label]) => <option key={key} value={key}>{locale === 'ar' ? label.ar : label.en}</option>)}
-  </select></label>
-  if (field.kind === 'boolean') return <label>{title}<select data-field-path={fieldPath} value={value === undefined ? '' : String(value)} onChange={event =>
+  </select></label>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
+  if (field.kind === 'boolean') return <><label>{title}<select aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} data-field-path={fieldPath} value={value === undefined ? '' : String(value)} onChange={event =>
     change(event.target.value ? event.target.value === 'true' : undefined)}>
     <option value="">{translateAdmin(locale, admin.choose)}</option><option value="true">{translateAdmin(locale, admin.yes)}</option><option value="false">{translateAdmin(locale, admin.no)}</option>
-  </select></label>
+  </select></label>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
   if (field.kind === 'number') return <NumberField fieldPath={fieldPath} label={title + (field.unit ? ' (' + field.unit + ')' : '')}
     value={typeof value === 'number' ? value : undefined} onChange={change} step={code === 'spf' ? 1 : 'any'} />
-  return <label>{title}<input data-field-path={fieldPath} value={String(value ?? '')} onChange={event => change(event.target.value || undefined)} /></label>
+  return <><label>{title}<input aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} data-field-path={fieldPath} value={String(value ?? '')} onChange={event => change(event.target.value || undefined)} /></label>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
 }
 
 export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; change: (value: Fact[]) => void; fieldPrefix?: string }) {
   const locale = useAdminLocale()
   const t = useCatalogText()
+  const issues = useContext(AdminFieldIssues)
+  const issue = fieldPrefix ? issues.find(item => item.path === fieldPrefix) : undefined
+  const errorId = useId()
   function update(index: number, fact: Fact) {
     change(value.map((old, i) => i === index ? fact : old))
   }
-  return <fieldset className="stack"><legend>{translateAdmin(locale, admin.facts)}</legend>
+  return <><fieldset className="stack" data-field-path={fieldPrefix} tabIndex={fieldPrefix ? -1 : undefined}
+    aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined}><legend>{translateAdmin(locale, admin.facts)}</legend>
     {value.map((fact, index) => <div className="controls" key={index}>
       <label>{translateAdmin(locale, admin.factsCode)}<select data-field-path={fieldPrefix ? `${fieldPrefix}.${index}.code` : undefined} value={fact.code} onChange={event => {
         const code = event.target.value
@@ -149,7 +162,7 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
     </div>)}
     <IconAction icon="add" label={translateAdmin(locale, admin.addFact)} text={translateAdmin(locale, admin.addFact)} tooltip={false}
       onClick={() => change([...value, { code: 'protein', amount: 0, unit: 'g' }])} />
-  </fieldset>
+  </fieldset>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
 }
 
 
@@ -233,10 +246,11 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
   function imageName(image: Image, index: number) {
     return image.alt[locale] || t('Image', 'الصورة') + ' ' + (index + 1)
   }
-  return <div className="admin-media-editor" data-field-path={fieldPrefix}>
-    <CatalogSection title={title} create={writable && value.length < limit ? () => open() : undefined}>
+  return <div className="admin-media-editor" data-field-path={fieldPrefix} tabIndex={-1}
+    aria-invalid={fieldErrors.length > 0} aria-describedby={fieldErrors.length ? formId + '-errors' : undefined}>
+    <CatalogSection title={title} createLabel={t('Upload image', 'رفع صورة')} create={writable && value.length < limit ? () => open() : undefined}>
       {notice && <p role="status">{notice}</p>}
-      <CatalogTable title={title} rows={value.map((image, index) => ({ image, index }))}
+      {value.length === 0 ? <p role="status">{t('No images yet. The first image is used as the main image.', 'لا توجد صور بعد. ستُستخدم الصورة الأولى كصورة رئيسية للمنتج.')}</p> : <CatalogTable title={title} rows={value.map((image, index) => ({ image, index }))}
         identify={({ image, index }) => (image.publicId ?? image.url) + ':' + index}
         name={({ image, index }) => <span className="admin-record-name"><StoreImage src={image.url} alt="" width={44} height={44} unoptimized />
           {imageName(image, index)}</span>}
@@ -247,7 +261,8 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
           details={<><StoreImage className="admin-catalog-image" src={image.url} alt={image.alt[locale]} width={300} height={250} unoptimized />
             <CatalogDetails fields={[[t('English alt text', 'النص البديل بالإنجليزية'), image.alt.en],
               [t('Arabic alt text', 'النص البديل بالعربية'), image.alt.ar], [t('Display order', 'ترتيب العرض'), index + 1]]} /></>} />} />
-      {!!fieldErrors.length && <ul role="alert" className="error">{fieldErrors.map((issue, index) => <li key={index}>{translateAdmin(locale, issue.message)}</li>)}</ul>}
+      }
+      {!!fieldErrors.length && <ul id={formId + '-errors'} role="alert" className="error">{fieldErrors.map((issue, index) => <li key={index}>{translateAdmin(locale, issue.message)}</li>)}</ul>}
     </CatalogSection>
     {editing && <CatalogDialog className="admin-media-dialog" title={editing.index === undefined ? t('Create image', 'إضافة صورة') : t('Edit image', 'تعديل الصورة')}
       onClose={() => { if (!lock.current) { setEditing(undefined); selectFiles([]) } }} busy={busy} dirty={dirty}

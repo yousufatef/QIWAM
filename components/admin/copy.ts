@@ -180,6 +180,19 @@ const uiTextAr: Record<string, string> = {
   'Department information': 'معلومات القسم',
   Create: 'إنشاء',
   'This field is required.': 'هذا الحقل مطلوب.',
+  'Please enter this field in English.': 'يرجى إدخال هذا الحقل بالإنجليزية.',
+  'يرجى إدخال هذا الحقل بالعربية.': 'يرجى إدخال هذا الحقل بالعربية.',
+  'Select a category': 'اختر الفئة', 'Choose a category.': 'اختر فئة.', 'Choose a valid category.': 'اختر فئة صالحة.',
+  'Add a main product image before publishing.': 'أضف صورة رئيسية للمنتج قبل نشره.',
+  'Add at least one product option.': 'أضف خيارًا واحدًا للمنتج على الأقل.',
+  'Choose a flavor.': 'اختر نكهة.', 'Complete the required option details.': 'أكمل تفاصيل الخيار المطلوبة.',
+  'Enter the number of items in this option.': 'أدخل عدد القطع في هذا الخيار.',
+  'Has errors': 'به أخطاء', Complete: 'مكتمل', 'Not started': 'لم يبدأ',
+  'required fields missing': 'حقول مطلوبة غير مكتملة', 'Go to first missing field': 'الانتقال إلى أول حقل ناقص', errors: 'أخطاء',
+  'No images yet. The first image is used as the main image.': 'لا توجد صور بعد. ستُستخدم الصورة الأولى كصورة رئيسية للمنتج.',
+  'Complete the required product fields to publish.': 'أكمل حقول المنتج المطلوبة قبل النشر.',
+  'Complete the required product fields to save.': 'أكمل حقول المنتج المطلوبة قبل الحفظ.',
+  'No unsaved changes.': 'لا توجد تغييرات غير محفوظة.',
   'Save draft': 'حفظ المسودة',
   'Publish product': 'نشر المنتج',
   'View on storefront': 'عرض في المتجر',
@@ -370,6 +383,8 @@ const recordErrors: Record<string, { en: string; ar: string }> = {
 
 export function translateAdmin(locale: AdminLocale, value: string): string {
   if (locale === 'en') return value
+  if (value === 'Please enter this field in English.') return 'يرجى إدخال هذا الحقل بالإنجليزية.'
+  if (value === 'يرجى إدخال هذا الحقل بالعربية.') return value
   const extra = adminExtraAr[value]
   if (extra) return extra
   const translated = uiTextAr[value]

@@ -4,7 +4,7 @@ import { categories, departments } from '../config/catalog'
 import { demoCatalogEnabled, demoPin, neonDemoEnabled, neonFixture } from '../config/demo'
 import { compareCatalog, filterCatalog } from '../lib/catalog/discovery'
 import { validateBag } from '../lib/catalog/bag'
-import { catalogEditorSchemas } from '../lib/catalog/editor-schemas'
+import { catalogEditorSchemas, productEditorStepIssues, productLanguageIssues } from '../lib/catalog/editor-schemas'
 import { parseOptionMeasure } from '../lib/catalog/creation'
 import { localized, validateProduct } from '../lib/catalog/rules'
 import { variantLabel } from '../lib/catalog/copy'
@@ -12,6 +12,7 @@ import type { Product, PublicProduct, Variant, Verification } from '../lib/catal
 import { isCurrentApproval, productFingerprint } from '../server/modules/catalog/verification'
 import { reviewEvidence } from '../server/modules/catalog/service'
 import app from '../server/app'
+import { saveInput as serverSaveInput } from '../server/modules/catalog/schemas'
 
 const bilingual = (en: string, ar = '') => ({ en, ar })
 function sku(patch: Partial<Variant> = {}): Variant {
@@ -31,6 +32,57 @@ function label(product: Product) {
 }
 
 describe('approved launch configuration', () => {
+  it('validates bilingual product copy without rewriting legacy or optional values', () => {
+    const schema = catalogEditorSchemas().productInput
+    const source = product('facial-cleansers', 'gentle-hydrating') as Product
+    const base = { ...source, active: false, status: 'draft' as const, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      variants: source.variants.map(variant => ({ ...variant, id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })) }
+    const check = (title: { en: string; ar: string }) => schema.safeParse({ ...base, title })
+    expect(check(bilingual('Whey Protein 2kg', 'واي بروتين 2 كجم')).success).toBe(true)
+    expect(check(bilingual('Whey بروتين', 'فيتامين C')).success).toBe(false)
+    expect(check(bilingual('Vitamin C 500mg', 'Whey Protein')).success).toBe(false)
+    expect(check(bilingual('Valid English', '')).success).toBe(true)
+    expect(schema.safeParse({ ...base, title: bilingual('Draft title', ''), subtitle: bilingual('   ', '   ') }).success).toBe(true)
+    expect(check(bilingual('Whey بروتين', '')).success).toBe(false)
+    const issue = check(bilingual('نص عربي', '')).error?.issues[0]
+    expect(issue?.message).toBe('Please enter this field in English.')
+    const arabicIssue = check(bilingual('Valid English', 'Only Latin')).error?.issues[0]
+    expect(arabicIssue?.message).toBe('يرجى إدخال هذا الحقل بالعربية.')
+    const serverResult = serverSaveInput.safeParse({ product: { ...base, title: bilingual('Whey بروتين', 'واي بروتين') }, version: 0 })
+    expect(serverResult.success).toBe(false)
+    if (!serverResult.success) expect(serverResult.error.issues.some(issue => issue.message === 'Please enter this field in English.')).toBe(true)
+  })
+
+  it('requires a bilingual title and main image only for publication, while drafts need a title and category', () => {
+    const source = product('facial-cleansers', 'gentle-hydrating') as Product
+    const base = { ...source, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      variants: source.variants.map(variant => ({ ...variant, id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })) }
+    const schema = catalogEditorSchemas().productInput
+    expect(schema.safeParse({ ...base, active: false, category: 'facial-cleansers', title: bilingual('Draft', '') }).success).toBe(true)
+    expect(schema.safeParse({ ...base, active: false, category: '', title: bilingual('Draft', '') }).success).toBe(false)
+    const publication = schema.safeParse({ ...base, active: true, category: 'facial-cleansers', title: bilingual('English', '') })
+    expect(publication.success).toBe(false)
+    if (!publication.success) expect(publication.error.issues.map(issue => issue.path.join('.'))).toContain('images')
+    expect(productEditorStepIssues({ title: bilingual('', ''), category: '' }, 1).map(issue => issue.path))
+      .toEqual(expect.arrayContaining(['product.title.en', 'product.title.ar', 'product.category']))
+    expect(productEditorStepIssues({ title: bilingual('Title', 'عنوان'), category: 'x', variants: [{ label: bilingual('', ''), price: 0 }] }, 2))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ path: 'product.variants.0.label.en' }),
+        expect.objectContaining({ path: 'product.variants.0.label.ar' }),
+        expect.objectContaining({ path: 'product.variants.0.price' }),
+        expect.objectContaining({ path: 'product.variants.0.stock' }),
+      ]))
+    expect(productLanguageIssues({ faqs: [{ question: bilingual('Mixed عربي', 'سؤال') }] })).toContainEqual({
+      path: 'faqs.0.question.en', message: 'Please enter this field in English.',
+    })
+    const serverDraft = serverSaveInput.safeParse({ product: { ...base, active: false, status: 'draft', category: 'facial-cleansers', title: bilingual('Draft title', '') }, version: 0 })
+    expect(serverDraft.success).toBe(true)
+    const serverPublish = serverSaveInput.safeParse({ product: { ...base, active: true, status: 'active', category: 'facial-cleansers', title: bilingual('English title', ''), images: [] }, version: 0 })
+    expect(serverPublish.success).toBe(false)
+    if (!serverPublish.success) expect(serverPublish.error.issues.map(issue => issue.path.join('.')))
+      .toEqual(expect.arrayContaining(['product.title.ar', 'product.images']))
+  })
+
   it('derives package measures from simple option labels', () => {
     expect(parseOptionMeasure('200 mL')).toEqual({ amount: 200, unit: 'mL' })
     expect(parseOptionMeasure('1,5 kg')).toEqual({ amount: 1.5, unit: 'kg' })
@@ -54,7 +106,7 @@ describe('approved launch configuration', () => {
     const source = product('facial-cleansers', 'gentle-hydrating')
     const parsed = catalogEditorSchemas().saveInput.safeParse({
       version: 0,
-      product: { ...source, id: productId, slug: 'cleanser', variants: [{ ...source.variants[0], id: variantId, sku: undefined }] },
+      product: { ...source, active: false, status: 'draft', id: productId, slug: 'cleanser', variants: [{ ...source.variants[0], id: variantId, sku: undefined }] },
     })
     expect(parsed.success).toBe(true)
     if (parsed.success) expect(parsed.data.product.variants[0].sku).toBe(`QW-${variantId.replaceAll('-', '')}`)

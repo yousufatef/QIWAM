@@ -33,6 +33,21 @@ import { AdminPreferencesProvider } from '../components/admin/navigation'
 import { CatalogActions } from '../components/admin/catalog-actions'
 
 describe('Admin commerce forms and navigation links', () => {
+  it('keeps the product wizard required, gated, and explicit about an empty image list', () => {
+    const source = readFileSync(join(process.cwd(), 'components/admin/catalog.tsx'), 'utf8')
+    const fields = readFileSync(join(process.cwd(), 'components/admin/fields.tsx'), 'utf8')
+    expect(source).toContain('value={product.category}')
+    expect(source).toContain("tr('Select a category')")
+    expect(source).toContain('value={product.title} required')
+    expect(source).toContain('disabled={pendingUploads > 0 || activeStepIssues.length > 0}')
+    expect(source).toContain('disabled={step > creationStep}')
+    expect(source).toContain('admin-missing-fields')
+    expect(source).toContain('disabled={saveDisabled}')
+    expect(fields).toContain('No images yet. The first image is used as the main image.')
+    expect(fields).toContain("createLabel={t('Upload image', 'رفع صورة')}")
+    expect(fields).not.toContain('No matching records.')
+  })
+
   it('places delivery edit links in the shared row action menu', () => {
     const html = renderToStaticMarkup(
       <AdminPreferencesProvider initialLocale="en">

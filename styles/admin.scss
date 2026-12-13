@@ -290,6 +290,8 @@ button:is(.admin-variant-toggle, .admin-status-trigger, .admin-status-switch):is
 .admin-creation-progress li > button:hover:not(:disabled) { border-color: transparent; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: .2em; }
 .admin-creation-progress li.is-current { color: var(--text); border-color: var(--accent); font-weight: 700; }
 .admin-creation-progress li.is-complete { color: var(--accent); border-color: var(--accent); }
+.admin-creation-progress li.has-errors { color: #8b1e1e; border-color: #d98b8b; }
+.admin-step-status { display: block; font-size: .7rem; font-weight: 500; }
 .admin-creation-step-number { display: grid; flex: 0 0 1.75rem; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid currentColor; border-radius: 50%; }
 .admin-creation-step { padding-block: clamp(.75rem, 3vw, 1.5rem); }
 .admin-creation-step > div:first-child h2, .admin-creation-step > div:first-child p { margin-block: 0 .45rem; }
@@ -307,6 +309,11 @@ button:is(.admin-variant-toggle, .admin-status-trigger, .admin-status-switch):is
 .admin-creation-requirements li { padding-inline-start: .2rem; }
 .admin-creation-actions { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .65rem; padding: .75rem; background: var(--surface); border-block-start: 1px solid var(--line); }
 .admin-creation-actions > :first-child { margin-inline-end: auto; }
+.admin-error-count { display: inline-grid; min-inline-size: 1.4rem; block-size: 1.4rem; place-items: center; margin-inline-start: .5rem; border-radius: 50%; background: #fbe4e4; color: #8b1e1e; font-size: .75rem; }
+.admin-missing-fields { margin-inline-end: auto; border: 0; background: transparent; color: #8b1e1e; text-decoration: underline; cursor: pointer; }
+.admin-disabled-tooltip { position: relative; display: inline-flex; }
+.admin-disabled-tooltip [role=tooltip] { display: none; position: absolute; inset-block-end: calc(100% + .4rem); inset-inline-end: 0; z-index: 5; width: min(22rem, 85vw); padding: .7rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: .82rem; }
+.admin-disabled-tooltip:hover [role=tooltip], .admin-disabled-tooltip:focus [role=tooltip], .admin-disabled-tooltip:focus-within [role=tooltip], .admin-disabled-tooltip:active [role=tooltip] { display: block; }
 .admin-variant { scroll-margin-block-start: 1rem; }
 .admin-variant:target > fieldset { outline: 2px solid var(--focus); }
 .admin-save { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; padding: .65rem; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: .65rem; }
@@ -457,6 +464,8 @@ button:is(.admin-variant-toggle, .admin-status-trigger, .admin-status-switch):is
 
 .admin-record-form .q-form-message:empty { display: none; }
 .admin-workspace .q-form-field :is(input, select, textarea)[aria-invalid=true] { border-color: var(--color-error); }
+.admin-workspace .admin-product-form .q-form-message:not(:empty) { color: #8b1e1e; font-size: .8rem; margin-block: .25rem 0; }
+.admin-workspace .admin-product-form :is(input, textarea)[aria-invalid=true] { border-color: #d98b8b; }
 
 @supports (appearance: base-select) {
   :is(.admin-record-form, .admin-order-page, .admin-table-filter-panel) select,

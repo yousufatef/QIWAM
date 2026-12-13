@@ -1,9 +1,69 @@
 import { z } from 'zod'
 import { maxProductImages } from '../media/constants'
 
-const bilingual = z.object({ en: z.string().max(10000), ar: z.string().max(10000) })
-const requiredText = z.string().max(10000).refine(value => Boolean(value.trim()), 'This field is required.')
-const requiredBilingual = z.object({ en: requiredText, ar: requiredText })
+const arabicRanges = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u
+const arabicLetter = /[\u0621-\u063A\u0641-\u064A\u066E-\u066F\u0671-\u06D3\u06FA-\u06FC\u06FF\u0750-\u077F\u08A0-\u08C9\uFB50-\uFDFF\uFE70-\uFEFC]/u
+const arabicIndicDigit = /[\u0660-\u0669\u06F0-\u06F9]/u
+
+/** Shared field schemas used by every bilingual value in the catalog editor. */
+export const englishText = () => z.string().max(10000).refine(value => {
+  const trimmed = value.trim()
+  return !trimmed || (!arabicRanges.test(trimmed) && !arabicIndicDigit.test(trimmed))
+}, 'Please enter this field in English.')
+export const arabicText = () => z.string().max(10000).refine(value => {
+  const trimmed = value.trim()
+  return !trimmed || arabicLetter.test(trimmed)
+}, 'يرجى إدخال هذا الحقل بالعربية.')
+const bilingual = z.object({ en: englishText(), ar: arabicText() })
+const requiredText = (schema: ReturnType<typeof englishText>) => schema.refine(value => Boolean(value.trim()), 'This field is required.')
+const requiredBilingual = z.object({ en: requiredText(englishText()), ar: requiredText(arabicText()) })
+export type ProductEditorStep = 1 | 2 | 3
+
+/** Collect language issues from every bilingual object, including nested arrays. */
+export function productLanguageIssues(value: unknown): Array<{ path: string; message: string }> {
+  const issues: Array<{ path: string; message: string }> = []
+  const visit = (node: unknown, path: string[]) => {
+    if (Array.isArray(node)) { node.forEach((item, index) => visit(item, [...path, String(index)])); return }
+    if (!node || typeof node !== 'object') return
+    const record = node as Record<string, unknown>
+    if (typeof record.en === 'string' && typeof record.ar === 'string') {
+      for (const language of ['en', 'ar'] as const) {
+        const result = (language === 'en' ? englishText() : arabicText()).safeParse(record[language])
+        if (!result.success) issues.push({ path: [...path, language].join('.'), message: result.error.issues[0].message })
+      }
+      return
+    }
+    for (const [key, child] of Object.entries(record)) visit(child, [...path, key])
+  }
+  visit(value, [])
+  return issues
+}
+
+export function productEditorStepIssues(product: {
+  title?: { en?: string; ar?: string }; category?: string;
+  active?: boolean; images?: unknown[];
+  variants?: Array<{ label?: { en?: string; ar?: string }; price?: number; stock?: number | null }>;
+}, step: ProductEditorStep): Array<{ path: string; message: string }> {
+  const issues = productLanguageIssues({ product }).filter(issue =>
+    step === 3 || (issue.path.includes('.variants.') ? step === 2 : step === 1))
+  const required = (path: string) => issues.push({ path, message: 'This field is required.' })
+  if (step === 1) {
+    if (!product.title?.en?.trim()) required('product.title.en')
+    if (!product.title?.ar?.trim()) required('product.title.ar')
+    if (!product.category?.trim()) issues.push({ path: 'product.category', message: 'Choose a category.' })
+    if (product.active && !product.images?.length) issues.push({ path: 'product.images', message: 'Add a main product image before publishing.' })
+  }
+  if (step === 2) {
+    if (!product.variants?.length) issues.push({ path: 'product.variants', message: 'Add at least one product option.' })
+    product.variants?.forEach((variant, index) => {
+      if (!variant.label?.en?.trim()) required(`product.variants.${index}.label.en`)
+      if (!variant.label?.ar?.trim()) required(`product.variants.${index}.label.ar`)
+      if (!variant.price || variant.price <= 0) issues.push({ path: `product.variants.${index}.price`, message: 'Enter a price greater than zero.' })
+      if (variant.stock === undefined) issues.push({ path: `product.variants.${index}.stock`, message: 'Enter the available stock.' })
+    })
+  }
+  return issues
+}
 export const publicationCopyInput = z.object({ title: requiredBilingual, description: requiredBilingual })
 const token = z.string().trim().min(1).max(100)
 const slug = token.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -87,6 +147,16 @@ export function catalogEditorSchemas(allowLocalImage: (url: string) => boolean =
     status: z.enum(['draft', 'active', 'inactive', 'archived']).optional(),
     createdAt: z.iso.datetime(),
     variants: z.array(variant).max(80),
+  }).superRefine((product, ctx) => {
+    const hasEnglishTitle = product.title.en.trim().length > 0
+    const hasArabicTitle = product.title.ar.trim().length > 0
+    if (product.active || product.status === 'active') {
+      if (!hasEnglishTitle) ctx.addIssue({ code: 'custom', path: ['title', 'en'], message: 'This field is required.' })
+      if (!hasArabicTitle) ctx.addIssue({ code: 'custom', path: ['title', 'ar'], message: 'This field is required.' })
+      if (!product.images.length) ctx.addIssue({ code: 'custom', path: ['images'], message: 'Add a main product image before publishing.' })
+    } else if (!hasEnglishTitle && !hasArabicTitle) {
+      ctx.addIssue({ code: 'custom', path: ['title', 'en'], message: 'Enter a product title in at least one language to save a draft.' })
+    }
   })
 
   const saveInput = z.object({ product: productInput, version: integer })
