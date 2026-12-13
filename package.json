@@ -14,6 +14,9 @@
     "db:create-admin": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/create-admin.ts",
     "db:set-owner-password": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/create-admin.ts --set-owner-password",
     "db:seed-catalog": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-catalog.ts",
+    "db:cleanup-catalog": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/cleanup-catalog.ts",
+    "db:cleanup-catalog:dry-run": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/cleanup-catalog.ts --dry-run",
+    "db:seed-products": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-product-catalog.ts",
     "db:seed-demo": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-demo-catalog.ts",
     "db:seed-neon-demo": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/seed-neon-demo.ts",
     "db:cleanup-neon-demo": "npm run db:seed-neon-demo -- --cleanup"
