@@ -14,6 +14,7 @@ import { eligibleCatalog } from '../catalog/service'
 import { lockCatalog, type Transaction } from '../catalog/lock'
 import { orderNumber, type PlaceInput, type QuoteInput, type fulfillmentInput, type orderQuery, type promoInput, type transitionInput, type zoneInput } from './schemas'
 import { enqueueOrderEmails, enqueueStatusEmail } from '../email/outbox'
+import { notifyAdminTelegram } from '../notifications/telegram-admin'
 
 type ZoneRow = typeof deliveryZones.$inferSelect
 type VariantRow = typeof catalogVariants.$inferSelect
@@ -156,12 +157,12 @@ export async function replayOrder(key: string) {
 export async function placeOrder(key: string, input: PlaceInput) {
   requireOrderPlacement()
   const allowNeonFixtures = previewOrdersEnabled()
-  return database().transaction(async tx => {
+  const result = await database().transaction(async tx => {
     await requirePreviewOrderTarget(tx)
     await requireProductionOrderTarget(tx)
     await tx.execute(sql`select pg_advisory_xact_lock(20261204, hashtext(${key}))`)
     const [existing] = await tx.select().from(commerceOrders).where(eq(commerceOrders.idempotencyKey, key))
-    if (existing) return receipt(tx, existing)
+    if (existing) return { receipt: await receipt(tx, existing), notification: undefined }
 
     await lockCatalog(tx)
     const { quote, locked, promo } = await makeQuote(tx, input, true)
@@ -196,8 +197,13 @@ export async function placeOrder(key: string, input: PlaceInput) {
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, status: 'pending' })
     if (!vercelPreview()) await enqueueOrderEmails(tx, order)
     if (promo) await tx.update(commercePromos).set({ usedCount: promo.usedCount + 1 }).where(eq(commercePromos.code, promo.code))
-    return { number, lookupToken, total: order.total, lines: quote.lines.map(({ id, qty }) => ({ id, qty })) }
+    return {
+      receipt: { number, lookupToken, total: order.total, lines: quote.lines.map(({ id, qty }) => ({ id, qty })) },
+      notification: { kind: 'new_order' as const, order, items: quote.lines },
+    }
   })
+  if (result.notification) void notifyAdminTelegram(result.notification)
+  return result.receipt
 }
 
 type Reader = Transaction | ReturnType<typeof database>
@@ -292,10 +298,11 @@ async function restore(tx: Transaction, order: Order) {
 }
 
 export async function transitionOrder(number: string, change: z.infer<typeof transitionInput>, actor: Actor) {
-  return database().transaction(async tx => {
+  const result = await database().transaction(async tx => {
     await requirePreviewOrderTarget(tx)
     const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.number, number)).for('update')
     if (!order) throw notFound()
+    if (order.status === change.to) return { status: change.to, changed: false, order }
     if (order.status !== change.from) throw new CatalogError(409, 'ORDER_STATUS_CHANGED')
     if (!transitions[order.status].includes(change.to)) throw new CatalogError(422, 'INVALID_TRANSITION')
     if (['shipped', 'out_for_delivery', 'delivered'].includes(change.to) && !courierHandoffReady(order.courier, order.courierReference)) {
@@ -311,8 +318,12 @@ export async function transitionOrder(number: string, change: z.infer<typeof tra
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, actorId: actor.id, status: change.to,
       note: change.to === 'cancelled' ? change.reason : undefined, at: now })
     if (!vercelPreview()) await enqueueStatusEmail(tx, { ...order, status: change.to, updatedAt: now }, change.to)
-    return { status: change.to }
+    return { status: change.to, changed: true, order }
   })
+  if (result.changed) void notifyAdminTelegram({
+    kind: 'status_change', order: result.order, oldStatus: result.order.status, newStatus: result.status,
+  })
+  return { status: result.status }
 }
 
 export async function fulfillOrder(number: string, values: z.infer<typeof fulfillmentInput>) {
