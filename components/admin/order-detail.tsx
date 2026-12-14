@@ -9,6 +9,7 @@ import { CatalogError } from '@/server/shared/errors'
 import { adminCopy, type AdminLocale } from '@/components/admin/copy'
 import { localized } from '@/lib/catalog/rules'
 import { PrintInvoice } from '@/components/admin/print-invoice'
+import { OrderWorkspace } from '@/components/admin/order-workspace'
 
 export async function AdminOrderDetail({ number, locale, sheet = false }: { number: string; locale: AdminLocale; sheet?: boolean }) {
   const copy = adminCopy[locale].orderDetail
@@ -22,6 +23,7 @@ export async function AdminOrderDetail({ number, locale, sheet = false }: { numb
     return <p role="status">{locale === 'ar' ? 'لم يتم العثور على الطلب.' : 'Order not found.'}</p>
   }
   const { order, items, events } = detail
+  if (sheet) return <OrderWorkspace order={order} items={items} events={events} locale={locale} />
   const summary = { ...order, lines: items.map(({ variantId, qty, sku, title, option, unitPrice, image }) =>
     ({ id: variantId, qty, sku, title, option, unitPrice, image })) }
   return <div className="stack admin-order-page">

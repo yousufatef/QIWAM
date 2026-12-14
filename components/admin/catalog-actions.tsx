@@ -50,7 +50,7 @@ export function AdminDeleteDescription({ entity, name, detail }: { entity: strin
 const subscribeToDialogBody = () => () => {}
 
 export function CatalogDialog({ title, children, onClose, className, dirty, busy, footer }: {
-  title: string; children: ReactNode; onClose: () => void; className?: string; dirty?: boolean; busy?: boolean;
+  title: ReactNode; children: ReactNode; onClose: () => void; className?: string; dirty?: boolean; busy?: boolean;
   footer?: (dismiss: () => void) => ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)

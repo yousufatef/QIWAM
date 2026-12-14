@@ -6,7 +6,6 @@ import { IconAction } from '@/components/store/icons'
 import { Pagination } from './pagination'
 import { AdminRowActions, AdminRowLink, AdminTableFilter, AdminTableSearch, type AdminFilterValues } from './table-ui'
 import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
-import { OrderNotificationPanel } from './order-notifications'
 
 type DashboardProduct = { slug: string; title: { en: string; ar: string }; category: { en: string; ar: string }; variants: number; active: boolean }
 export function DashboardOverview({ products, published, variants, departments, categories, brands, wellnessProducts, recentProducts }: {
@@ -42,7 +41,6 @@ export function DashboardOverview({ products, published, variants, departments, 
     <div className="admin-metrics">{metrics.map(metric => <Link key={metric.label} href={metric.href} className="panel admin-metric">
       <span>{metric.label}</span><strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(metric.count)}</strong><small>{metric.detail}</small>
     </Link>)}</div>
-    <OrderNotificationPanel locale={locale} />
     <section className="panel admin-overview">
       <h2>{copy.workflows}</h2>
       <div className="admin-workflows">

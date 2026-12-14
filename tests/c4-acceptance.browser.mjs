@@ -347,10 +347,8 @@ const observeAlerts = `(() => {
   AudioContext.prototype.createOscillator = function () { window.acceptanceChimes++; return create.call(this) }
 })()`
 
-const unreadText = `document.querySelector('.admin-order-notification-counts span strong')?.textContent`
-const noticeText = `document.querySelector('.admin-order-notification-toast')?.textContent`
-const sound = `document.querySelector('.admin-order-notification-controls input')`
-const mark = `[...document.querySelectorAll('.admin-order-notification-controls button')].find(button => /Mark all as read|وضع علامة مقروء على الكل/.test(button.textContent))`
+const orderCount = `document.querySelector('.admin-order-badge')?.textContent`
+const notificationPanel = `Boolean(document.querySelector('.admin-order-notifications'))`
 
 async function notifications() {
   const staff = await isolatedPage(390)
@@ -361,66 +359,42 @@ async function notifications() {
     await staffCall('Page.addScriptToEvaluateOnNewDocument', { source: observeAlerts + `;
       localStorage.setItem('qawam.admin.locale', 'ar');
       document.cookie = 'qawam.admin.locale=ar; Path=/admin; SameSite=Lax';` })
-    await open(send, '/admin/orders', '.admin-order-notifications')
-    await until(send, `${unreadText} === '2' && window.acceptanceNotices === 0`, 'Owner did not see silent historical unread orders')
-    const rect = await evaluate(`(() => { const { x, y, width, height } = document.querySelector('h1').getBoundingClientRect(); return { x: x + width/2, y: y + height/2 }; })()`)
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...rect })
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...rect })
-    await evaluate(`${mark}.click()`)
-    await until(send, `${unreadText} === '0'`, 'Owner could not mark orders read')
+    await open(send, '/admin/orders', '.admin-order-results')
+    await until(send, `${orderCount} === '2' && !${notificationPanel}`, 'Owner pending-order badge did not load without the banner')
 
     await open(staffCall, '/admin/login', 'form input[name=email]')
     await until(staffCall, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`, 'Staff sign-in did not hydrate')
     await fill(staffCall, 'email', 'staff-a12@example.test')
     await fill(staffCall, 'password', staffPassword)
     await runIn(staffCall, `document.querySelector('form').requestSubmit()`)
-    await until(staffCall, `location.pathname === '/admin' && document.documentElement.dir === 'rtl' && ${unreadText} === '٢'`, 'Staff did not see independent unread state in RTL')
+    await until(staffCall, `location.pathname === '/admin' && document.documentElement.dir === 'rtl' && document.querySelector('.admin-order-badge')?.getAttribute('aria-label').includes('٢') && !${notificationPanel}`, 'Staff RTL pending-order badge did not load without the banner')
     assert.equal(await runIn(staffCall, 'document.documentElement.scrollWidth <= innerWidth + 1'), true)
     assert.equal(await runIn(staffCall, `fetch('/api/admin/delivery').then(response => response.status)`), 403)
-    assert.equal(await runIn(staffCall, noticeText), '')
+    assert.equal(await runIn(staffCall, `Boolean(document.querySelector('.admin-order-notification-toast, .admin-order-notification-controls'))`), false)
     assert.equal(await runIn(staffCall, 'window.acceptanceChimes'), 0)
-    await runIn(staffCall, `${mark}.click()`)
-    await until(staffCall, `${unreadText} === '٠' && ${sound}.checked`, 'Staff could not mark orders read')
 
-    console.log('Owner and Staff alert panels ready. Running desktop English checkout.')
+    console.log('Owner and Staff pending-order badges ready without a banner or sound. Running desktop English checkout.')
     const englishOrder = await checkout('en', shampooSku)
-    await until(send, `${unreadText} === '1' && window.acceptanceNotices === 1 && window.acceptanceChimes === 1`, 'Owner did not receive exactly one live sound and notification')
-    await until(staffCall, `${unreadText} === '١' && window.acceptanceNotices === 1`, 'Staff did not receive a live visual notification without an audio-enabling gesture')
+    await until(send, `${orderCount} === '3' && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Owner pending-order badge did not update silently')
+    await until(staffCall, `document.querySelector('.admin-order-badge')?.getAttribute('aria-label').includes('٣') && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Staff pending-order badge did not update silently')
     await until(send, `document.querySelector('.admin-order-results').innerText.includes('${englishOrder}')`, 'Open Orders queue did not refresh')
-    await pause(11000)
-    assert.equal(await evaluate('window.acceptanceChimes'), 1)
-    assert.equal(await evaluate('window.acceptanceNotices'), 1)
-    assert.equal(await evaluate(noticeText), '')
-    assert.equal(await runIn(staffCall, 'window.acceptanceChimes'), 0)
-    assert.equal(await runIn(staffCall, 'window.acceptanceNotices'), 1)
-    await runIn(staffCall, `${sound}.click()`)
-    await until(staffCall, `!${sound}.checked`, 'Staff could not disable sound')
 
-    await evaluate('window.acceptanceAway(true)')
-    console.log('First live alert verified. Running mobile Arabic checkout.')
+    console.log('Silent order-count update verified. Running mobile Arabic checkout.')
     const arabicOrder = await checkout('ar', 'DEMO-C4-SHAMPOO-LARGE')
-    await until(staffCall, `${unreadText} === '٢' && window.acceptanceNotices === 2`, 'Active Staff did not see the second order')
-    assert.equal(await runIn(staffCall, 'window.acceptanceChimes'), 0)
-    await evaluate('window.acceptanceAway(false)')
-    await until(send, `${unreadText} === '2' && window.acceptanceNotices === 1 && window.acceptanceChimes === 1`, 'Returning Owner did not get silent unread catch-up')
+    await until(staffCall, `document.querySelector('.admin-order-badge')?.getAttribute('aria-label').includes('٤') && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Staff badge did not update after Arabic checkout')
+    await until(send, `${orderCount} === '4' && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Owner badge did not update after Arabic checkout')
     await open(staffCall, '/admin/orders/' + arabicOrder, '.order-actions')
     await until(staffCall, `document.querySelector('.order-actions button') && Object.keys(document.querySelector('.order-actions button')).some(key => key.startsWith('__reactProps'))`, 'Staff order actions did not hydrate')
     await runIn(staffCall, `document.querySelector('.admin-order-transition-actions button').click()`)
-    await until(staffCall, `document.querySelector('.admin-order-heading .admin-chip')?.textContent.includes('مؤكد')`, 'Staff could not confirm an order')
+    await until(staffCall, `document.querySelector('.admin-order-heading .admin-chip')?.textContent.includes('Ù…Ø¤ÙƒØ¯')`, 'Staff could not confirm an order')
 
-    await open(send, '/admin', '.admin-order-notifications')
-    await until(send, `${unreadText} === '2' && window.acceptanceNotices === 0 && window.acceptanceChimes === 0`, 'Reload replayed a historical notification')
-    await open(staffCall, '/admin', '.admin-order-notifications')
-    await until(staffCall, `${unreadText} === '٢' && !${sound}.checked && !${noticeText}`, 'Staff mute or unread state was lost after reload')
-    const preview = await evaluate(`(() => { const button = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Test sound');
-      const { x, y, width, height } = button.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; })()`)
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...preview })
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...preview })
-    await until(send, 'window.acceptanceChimes === 1', 'Test sound did not create an audible notification')
-    return { ownerDesktopLtr: 'passed', staffMobileRtl: 'passed', liveSound: 'once', missedOrders: 'silent unread catch-up', guestCheckout: ['en', 'ar'] }
+    await open(send, '/admin', '.admin-order-badge')
+    await until(send, `${orderCount} === '3' && !${notificationPanel} && window.acceptanceChimes === 0`, 'Owner reload restored the banner or sound')
+    await open(staffCall, '/admin', '.admin-order-badge')
+    await until(staffCall, `document.querySelector('.admin-order-badge')?.getAttribute('aria-label').includes('٣') && !${notificationPanel} && window.acceptanceChimes === 0`, 'Staff reload restored the banner or sound')
+    return { ownerDesktopLtr: 'passed', staffMobileRtl: 'passed', pendingOrderCount: 'live and silent', notificationBanner: 'removed', guestCheckout: ['en', 'ar'] }
   } finally { await staff.close() }
 }
-
 const outcomes = []
 try {
   await send('Page.enable'); await send('Runtime.enable')

@@ -8,7 +8,6 @@ import { OrderStatus } from '@/components/admin/order-status'
 import { OrderSheet, OrderStatusMenu } from '@/components/admin/order-overlays'
 import { AdminOrderDetail } from '@/components/admin/order-detail'
 import { AdminLoading } from '@/components/admin/loading'
-import { OrderNotificationPanel } from '@/components/admin/order-notifications'
 import { Pagination } from '@/components/admin/pagination'
 import { money } from '@/lib/catalog/copy'
 import { statuses, statusLabels } from '@/lib/commerce'
@@ -47,7 +46,6 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const countTitle = ar ? 'الطلبات حسب الحالة' : 'Orders by status'
   return <div className="stack admin-orders">
     <header className="admin-page-heading"><div><h1>{copy.title}</h1><p>{copy.description}</p></div></header>
-    <OrderNotificationPanel locale={locale} />
     <section className="commerce-status-counts" aria-label={countTitle}>
       <h2>{countTitle}</h2>
       <ul>{statuses.map(item => <li key={item}><Link href={query(1, item)} aria-current={status === item ? 'true' : undefined}>

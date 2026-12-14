@@ -10,7 +10,7 @@ import { admin as englishAdmin, request } from './shared'
 import { Button } from '@/components/shared/button'
 import { StoreIcon, type IconName } from '@/components/store/icons'
 import { StoreActionFeedbackProvider } from '../store/action-feedback'
-import { OrderNotificationBadge, OrderNotificationsProvider, OrderNotificationToast } from './order-notifications'
+import { OrderNotificationBadge, OrderNotificationsProvider } from './order-notifications'
 import { ConfirmDialog } from '../shared/confirm-dialog'
 import { DialogClose, clickedDialogBackdrop } from '../shared/dialog-dismissal'
 
@@ -55,9 +55,8 @@ export function AdminPreferencesProvider({ initialLocale = 'en', children }: { i
 export function useAdminLocale() { return useContext(AdminLocaleContext).locale }
 export function useAdminPreferences() { return useContext(AdminLocaleContext) }
 export function AdminOrderNotifications({ actorId, children }: { actorId: string; children: ReactNode }) {
-  const locale = useAdminLocale()
   return <OrderNotificationsProvider key={actorId} actorId={actorId}>
-    {children}<OrderNotificationToast locale={locale} />
+    {children}
   </OrderNotificationsProvider>
 }
 export function useAdminCopy() { return adminCopy[useAdminLocale()] }

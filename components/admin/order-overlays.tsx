@@ -35,6 +35,10 @@ export function orderActionError(error: unknown, locale: AdminLocale) {
   return known[error instanceof Error ? error.message : ''] ?? copy.fallback
 }
 
+export function transitionOrderRequest(number: string, from: Status, to: Status, reason?: string, returned?: boolean) {
+  return request<{ status: Status }>('/orders/' + encodeURIComponent(number) + '/status', 'POST', { from, to, reason, returned })
+}
+
 export function OrderCancelDialog({ status, busy, error, onClose, onConfirm }: {
   status: Status; busy: boolean; error?: string; onClose: () => void; onConfirm: (reason: string, returned: boolean) => void;
 }) {
@@ -80,7 +84,7 @@ export function OrderStatusMenu({ number, status: initial, detailsHref }: { numb
     setBusy(true)
     setError('')
     try {
-      const updated = await request<{ status: Status }>('/orders/' + encodeURIComponent(number) + '/status', 'POST', { from: status, to, reason, returned })
+      const updated = await transitionOrderRequest(number, status, to, reason, returned)
       setStatus(updated.status)
       setCancel(false)
       notify(copy.updated)
