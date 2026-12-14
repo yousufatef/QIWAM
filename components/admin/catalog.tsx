@@ -700,6 +700,8 @@ export function AdminCatalog({ brands, role, area, initialEntry, isNew, heading,
             <div className="admin-creation-option-values">
               <NumberField min={1} fieldPath={`product.variants.${index}.price`} label={admin.price} value={variant.price}
                 required onChange={price => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, price } : item) }))} />
+              <NumberField fieldPath={`product.variants.${index}.compareAt`} label={admin.compareAt} value={variant.compareAt}
+                onChange={compareAt => update(current => ({ variants: current.variants.map(item => item.id === variant.id ? { ...item, compareAt } : item) }))} />
               <div className="stack">
                 <NumberField fieldPath={`product.variants.${index}.stock`} label={admin.stock} value={variant.stock ?? undefined}
                   required={variant.stock !== null} disabled={variant.stock === null}
@@ -731,7 +733,8 @@ export function AdminCatalog({ brands, role, area, initialEntry, isNew, heading,
           </div>
           <ul className="admin-creation-option-summary">{product.variants.map(variant => <li key={variant.id}>
             <span>{variant.label?.[locale] || tr('Default option')}</span>
-            <bdi>{variant.price ?? 0} EGP</bdi>
+            <span className="admin-creation-option-summary-price"><bdi>{variant.price ?? 0} EGP</bdi>
+              {variant.compareAt !== undefined && <del><bdi>{variant.compareAt} EGP</bdi></del>}</span>
             <span>{tr('Stock')}: {variant.stock ?? 0}</span>
           </li>)}</ul>
           {blockers.length > 0 && <section className="admin-creation-requirements" aria-labelledby="creation-requirements-title">

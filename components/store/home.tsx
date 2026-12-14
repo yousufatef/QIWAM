@@ -1,11 +1,13 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { pathFor } from '@/lib/catalog/copy'
-import { defaultVariant, inStock, sale } from '@/lib/catalog/rules'
+import { eligibleOffers } from '@/lib/catalog/offers'
+import { defaultVariant } from '@/lib/catalog/rules'
 import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { ProductCard } from './product-card'
 import { DepartmentCarousel } from './department-carousel'
+import { OffersSpotlight } from './offers-experience'
 
 const copy = {
   en: {
@@ -15,8 +17,8 @@ const copy = {
     shop: 'Discover the collection', heroAlt: 'A considered skincare ritual in warm natural light',
     categories: 'Shop by category',
     featured: 'Featured products', allProducts: 'View all products',
-    offerTitle: 'Skincare, hair care & everyday wellbeing',
-    offerDescription: 'Explore personal care, sports nutrition and health essentials.',
+    offerTitle: 'Thoughtful offers, chosen for you',
+    offerDescription: 'Explore current price reductions across the Qiwam collection.',
     offerCta: 'Explore current offers', discoverCta: 'Explore the collection',
   },
   ar: {
@@ -26,9 +28,9 @@ const copy = {
     shop: 'اكتشف المجموعة', heroAlt: 'طقوس عناية بالبشرة في ضوء طبيعي دافئ',
     categories: 'تسوّق حسب الفئة',
     featured: 'منتجات مختارة', allProducts: 'عرض كل المنتجات',
-    offerTitle: 'العناية بالبشرة والشعر والعافية اليومية',
-    offerDescription: 'اكتشف منتجات العناية الشخصية والتغذية الرياضية والصحة والعافية.',
-    offerCta: 'اكتشف العروض الحالية', discoverCta: 'اكتشف المجموعة',
+    offerTitle: '\u0639\u0631\u0648\u0636 \u0645\u062e\u062a\u0627\u0631\u0629 \u0628\u0639\u0646\u0627\u064a\u0629',
+    offerDescription: '\u0627\u0643\u062a\u0634\u0641 \u062a\u062e\u0641\u064a\u0636\u0627\u062a \u0627\u0644\u0623\u0633\u0639\u0627\u0631 \u0627\u0644\u062d\u0627\u0644\u064a\u0629 \u0639\u0644\u0649 \u0645\u062c\u0645\u0648\u0639\u0629 \u0642\u0648\u0627\u0645.',
+    offerCta: '\u0627\u0643\u062a\u0634\u0641 \u0627\u0644\u0639\u0631\u0648\u0636 \u0627\u0644\u062d\u0627\u0644\u064a\u0629', discoverCta: '\u0627\u0643\u062a\u0634\u0641 \u0627\u0644\u0645\u062c\u0645\u0648\u0639\u0629',
   },
 }
 
@@ -41,8 +43,7 @@ export async function Home({ locale }: { locale: Locale }) {
     products.filter(product => !product.previewOnly && product.department === code).length]))
   const featured = products.filter(product => product.featured && !product.previewOnly)
     .sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 4)
-  const offerProduct = products.find(product => !product.previewOnly && product.variants.some(variant => sale(variant) && inStock(variant)))
-  const hasOffers = Boolean(offerProduct)
+  const offers = eligibleOffers(products)
   return <div className="home-stack">
     <section className="home-hero" aria-labelledby="home-title">
       <div className="hero-copy">
@@ -60,22 +61,14 @@ export async function Home({ locale }: { locale: Locale }) {
       </div>
       <DepartmentCarousel departments={departments} locale={locale} heading={t.categories} counts={departmentCounts} />
     </section>
-    <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
-      <div className="home-offers">
-        <div className="home-offers-visual">
-          <Image src="/brand/qiwam-natural-care.webp"
-            alt={locale === 'ar' ? 'منتجات عناية طبيعية مع أوراق نباتية ومناشف وزهرة بيضاء' : 'Natural care products with botanical leaves, towels, and a white flower'}
-            width={2400} height={1600} sizes="(max-width: 768px) 100vw, 80vw" />
-        </div>
-        <div className="home-offers-copy">
-          <h2 id="home-offers-title">{t.offerTitle}</h2>
-          <p>{t.offerDescription}</p>
-          <Link className="home-offers-cta" href={pathFor(locale, hasOffers ? '/offers' : '/products')}>
-            {hasOffers ? t.offerCta : t.discoverCta}
-          </Link>
-        </div>
-      </div>
-    </section>
+    {offers.length > 0 ? <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
+      <div className="section-heading"><h2 id="home-offers-title">{t.offerTitle}</h2>
+        <Link href={pathFor(locale, '/offers')}>{t.offerCta}</Link></div>
+      <OffersSpotlight offers={offers.slice(0, 4)} locale={locale} />
+    </section> : <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
+      <div className="section-heading"><h2 id="home-offers-title">{t.offerTitle}</h2></div>
+      <p className="home-offers-unavailable">{t.offerDescription} <Link href={pathFor(locale, '/products')}>{t.discoverCta}</Link></p>
+    </section>}
     {featured.length > 0 && <section className="home-section" aria-labelledby="home-featured-title">
       <div className="section-heading">
         <h2 id="home-featured-title">{t.featured}</h2>

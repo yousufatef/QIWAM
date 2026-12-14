@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { SITE } from '@/config/site'
 import { defaultTaxonomy } from '@/config/catalog'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
@@ -35,8 +36,9 @@ function Wordmark({ locale, variant }: { locale: Locale; variant: 'header' | 'fo
 
 const fallbackDepartments = defaultTaxonomy().filter(row => row.kind === 'department')
 
-export function StoreHeader({ locale, departments = fallbackDepartments }: { locale: Locale; departments?: TaxonomyRecord[] }) {
+export function StoreHeader({ locale, departments = fallbackDepartments, hasOffers = false }: { locale: Locale; departments?: TaxonomyRecord[]; hasOffers?: boolean }) {
   const pathname = usePathname()
+  const reduceMotion = useReducedMotion()
   const nav = useRef<HTMLElement>(null)
   const other = locale === 'ar' ? 'en' : 'ar'
   const raw = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') || '/'
@@ -79,13 +81,15 @@ export function StoreHeader({ locale, departments = fallbackDepartments }: { loc
       </div>
       <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
         <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
+        <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw.startsWith('/offers') ? 'page' : undefined}>
+          {ui.offers[locale]}{hasOffers && <motion.span className="nav-offers-dot" aria-hidden="true"
+            initial={false} animate={reduceMotion ? { opacity: 1 } : { opacity: [.72, 1, .72] }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }} />}
+        </Link>
         {departments.map(({ code, label, slug }) => {
           const href = '/departments/' + (slug ?? code)
           return <Link key={code} href={pathFor(locale, href)} aria-current={raw === href ? 'page' : undefined}>{label[locale]}</Link>
         })}
-        {/* <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>
-          <StoreIcon name="tag" />{ui.offers[locale]}
-        </Link> */}
       </nav></div>
     </header>
   </>
