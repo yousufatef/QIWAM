@@ -11,6 +11,7 @@ import { measure, money, pathFor, ui, variantLabel } from '@/lib/catalog/copy'
 import { inStock, localized, sale, servingSize, servings } from '@/lib/catalog/rules'
 import type { Locale, PublicProduct, Variant } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
+import { Spinner } from '@/components/shared/spinner'
 import { IconAction, StoreIcon } from './icons'
 import { CatalogEmptyState } from './catalog-empty-state'
 import { QuickAdd } from './bag'
@@ -28,6 +29,7 @@ const copy = {
     count: 'products selected', clear: 'Clear all', remove: 'Remove product', swap: 'Swap products',
     add: 'Add product', addFirst: 'Add first product', addAnother: 'Add another product',
     view: 'View product details', pickerTitle: 'Add a product to compare', closePicker: 'Close product picker',
+    searchPlaceholder: 'Search products by name or brand...', inStockShort: 'In stock', outOfStock: 'Out of stock',
     emptyTitle: 'Your comparison is empty', emptyBody: 'Add up to two products to compare their details side by side.',
     scrollHint: 'Swipe or scroll sideways to see both products.',
     added: 'Product added to comparison.', removed: 'Product removed from comparison.',
@@ -157,27 +159,33 @@ function ComparisonProduct({ choice, locale, brandName, removing, onRemove, onVa
         {sale(variant) && <del>{money(variant.compareAt, locale)}</del>}
       </div>
       {product.previewOnly ? <small>{t.preview}</small> :
-        <small className={available ? 'product-availability product-availability--available' : 'product-availability'}>
+        <small className={available ? 'product-availability product-availability--available' : 'product-availability product-availability--unavailable'}>
           {ui[available ? 'inStock' : 'soldOut'][locale]}
           {available && <span className="product-availability-dot" aria-hidden="true" />}
         </small>}
     </div>
     <div className="compare-product-actions">
-      {available ? <QuickAdd locale={locale} variantId={variant.id} price={variant.price} iconOnly productTitle={title} /> :
-        <IconAction icon="shopping-bag" label={ui.soldOut[locale] + ' · ' + title} tooltip={ui.soldOut[locale]} disabled />}
+      {available ? <QuickAdd locale={locale} variantId={variant.id} price={variant.price} productTitle={title}
+        buttonText={locale === 'en' ? 'Add to cart' : ui.addToBag[locale]} /> :
+        <Button type="button" className="compare-out-of-stock" disabled>{locale === 'en' ? 'Add to cart' : ui.addToBag[locale]}</Button>}
       <IconAction icon="external-link" label={t.view + ' · ' + title} tooltip={t.view} href={href} />
     </div>
   </article>
 }
 
-function AddProductCard({ locale, index, loading, onClick }: {
+function AddProductCard({ locale, index, loading, onClick, suggestions, onSelect }: {
   locale: Locale; index: number; loading: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void
+  suggestions: CompareChoice[]; onSelect: (choice: CompareChoice) => void
 }) {
-  const label = index === 0 ? copy[locale].addFirst : copy[locale].addAnother
   return <div className="compare-add-card">
     <Button type="button" variant="secondary" loading={loading} disabled={loading} onClick={onClick}>
-      <StoreIcon name="add" />{label}
+      <StoreIcon name="add" />{copy[locale].add}
     </Button>
+    {!!suggestions.length && <div className="compare-quick-suggestions">
+      {suggestions.map(choice => <button key={choice.slug} type="button" onClick={() => onSelect(choice)}>
+        <CompareThumbnail src={choice.thumbnail} /><span>{choice.title}</span><strong>{money(choice.price, locale)}</strong>
+      </button>)}
+    </div>}
   </div>
 }
 
@@ -307,7 +315,6 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
     }
     setAddingSlot(pickerSlot)
     setAddingSlug(choice.slug)
-    closePicker()
     const first = productsRef.current[0]
     const href = comparisonHref(locale, first ? [first.product.slug, choice.slug] : [choice.slug], {
       aSku: first?.variant.sku ?? choice.sku,
@@ -323,7 +330,6 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
     router.replace(compareUrl(locale, productsRef.current, next), { scroll: false })
   }
 
-  const count = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(products.length)
   const comparison = comparisonGroups(products, locale)
   const filteredGroups = comparison.groups.map(group => ({
     ...group,
@@ -333,7 +339,7 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
   const availableChoices = choices.filter(choice => !products.some(item => item.product.slug === choice.slug) &&
     normalizeSearch(choice.title).includes(normalizeSearch(pickerQuery).trim()))
   const pageTitle = ui.compare[locale]
-  const countLabel = locale === 'ar' ? `${count} من 2 ${t.count}` : `${count} of 2 ${t.count}`
+  const suggestions = products.length === 1 ? choices.filter(choice => choice.category === products[0].product.category && choice.slug !== products[0].product.slug).slice(0, 3) : []
 
   return <div className="comparison-page">
     <header className="comparison-page-header">
@@ -341,32 +347,23 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
         <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
       </div>
       <div className="comparison-toolbar">
-        <span className="comparison-count" aria-live="polite">{countLabel}</span>
-        {products.length === 2 && <IconAction icon="swap" label={t.swap} tooltip={t.swap} loading={swapping}
-          success={swapSuccess} disabled={swapping || swapSuccess} onClick={swapProducts} />}
+        {products.length === 2 && <Button type="button" variant="secondary" className="comparison-swap"
+          loading={swapping} disabled={swapping || swapSuccess} onClick={swapProducts}><StoreIcon name="swap" />{t.swap}</Button>}
         {products.length > 0 && <Button type="button" variant="secondary" loading={clearing}
           disabled={clearing || removing.size > 0} onClick={clearAll}><StoreIcon name="trash-2" />{t.clear}</Button>}
-        {products.length === 2 && <Button type="button" variant="secondary" className="comparison-differences"
-          aria-pressed={differences} onClick={changeDifferences}>{t.differences}</Button>}
+        {products.length === 2 && <button type="button" className="comparison-differences" role="switch"
+          aria-checked={differences} onClick={changeDifferences}><span aria-hidden="true" />{t.differences}</button>}
       </div>
     </header>
 
     {comparison.limited && <p className="comparison-limited" role="status">{t.limited}</p>}
     {products.length === 0 ? <section className="comparison-start" aria-labelledby="comparison-empty-title">
-      <div className="comparison-start-copy"><span className="comparison-start-icon"><StoreIcon name="compare" /></span>
-        <h2 id="comparison-empty-title">{t.emptyTitle}</h2><p>{t.emptyBody}</p>
-        <Button type="button" onClick={event => openPicker(event, 0)}><StoreIcon name="add" />{t.addFirst}</Button>
-        <Link href={pathFor(locale, '/products')}>{ui.catalog[locale]}</Link>
-      </div>
-      <div className="comparison-start-slots" aria-hidden="true">
-        {[t.addFirst, t.addAnother].map((label, index) => <div className="comparison-start-slot" key={label}>
-          <span>{index + 1}</span><StoreIcon name="add" /><strong>{label}</strong>
-        </div>)}
-      </div>
-    </section> : <>
-    {products.length === 2 && <p className="comparison-overflow-hint" id="comparison-scroll-hint">{t.scrollHint}</p>}
-    <section className={'comparison-scroll' + (products.length === 2 ? ' comparison-scroll--pair' : '')}
-      role="region" aria-label={pageTitle} aria-describedby={products.length === 2 ? 'comparison-scroll-hint' : undefined} tabIndex={0}>
+      <h2 id="comparison-empty-title" className="visually-hidden">{t.emptyTitle}</h2>
+      {[0, 1].map(index => <button type="button" className="comparison-start-slot" key={index}
+        aria-busy={addingSlot === index && !!addingSlug || undefined} onClick={event => openPicker(event, index)}>
+        {addingSlot === index && addingSlug ? <Spinner label={t.add} showLabel={false} /> : <StoreIcon name="add" />}
+        <strong>{t.add}</strong></button>)}
+    </section> : <section className="comparison-scroll" role="region" aria-label={pageTitle}>
       <div className="comparison-product-grid">
         <div className="comparison-label-space" aria-hidden="true" />
         {[0, 1].map(index => {
@@ -375,19 +372,18 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
             brandName={item.brandName ?? ''} removing={removing.has(item.product.slug)}
             onRemove={removeProduct} onVariant={changeVariant} /> :
             <AddProductCard key={'add-slot-' + index} locale={locale} index={index} loading={addingSlot === index && !!addingSlug}
-              onClick={event => openPicker(event, index)} />
+              onClick={event => openPicker(event, index)} suggestions={suggestions} onSelect={choice => {
+                setPickerSlot(index)
+                addProduct(choice)
+              }} />
         })}
       </div>
 
       {products.length === 2 && <>
+        <div className="comparison-table-scroll" role="region" aria-label={pageTitle + ' details'} tabIndex={0}>
         <table className="compare-table comparison-details">
           <caption className="visually-hidden">{pageTitle}</caption>
           <colgroup><col className="comparison-label-column" /><col /><col /></colgroup>
-          <thead><tr>
-            <th scope="col">{ui.compare[locale]}</th>
-            <th scope="col">{localized(products[0].product.title, locale)}</th>
-            <th scope="col">{localized(products[1].product.title, locale)}</th>
-          </tr></thead>
           <tbody>
             {filteredGroups.flatMap(group => [
               <tr className="comparison-group-heading" key={'group-' + group.title}>
@@ -409,10 +405,10 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
             ])}
           </tbody>
         </table>
+        </div>
         {differences && visibleRowCount === 0 && <p className="comparison-no-differences" role="status">{t.noDifferences}</p>}
       </>}
-    </section>
-    </>}
+    </section>}
 
     <dialog ref={picker} className="compare-picker comparison-add-dialog" aria-label={t.pickerTitle}
       onClose={() => {
@@ -422,10 +418,8 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
       <div className="stack compare-picker-body">
         <div className="section-heading"><h2>{t.pickerTitle}</h2>
           <IconAction icon="close" label={t.closePicker} onClick={closePicker} /></div>
-        <label>{ui.search[locale]}
-          <input ref={search} type="search" dir="auto" maxLength={searchQueryLimit} value={pickerQuery}
-            onChange={event => setPickerQuery(event.target.value)} />
-        </label>
+        <input ref={search} type="search" dir="auto" aria-label={ui.search[locale]} placeholder={ui.search[locale]}
+          maxLength={searchQueryLimit} value={pickerQuery} onChange={event => setPickerQuery(event.target.value)} />
         {!choices.length ? <CatalogEmptyState locale={locale} variant="section-empty" /> :
           !availableChoices.length ? pickerQuery
             ? <CatalogEmptyState locale={locale} variant="search-empty" query={pickerQuery} onClearSearch={() => {
@@ -435,10 +429,13 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
             : <CatalogEmptyState locale={locale} variant="section-empty" /> :
               <ul className="comparison-picker-results">
                 {availableChoices.map(choice => <li key={choice.slug}>
+                  <button type="button" disabled={!!addingSlug} aria-busy={addingSlug === choice.slug || undefined}
+                    onClick={() => addProduct(choice)}>
                   <CompareThumbnail src={choice.thumbnail} />
                   <span className="comparison-picker-copy"><strong>{choice.title}</strong><small>{localized(choice.categoryLabel ?? categories[choice.category]?.label, locale)}</small></span>
-                  <IconAction icon="add" label={t.add + ' · ' + choice.title} tooltip={t.add}
-                    loading={addingSlug === choice.slug} disabled={!!addingSlug} onClick={() => addProduct(choice)} />
+                  <span className="comparison-picker-meta"><strong>{money(choice.price, locale)}</strong><small className={'comparison-stock' + (choice.available ? ' is-available' : '')}>{ui[choice.available ? 'inStock' : 'soldOut'][locale]}</small></span>
+                  {addingSlug === choice.slug && <Spinner label={t.add} showLabel={false} />}
+                  </button>
                 </li>)}
               </ul>}
       </div>

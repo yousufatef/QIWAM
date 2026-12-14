@@ -203,13 +203,13 @@ export function BagAddFeedback({ feedback, locale }: { feedback?: { message: str
   </div>
 }
 
-export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle }: {
-  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string;
+export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle, buttonText }: {
+  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string; buttonText?: string;
 }) {
   const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
   const notify = useStoreActionToast()
   const { success, showSuccess, reset } = useTransientSuccess()
-  const label = ui.addToBag[locale] + (productTitle ? ' · ' + productTitle : '')
+  const label = (buttonText ?? ui.addToBag[locale]) + (productTitle ? ' · ' + productTitle : '')
   const loadingLabel = locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…'
   async function addToBag() {
     if (busy) return
@@ -225,7 +225,7 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
     {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
       loading={busy} success={success} disabled={busy} onClick={() => { void addToBag() }} /> :
       <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={() => { void addToBag() }} disabled={busy}>
-        {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
+        {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : buttonText ?? ui.addToBag[locale]}
       </Button>}
     {!iconOnly && <BagAddFeedback feedback={feedback} locale={locale} />}
   </div>
