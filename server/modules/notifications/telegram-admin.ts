@@ -86,12 +86,20 @@ ${escapeHtml(statusLabel(oldStatus))} ← ${escapeHtml(statusLabel(newStatus))}
 }
 
 export async function notifyAdminTelegram(notification: AdminNotification): Promise<void> {
+  if (notification.kind === 'status_change' && notification.oldStatus === notification.newStatus) return
+
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
-  const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim()
-  if (!token || !chatId) return
+  const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || process.env.TELEGRAM_CHAT_ID?.trim()
+  if (!token || !chatId) {
+    const missing = [
+      !token && 'TELEGRAM_BOT_TOKEN',
+      !chatId && 'TELEGRAM_ADMIN_CHAT_ID (or TELEGRAM_CHAT_ID)',
+    ].filter(Boolean)
+    console.warn('Telegram admin notification skipped: missing ' + missing.join(' and '))
+    return
+  }
 
   try {
-    if (notification.kind === 'status_change' && notification.oldStatus === notification.newStatus) return
     const text = notification.kind === 'new_order' ? newOrderMessage(notification) : statusChangeMessage(notification)
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
