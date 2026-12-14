@@ -4,7 +4,7 @@ import { Spinner } from '../shared/spinner'
 
 export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
   'search' | 'filter' | 'account' | 'globe' | 'logout' | 'menu' | 'minus' | 'chevron-left' | 'chevron-right' |
-  'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2' | 'tag' | 'upload' | 'funnel' | 'eye' | 'archive'
+  'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2' | 'tag' | 'upload' | 'funnel' | 'eye' | 'archive' | 'truck'
 
 export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -22,6 +22,7 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {(name === 'remove' || name === 'trash-2') && <path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3" />}
     {name === 'eye' && <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" /></>}
     {name === 'archive' && <path d="M3 4h18v4H3zM5 8v12h14V8m-9 4h4" />}
+    {name === 'truck' && <><path d="M3 7h11v11H3z" /><path d="M14 11h4l3 3v4h-7z" /><circle cx="7.5" cy="19" r="1.5" /><circle cx="17.5" cy="19" r="1.5" /></>}
     {name === 'close' && <path d="m18 6-12 12M6 6l12 12" />}
     {name === 'add' && <path d="M12 5v14M5 12h14" />}
     {name === 'edit' && <>

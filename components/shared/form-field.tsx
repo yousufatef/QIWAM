@@ -19,7 +19,7 @@ function useField() {
   return field
 }
 
-export function FormField({ id, label, required = false, optionalLabel = 'optional', disabled = false, description, error, children, dir, className = '' }: {
+export function FormField({ id, label, required = false, optionalLabel = 'optional', disabled = false, description, error, children, dir, className = '', labelClassName = '' }: {
   id?: string
   label: string
   required?: boolean
@@ -30,6 +30,7 @@ export function FormField({ id, label, required = false, optionalLabel = 'option
   children: ReactNode
   dir?: 'ltr' | 'rtl' | 'auto'
   className?: string
+  labelClassName?: string
 }) {
   const generatedId = useId()
   const fieldId = id ?? `q-field-${generatedId}`
@@ -41,7 +42,7 @@ export function FormField({ id, label, required = false, optionalLabel = 'option
   }
   return <FieldContext.Provider value={field}>
     <div className={['q-form-field', className].filter(Boolean).join(' ')} dir={dir}>
-      <FormLabel optionalLabel={optionalLabel}>{label}</FormLabel>
+      <FormLabel optionalLabel={optionalLabel} className={labelClassName}>{label}</FormLabel>
       {children}
       {description && <FormDescription>{description}</FormDescription>}
       <FormMessage>{error}</FormMessage>

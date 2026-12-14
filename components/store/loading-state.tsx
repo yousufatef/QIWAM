@@ -5,8 +5,8 @@ export function Skeleton({ className = '' }: { className?: string }) {
   return <span className={'storefront-skeleton ' + className} aria-hidden="true" />
 }
 
-export function LoadingState({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return <div className={className} role="status" aria-label={label} aria-busy="true">
+export function LoadingState({ label, className, children, dir }: { label: string; className?: string; children: ReactNode; dir?: 'ltr' | 'rtl' }) {
+  return <div className={className} dir={dir} role="status" aria-label={label} aria-busy="true">
     {children}
   </div>
 }
@@ -76,5 +76,32 @@ export function PageLoader({ label }: { label: string }) {
 export function HomeLoader({ locale, label }: { locale: Locale; label: string }) {
   return <LoadingState label={label} className="home-loading">
     <span className="home-loading-logo" lang={locale} aria-hidden="true" />
+  </LoadingState>
+}
+
+export function CheckoutSkeleton({ locale, label }: { locale: Locale; label: string }) {
+  return <LoadingState label={label} className="checkout-shell checkout-skeleton" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+    <div className="checkout-skeleton-breadcrumb"><Skeleton /><Skeleton /></div>
+    <div className="checkout-heading-row">
+      <Skeleton className="checkout-skeleton-title" />
+      <Skeleton className="checkout-skeleton-language" />
+    </div>
+    <div className="checkout-layout" aria-hidden="true">
+      <div className="checkout-skeleton-main">
+        <section className="checkout-skeleton-section"><Skeleton className="checkout-skeleton-section-title" />
+          <div className="checkout-skeleton-fields"><Skeleton /><Skeleton /></div>
+        </section>
+        <section className="checkout-skeleton-section"><Skeleton className="checkout-skeleton-section-title" />
+          <div className="checkout-skeleton-fields"><Skeleton /><Skeleton /><Skeleton className="checkout-skeleton-wide" /><Skeleton className="checkout-skeleton-wide" /></div>
+        </section>
+        <section className="checkout-skeleton-section"><Skeleton className="checkout-skeleton-section-title" /><Skeleton className="checkout-skeleton-payment" /></section>
+        <Skeleton className="checkout-skeleton-submit" />
+      </div>
+      <aside className="checkout-skeleton-summary"><Skeleton className="checkout-skeleton-section-title" />
+        <Skeleton className="checkout-skeleton-item" /><Skeleton className="checkout-skeleton-item" />
+        <Skeleton className="checkout-skeleton-total" /><Skeleton className="checkout-skeleton-promo" />
+        <Skeleton className="checkout-skeleton-total" />
+      </aside>
+    </div>
   </LoadingState>
 }
