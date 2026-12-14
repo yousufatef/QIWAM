@@ -10,6 +10,7 @@ import { useAdminLocale } from './navigation'
 import { Button } from '../shared/button'
 import { ConfirmDialog } from '../shared/confirm-dialog'
 import { clickedDialogBackdrop, DialogClose } from '../shared/dialog-dismissal'
+import { closeAnimatedDialog, showAnimatedDialog } from '../shared/motion-dialog'
 
 export type CatalogRecordKind = 'department' | 'category' | 'brand' | 'type' | 'attribute' | 'value' | 'assignment' | 'product' | 'variant' | 'image' | 'zone' | 'promotion'
 const recordNames: Record<CatalogRecordKind, [string, string]> = {
@@ -59,17 +60,22 @@ export function CatalogDialog({ title, children, onClose, className, dirty, busy
   const locale = useAdminLocale()
   const body = useSyncExternalStore(subscribeToDialogBody, () => document.body, () => null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [closing, setClosing] = useState(false)
+  useEffect(() => {
+    if (!closing) return
+    void closeAnimatedDialog(dialog.current).then(onClose)
+  }, [closing, onClose])
   function dismiss() {
     if (busy) return
     if (dirty) setConfirmDiscard(true)
-    else onClose()
+    else setClosing(true)
   }
   useEffect(() => {
     const element = dialog.current
-    if (element && !element.open) element.showModal()
-    return () => { if (element?.open) element.close() }
+    if (element && !element.open) showAnimatedDialog(element)
+    return () => { if (element?.open) void closeAnimatedDialog(element) }
   }, [body])
-  return body ? createPortal(<dialog ref={dialog} className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} dir={locale === 'ar' ? 'rtl' : 'ltr'} aria-labelledby={id}
+  return body ? createPortal(<dialog ref={dialog} data-motion-manual-cancel className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} dir={locale === 'ar' ? 'rtl' : 'ltr'} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget) dismiss() }}
     onClick={event => { if (clickedDialogBackdrop(event)) dismiss() }}>
     <div className="stack">
@@ -80,7 +86,7 @@ export function CatalogDialog({ title, children, onClose, className, dirty, busy
     {confirmDiscard && <ConfirmDialog initiallyOpen title={t('Discard unsaved changes?', 'هل تريد تجاهل التغييرات غير المحفوظة؟')}
       description={t('Your changes will be lost.', 'ستفقد التغييرات التي أجريتها.')} dir={locale === 'ar' ? 'rtl' : 'ltr'}
       cancelLabel={t('Keep editing', 'متابعة التحرير')} confirmLabel={t('Discard', 'تجاهل')}
-      onDismiss={() => setConfirmDiscard(false)} onConfirm={onClose}>{() => null}</ConfirmDialog>}
+      onDismiss={() => setConfirmDiscard(false)} onConfirm={() => setClosing(true)}>{() => null}</ConfirmDialog>}
   </dialog>, body) : null
 }
 

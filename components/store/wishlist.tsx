@@ -15,6 +15,7 @@ import { StoreNotice, useStoreActionToast, useTransientSuccess } from './action-
 import { WishlistSkeleton } from './loading-state'
 import { EmptyState } from './empty-state'
 import { Spinner } from '@/components/shared/spinner'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 
 const key = SITE.storageKey + ':wishlist'
 const changed = key + ':change'
@@ -101,7 +102,7 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
   const hasItems = slugs.length > 0
   const count = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(slugs.length)
 
-  useEffect(() => { dialog.current?.close() }, [pathname])
+  useEffect(() => { if (dialog.current?.open) void closeAnimatedDialog(dialog.current) }, [pathname])
   useEffect(() => {
     if (!opened || !hasItems) return
     const controller = new AbortController()
@@ -124,7 +125,7 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
     setRequestStatus('pending')
     setAttempt(previous => previous + 1)
     setNotice('')
-    element.showModal()
+    showAnimatedDialog(element)
     setOpened(true)
   }
 
@@ -143,8 +144,7 @@ export function WishlistDrawer({ locale }: { locale: Locale }) {
   }
 
   function close() {
-    dialog.current?.close()
-    setOpened(false)
+    void closeAnimatedDialog(dialog.current)
   }
   return <>
     <IconAction icon="heart" label={`${t.title} (${count})`} tooltip={t.title} variant="quiet" className="header-icon-action wishlist-nav"

@@ -16,6 +16,7 @@ import { DeliveryEstimate, requestDeliveryZones } from './delivery-estimate'
 import { StoreNotice, useStoreActionToast, useTransientSuccess } from './action-feedback'
 import { EmptyState } from './empty-state'
 import { CartSkeleton } from './loading-state'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 
 type Line = { kind: 'variant'; id: string; qty: number; slug: string; sku: string; title: Copy; price: number;
   option?: Copy; thumbnail?: string; maxQuantity?: number }
@@ -142,14 +143,14 @@ export function BagDrawerProvider({ locale, children }: { locale: Locale; childr
   const countDescription = locale === 'ar' ?
     count + ' ' + (itemCount === 1 ? 'عنصر' : itemCount === 2 ? 'عنصران' : 'عناصر') :
     count + ' ' + (itemCount === 1 ? 'item' : 'items')
-  useEffect(() => { dialog.current?.close() }, [pathname])
+  useEffect(() => { if (dialog.current?.open) void closeAnimatedDialog(dialog.current) }, [pathname])
   function open() {
     const element = dialog.current
     if (!element || element.open) return
-    element.showModal()
+    showAnimatedDialog(element)
     setOpened(true)
   }
-  const close = () => dialog.current?.close()
+  const close = () => { void closeAnimatedDialog(dialog.current) }
   return <DrawerContext.Provider value={open}>
     {children}
     <dialog ref={dialog} id={drawerId} aria-labelledby="bag-drawer-title" className="bag-drawer"
@@ -202,13 +203,13 @@ export function BagAddFeedback({ feedback, locale }: { feedback?: { message: str
   </div>
 }
 
-export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle }: {
-  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string;
+export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle, buttonText }: {
+  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string; buttonText?: string;
 }) {
   const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
   const notify = useStoreActionToast()
   const { success, showSuccess, reset } = useTransientSuccess()
-  const label = ui.addToBag[locale] + (productTitle ? ' · ' + productTitle : '')
+  const label = (buttonText ?? ui.addToBag[locale]) + (productTitle ? ' · ' + productTitle : '')
   const loadingLabel = locale === 'ar' ? 'جارٍ الإضافة…' : 'Adding…'
   async function addToBag() {
     if (busy) return
@@ -224,7 +225,7 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
     {iconOnly ? <IconAction icon="shopping-bag" label={label} tooltip={ui.addToBag[locale]} variant="primary"
       loading={busy} success={success} disabled={busy} onClick={() => { void addToBag() }} /> :
       <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={() => { void addToBag() }} disabled={busy}>
-        {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : ui.addToBag[locale]}
+        {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : buttonText ?? ui.addToBag[locale]}
       </Button>}
     {!iconOnly && <BagAddFeedback feedback={feedback} locale={locale} />}
   </div>

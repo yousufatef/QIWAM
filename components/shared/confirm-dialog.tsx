@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from './button'
 import { clickedDialogBackdrop, DialogClose } from './dialog-dismissal'
+import { closeAnimatedDialog, showAnimatedDialog } from './motion-dialog'
 
 type ConfirmDialogProps = {
   title: ReactNode
@@ -30,8 +31,8 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
   useEffect(() => {
     const element = dialog.current
     if (!element) return
-    if (isOpen && !element.open) element.showModal()
-    else if (!isOpen && element.open) element.close()
+    if (isOpen && !element.open) showAnimatedDialog(element)
+    else if (!isOpen && element.open) void closeAnimatedDialog(element)
   }, [isOpen])
 
   async function confirm() {
@@ -52,7 +53,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, d
 
   return <>
     {children(() => { setError(''); setIsOpen(true) })}
-    <dialog ref={dialog} className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} aria-labelledby={`${id}-title`}
+    <dialog ref={dialog} data-motion-manual-cancel className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} aria-labelledby={`${id}-title`}
       aria-describedby={description ? `${id}-description` : undefined} dir={dir}
       onCancel={event => { event.preventDefault(); if (!lock.current) setIsOpen(false) }}
       onClick={event => { if (!lock.current && clickedDialogBackdrop(event)) setIsOpen(false) }}

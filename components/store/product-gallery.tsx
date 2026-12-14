@@ -6,6 +6,7 @@ import { localized } from '@/lib/catalog/rules'
 import type { Image as ProductImage, Locale } from '@/lib/catalog/types'
 import { ImagePlaceholder, StoreImage } from './store-image'
 import { IconAction, StoreIcon } from './icons'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 
 const copy = {
   en: { gallery: 'Product gallery', open: 'Enlarge product image', next: 'Next image', previous: 'Previous image', close: 'Close gallery' },
@@ -41,7 +42,7 @@ export function ProductGallery({ images, locale, department }: { images: Product
   return <section className="gallery" aria-label={t.gallery}>
     <div className="gallery-stage">
       <Button ref={trigger} type="button" className="product-hero-media gallery-trigger" data-department={department} aria-label={t.open}
-        aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>{picture(680, 640)}
+        aria-haspopup="dialog" onClick={() => showAnimatedDialog(dialog.current)}>{picture(680, 640)}
         <span className="gallery-zoom"><StoreIcon name="search" /></span>
       </Button>
       {images.length > 1 && <>
@@ -64,10 +65,10 @@ export function ProductGallery({ images, locale, department }: { images: Product
         event.preventDefault()
         move(event.key === (locale === 'ar' ? 'ArrowLeft' : 'ArrowRight') ? 1 : -1)
       }} onClick={event => {
-      if (event.target === event.currentTarget) dialog.current?.close()
+      if (event.target === event.currentTarget) void closeAnimatedDialog(dialog.current)
     }}>
       <div className="stack"><div className="row gallery-controls">
-        <IconAction icon="close" label={t.close} onClick={() => dialog.current?.close()} />
+        <IconAction icon="close" label={t.close} onClick={() => { void closeAnimatedDialog(dialog.current) }} />
         {images.length > 1 && <>
           <IconAction icon={previous} label={t.previous} onClick={() => move(-1)} />
           <IconAction icon={next} label={t.next} onClick={() => move(1)} />

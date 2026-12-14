@@ -13,6 +13,7 @@ import { StoreActionFeedbackProvider } from '../store/action-feedback'
 import { OrderNotificationBadge, OrderNotificationsProvider } from './order-notifications'
 import { ConfirmDialog } from '../shared/confirm-dialog'
 import { DialogClose, clickedDialogBackdrop } from '../shared/dialog-dismissal'
+import { closeAnimatedDialog, showAnimatedDialog } from '../shared/motion-dialog'
 
 const AdminLocaleContext = createContext<{ locale: AdminLocale; setLocale: (locale: AdminLocale) => void }>({ locale: 'en', setLocale: () => {} })
 const localeEvent = 'qawam-admin-locale-change'
@@ -136,23 +137,24 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
+  const [present, setPresent] = useState(false)
 
   useEffect(() => {
     const element = dialog.current
     if (!element) return
-    if (open && !element.open) element.showModal()
-    else if (!open && element.open) element.close()
+    if (open && !element.open) showAnimatedDialog(element)
+    else if (!open && element.open) void closeAnimatedDialog(element)
   }, [open])
 
   useEffect(() => {
-    if (dialog.current?.open) dialog.current.close()
+    if (dialog.current?.open) void closeAnimatedDialog(dialog.current)
   }, [pathname])
 
   useEffect(() => {
     const header = dialog.current?.previousElementSibling
     if (!header) return
     const observer = new ResizeObserver(() => {
-      if (!header.getClientRects().length && dialog.current?.open) dialog.current.close()
+      if (!header.getClientRects().length && dialog.current?.open) void closeAnimatedDialog(dialog.current)
     })
     observer.observe(header)
     return () => observer.disconnect()
@@ -162,7 +164,7 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
     <header className="admin-mobile-navigation">
       <Button type="button" variant="secondary" className="admin-mobile-navigation-trigger"
         aria-label={copy.openNavigation} aria-haspopup="dialog" aria-expanded={open} aria-controls={id}
-        onClick={() => setOpen(true)}>
+        onClick={() => { setPresent(true); setOpen(true) }}>
         <StoreIcon name="menu" /><OrderNotificationBadge locale={locale} />
       </Button>
       <Link className="admin-mobile-wordmark" href="/admin" aria-label={copy.overview}>
@@ -171,9 +173,9 @@ export function AdminMobileNavigation({ role }: { role: Role }) {
     </header>
     <dialog id={id} ref={dialog} className="admin-mobile-sidebar-dialog" aria-label={copy.navigation}
       onCancel={event => { if (event.target === event.currentTarget) { event.preventDefault(); setOpen(false) } }}
-      onClose={event => { if (event.target === event.currentTarget) setOpen(false) }}
+      onClose={event => { if (event.target === event.currentTarget) { setOpen(false); setPresent(false) } }}
       onClick={event => { if (clickedDialogBackdrop(event)) setOpen(false) }}>
-      {open && <AdminSidebar role={role} mobile onNavigate={() => setOpen(false)} />}
+      {present && <AdminSidebar role={role} mobile onNavigate={() => setOpen(false)} />}
     </dialog>
   </>
 }
