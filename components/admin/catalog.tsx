@@ -666,6 +666,10 @@ export function AdminCatalog({ brands, role, area, initialEntry, isNew, heading,
             <AdminField label={admin.country} fieldPath="product.country"><input value={product.country ?? ''}
               onChange={event => update({ country: event.target.value || undefined })} /></AdminField>
           </div></details>
+          <fieldset className="row"><legend>{tr('Visibility and merchandising')}</legend>
+            <label className="inline"><input type="checkbox" checked={product.featured}
+              onChange={event => update({ featured: event.target.checked })} />{admin.featured}</label>
+          </fieldset>
         </section>}
         {creationStep === 2 && <section className="admin-creation-step stack" aria-labelledby="creation-step-title">
           <div><h2 id="creation-step-title">{tr('Options & pricing')}</h2><p>{tr('Set a price and available stock for each option.')}</p></div>

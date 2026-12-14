@@ -306,7 +306,6 @@ button:is(.admin-variant-toggle, .admin-status-trigger, .admin-status-switch):is
 .admin-creation-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; list-style: none; margin: 0; padding: 0; }
 .admin-creation-progress li { min-width: 0; padding-block: .6rem; color: var(--muted); border-block-end: 2px solid var(--line); }
 .admin-creation-progress li > button { display: flex; inline-size: 100%; align-items: center; justify-content: flex-start; gap: .65rem; min-block-size: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-weight: inherit; text-align: start; }
-.admin-creation-progress li > button:hover:not(:disabled) { border-color: transparent; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: .2em; }
 .admin-creation-progress li.is-current { color: var(--text); border-color: var(--accent); font-weight: 700; }
 .admin-creation-progress li.is-complete { color: var(--accent); border-color: var(--accent); }
 .admin-creation-progress li.has-errors { color: #8b1e1e; border-color: #d98b8b; }
@@ -569,4 +568,9 @@ button:is(.admin-variant-toggle, .admin-status-trigger, .admin-status-switch):is
   border-color: var(--color-action-primary-hover);
   background: var(--color-action-primary-hover);
   color: var(--color-on-action);
+}
+.admin-body .admin-creation-progress li > button:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
 }
