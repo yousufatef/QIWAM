@@ -5,15 +5,15 @@ import type { TrackingView } from '@/lib/commerce'
 import { commerceCopy } from './commerce-copy'
 import { StoreImage } from './store-image'
 
-export function OrderSummary({ locale, order, showItemImages = false }: {
-  locale: Locale; order: Pick<TrackingView, 'lines' | 'subtotal' | 'discount' | 'deliveryFee' | 'total'>; showItemImages?: boolean;
+export function OrderSummary({ locale, order, showItemImages = false, showImagePlaceholder = true }: {
+  locale: Locale; order: Pick<TrackingView, 'lines' | 'subtotal' | 'discount' | 'deliveryFee' | 'total'>; showItemImages?: boolean; showImagePlaceholder?: boolean;
 }) {
   const t = commerceCopy[locale]
   return <>
     <ul className="order-summary-lines">{order.lines.map(line => <li key={line.id}>
       <div className={showItemImages ? 'admin-order-item' : undefined}>
         {showItemImages && line.image && /^(https:\/\/|\/demo\/)/.test(line.image) && <span className="admin-order-thumbnail">
-          <StoreImage src={line.image} alt="" width={56} height={56} unoptimized referrerPolicy="no-referrer" />
+          <StoreImage src={line.image} alt="" width={56} height={56} unoptimized referrerPolicy="no-referrer" showPlaceholder={showImagePlaceholder} />
         </span>}
         <div><strong>{localized(line.title, locale)}</strong>
           <small>{localized(line.option, locale)} · ×{line.qty}</small>

@@ -107,10 +107,10 @@ export function OrderWorkspace({ order: initial, items, events, locale }: { orde
           <div><dt>{detail.window}</dt><dd>{initial.daysMin}–{initial.daysMax} {detail.days}</dd></div>
         </dl></section>
       </div>}
-      {tab === 'snapshot' && <section className="panel admin-order-snapshot-content"><h3>{detail.snapshot}</h3><OrderSummary locale={locale} order={summary} showItemImages />
+      {tab === 'snapshot' && <section className="panel admin-order-snapshot-content"><h3>{detail.snapshot}</h3><OrderSummary locale={locale} order={summary} showItemImages showImagePlaceholder={false} />
         {initial.promoCode && <p>{detail.promotion} <bdi>{initial.promoCode}</bdi></p>}
         <div className="admin-order-item-table" aria-label={locale === 'ar' ? 'تفاصيل أسعار المنتجات' : 'Order item prices'}>{items.map(item => <div key={item.id} className="admin-order-item-price">
-          {item.image && /^(https:\/\/|\/demo\/)/.test(item.image) && <StoreImage src={item.image} alt="" width={40} height={40} unoptimized referrerPolicy="no-referrer" />}
+          {item.image && /^(https:\/\/|\/demo\/)/.test(item.image) && <StoreImage src={item.image} alt="" width={40} height={40} unoptimized referrerPolicy="no-referrer" showPlaceholder={false} />}
           <span><bdi>{item.sku}</bdi><small>{locale === 'ar' ? 'الكمية' : 'Qty'}: {item.qty}</small></span><span><small>{locale === 'ar' ? 'سعر الوحدة' : 'Unit price'}</small><bdi>{money(item.unitPrice, locale)}</bdi></span>
         </div>)}</div>
       </section>}
