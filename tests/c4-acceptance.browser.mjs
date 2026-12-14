@@ -419,9 +419,9 @@ try {
   await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim() === 'Confirmed').click()`)
   await wait(`${orderRow}?.querySelector('.admin-order-status')?.textContent.trim() === 'Confirmed'`, 'List status did not update')
   await evaluate(`${orderRow}.querySelector('th a').click()`)
-  await wait(`document.querySelector('.admin-order-sheet[open] .admin-order-invoice')`, 'Order details sheet did not open')
-  await evaluate(`document.querySelector('.admin-order-sheet > .stack > .admin-dialog-heading button').click()`)
-  await wait(`!document.querySelector('.admin-order-sheet[open]')`, 'Order details sheet did not close')
+  await wait(`document.querySelector('.admin-order-sheet .admin-order-invoice')`, 'Order details sheet did not open')
+  await evaluate(`document.querySelector('.admin-order-sheet .admin-order-sheet-heading button').click()`)
+  await wait(`!document.querySelector('.admin-order-sheet')`, 'Order details sheet did not close')
   await navigate('/admin/orders/' + delivered.number)
   assert.ok(await evaluate(`Boolean(document.querySelector('.admin-order-invoice'))`), 'Printable invoice content is missing')
   assert.equal(await evaluate(`Boolean(document.querySelector('.order-handoff-checks')?.innerText.includes('Review contact details'))`), true,
