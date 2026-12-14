@@ -55,3 +55,7 @@ export type TrackingView = Pick<QuoteView, 'lines' | 'subtotal' | 'discount' | '
 }
 
 export function trackingStorageKey(number: string) { return 'qawam:tracking:' + number }
+
+
+
+
