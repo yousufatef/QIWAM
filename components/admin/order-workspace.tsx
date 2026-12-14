@@ -20,7 +20,7 @@ import { request } from './shared'
 type Order = typeof commerceOrders.$inferSelect
 type Item = typeof commerceOrderItems.$inferSelect
 type Event = typeof commerceOrderEvents.$inferSelect
-type Tab = 'overview' | 'fulfillment' | 'activity' | 'inventory'
+type Tab = 'overview' | 'snapshot' | 'fulfillment' | 'tracking'
 
 export function OrderWorkspace({ order: initial, items, events, locale }: { order: Order; items: Item[]; events: Event[]; locale: AdminLocale }) {
   const router = useRouter()
@@ -43,10 +43,12 @@ export function OrderWorkspace({ order: initial, items, events, locale }: { orde
   const allowed = transitions[status]
   const dirty = courier !== saved.courier || reference !== saved.reference || note !== saved.note
   const date = useMemo(() => new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }), [locale])
-  const tabNames: Record<Tab, string> = { overview: locale === 'ar' ? 'نظرة عامة' : 'Overview', fulfillment: locale === 'ar' ? 'التنفيذ' : 'Fulfillment', activity: locale === 'ar' ? 'النشاط' : 'Activity', inventory: locale === 'ar' ? 'المخزون' : 'Inventory' }
+  const trackingDate = useMemo(() => new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { dateStyle: 'long', timeZone: 'Africa/Cairo' }), [locale])
+  const trackingTime = useMemo(() => new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-EG', { timeStyle: 'short', timeZone: 'Africa/Cairo' }), [locale])
+  const tabNames: Record<Tab, string> = { overview: locale === 'ar' ? 'نظرة عامة' : 'Overview', snapshot: locale === 'ar' ? 'ملخص الطلب' : 'Snapshot', fulfillment: locale === 'ar' ? 'التنفيذ' : 'Fulfillment', tracking: locale === 'ar' ? 'التتبع' : 'Tracking' }
   function switchTab(next: Tab) { setTab(next) }
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
-    const tabs: Tab[] = ['overview', 'fulfillment', 'activity', 'inventory']
+    const tabs: Tab[] = ['overview', 'snapshot', 'fulfillment', 'tracking']
     const current = tabs.indexOf(tab)
     const forward = locale === 'ar' ? 'ArrowLeft' : 'ArrowRight'
     const backward = locale === 'ar' ? 'ArrowRight' : 'ArrowLeft'
@@ -104,13 +106,14 @@ export function OrderWorkspace({ order: initial, items, events, locale }: { orde
           {initial.landmark && <div><dt>{detail.landmark}</dt><dd><bdi>{initial.landmark}</bdi></dd></div>}{initial.notes && <div><dt>{detail.deliveryNotes}</dt><dd><bdi>{initial.notes}</bdi></dd></div>}
           <div><dt>{detail.window}</dt><dd>{initial.daysMin}–{initial.daysMax} {detail.days}</dd></div>
         </dl></section>
-        <section className="panel"><h3>{detail.snapshot}</h3><OrderSummary locale={locale} order={summary} showItemImages />{initial.promoCode && <p>{detail.promotion} <bdi>{initial.promoCode}</bdi></p>}
-          <div className="admin-order-item-table" aria-label={locale === 'ar' ? 'تفاصيل أسعار المنتجات' : 'Order item prices'}>{items.map(item => <div key={item.id} className="admin-order-item-price">
-            {item.image && /^(https:\/\/|\/demo\/)/.test(item.image) && <StoreImage src={item.image} alt="" width={40} height={40} unoptimized referrerPolicy="no-referrer" />}
-            <span><bdi>{item.sku}</bdi><small>{locale === 'ar' ? 'الكمية' : 'Qty'}: {item.qty}</small></span><span><small>{locale === 'ar' ? 'سعر الوحدة' : 'Unit price'}</small><bdi>{money(item.unitPrice, locale)}</bdi></span>
-          </div>)}</div>
-        </section>
       </div>}
+      {tab === 'snapshot' && <section className="panel admin-order-snapshot-content"><h3>{detail.snapshot}</h3><OrderSummary locale={locale} order={summary} showItemImages showImagePlaceholder={false} />
+        {initial.promoCode && <p>{detail.promotion} <bdi>{initial.promoCode}</bdi></p>}
+        <div className="admin-order-item-table" aria-label={locale === 'ar' ? 'تفاصيل أسعار المنتجات' : 'Order item prices'}>{items.map(item => <div key={item.id} className="admin-order-item-price">
+          {item.image && /^(https:\/\/|\/demo\/)/.test(item.image) && <StoreImage src={item.image} alt="" width={40} height={40} unoptimized referrerPolicy="no-referrer" showPlaceholder={false} />}
+          <span><bdi>{item.sku}</bdi><small>{locale === 'ar' ? 'الكمية' : 'Qty'}: {item.qty}</small></span><span><small>{locale === 'ar' ? 'سعر الوحدة' : 'Unit price'}</small><bdi>{money(item.unitPrice, locale)}</bdi></span>
+        </div>)}</div>
+      </section>}
       {tab === 'fulfillment' && <section className="panel stack admin-order-fulfillment"><h3>{actionCopy.fulfillment}</h3>
         {allowed.length ? <form className="stack" onSubmit={saveFulfillment} aria-busy={busy}>
           <label>{actionCopy.courier}<input value={courier} onChange={event => { const value = event.currentTarget.value; setCourier(value); setSheetDirty(value !== saved.courier || reference !== saved.reference || note !== saved.note) }} maxLength={100} disabled={busy} required={dispatched} /></label>
@@ -119,14 +122,9 @@ export function OrderWorkspace({ order: initial, items, events, locale }: { orde
           <div><Button type="submit" variant="secondary" loading={busy} disabled={!dirty}>{actionCopy.save}</Button></div>
         </form> : <dl className="order-summary-totals"><div><dt>{actionCopy.courier}</dt><dd>{courier || actionCopy.noCourier}</dd></div>{reference && <div><dt>{actionCopy.courierReference}</dt><dd><bdi>{reference}</bdi></dd></div>}{note && <div><dt>{actionCopy.privateNotes}</dt><dd><bdi>{note}</bdi></dd></div>}</dl>}
       </section>}
-      {tab === 'activity' && <section className="panel"><h3>{detail.history}</h3><ol className="order-timeline admin-order-activity">{events.map((event, index) => <li key={event.id} className={index === events.length - 1 ? 'is-current' : undefined}>
-        <div><strong>{statusLabels[event.status][locale]}</strong>{index > 0 && <small>{locale === 'ar' ? 'من' : 'From'}: {statusLabels[events[index - 1].status][locale]}</small>}{event.note && <p><bdi>{event.note}</bdi></p>}{event.actorId && <small>{locale === 'ar' ? 'معرّف المسؤول' : 'Admin actor ID'}: <bdi>{event.actorId}</bdi></small>}</div><time dateTime={event.at.toISOString()}>{date.format(event.at)}</time>
+      {tab === 'tracking' && <section className="panel"><h3>{locale === 'ar' ? 'تتبع الطلب' : 'Order tracking'}</h3><ol dir={locale === 'ar' ? 'rtl' : 'ltr'} className="order-timeline admin-order-activity">{events.map((event, index) => <li key={event.id} className={index === events.length - 1 ? 'is-current' : undefined}>
+        <div><strong>{statusLabels[event.status][locale]}</strong><span><time dateTime={event.at.toISOString()}>{trackingDate.format(event.at)}{locale === 'ar' ? '، ' : ', '}{trackingTime.format(event.at)}</time></span></div>
       </li>)}</ol></section>}
-      {tab === 'inventory' && <section className="panel scroll admin-table admin-order-inventory" tabIndex={0} role="region" aria-label={detail.inventoryImpact}>
-        <table><caption>{detail.inventoryImpact}</caption><thead><tr><th scope="col">{detail.sku}</th><th scope="col">{detail.ordered}</th><th scope="col">{detail.deducted}</th><th scope="col">{detail.restored}</th></tr></thead>
-          <tbody>{items.map(item => <tr key={item.id}><th scope="row"><bdi>{item.sku}</bdi></th><td>{item.qty}</td><td>{item.deducted}</td><td>{item.restored}</td></tr>)}</tbody></table>
-        {status === 'cancelled' && items.some(item => item.deducted > item.restored) && <p className="admin-note">{detail.unlimitedNotice}</p>}
-      </section>}
     </section>
     <section className="admin-order-print" aria-hidden="true">
       <header className="admin-page-heading admin-order-heading"><div><h1><bdi>{initial.number}</bdi></h1>

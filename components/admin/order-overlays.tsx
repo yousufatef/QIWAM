@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { statusLabels, transitions, type Status } from '@/lib/commerce'
 import { StoreIcon } from '@/components/store/icons'
@@ -8,24 +9,81 @@ import { Button } from '@/components/shared/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/shared/dashboard-overlays'
 import { useStoreActionToast } from '@/components/store/action-feedback'
 import { CatalogDialog, useCatalogText } from './catalog-actions'
+import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { adminCopy, type AdminLocale } from './copy'
 import { OrderStatus } from './order-status'
 import { useAdminCopy, useAdminLocale } from './navigation'
 import { request } from './shared'
 
 const OrderSheetDirty = createContext<(dirty: boolean) => void>(() => {})
+const subscribeToBody = () => () => {}
 export function useOrderSheetDirty() { return useContext(OrderSheetDirty) }
 
 export function OrderSheet({ number, closeHref, children }: { number: string; closeHref: string; children: ReactNode }) {
   const router = useRouter()
   const t = useCatalogText()
+  const locale = useAdminLocale()
   const [dirty, setDirty] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const body = useSyncExternalStore(subscribeToBody, () => document.body, () => null)
+  const id = useId()
+  const sheet = useRef<HTMLElement>(null)
+  const close = useCallback(() => router.replace(closeHref, { scroll: false }), [router, closeHref])
+  const requestClose = useCallback(() => { if (dirty) setConfirmDiscard(true); else close() }, [dirty, close])
+  const requestCloseRef = useRef(requestClose)
+  const confirmingRef = useRef(confirmDiscard)
+
+  useEffect(() => {
+    requestCloseRef.current = requestClose
+    confirmingRef.current = confirmDiscard
+  }, [requestClose, confirmDiscard])
+  useEffect(() => {
+    if (!body) return
+    const panel = sheet.current
+    if (!panel) return
+    const activePanel = panel
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    const app = document.querySelector<HTMLElement>('.admin-shell')
+    const previousInert = app?.inert ?? false
+    document.body.style.overflow = 'hidden'
+    if (app) app.inert = true
+    activePanel.focus()
+
+    function keyboard(event: KeyboardEvent) {
+      if (event.key === 'Escape') { event.preventDefault(); requestCloseRef.current(); return }
+      if (event.key !== 'Tab' || confirmingRef.current) return
+      const focusable = [...activePanel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      if (!focusable.length) { event.preventDefault(); activePanel.focus(); return }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', keyboard)
+    return () => {
+      document.removeEventListener('keydown', keyboard)
+      document.body.style.overflow = previousOverflow
+      if (app) app.inert = previousInert
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [body])
+
   return <OrderSheetDirty.Provider value={setDirty}>
-    <CatalogDialog title={t('Order', 'الطلب') + ' ' + number} onClose={() => router.replace(closeHref, { scroll: false })}
-      dirty={dirty} className="admin-order-sheet">{children}</CatalogDialog>
+    {body && createPortal(<div className="admin-order-sheet-backdrop" dir={locale === 'ar' ? 'rtl' : 'ltr'} onMouseDown={event => { if (event.target === event.currentTarget) requestCloseRef.current() }}>
+      <aside ref={sheet} className="admin-order-sheet" role="region" aria-labelledby={id} tabIndex={-1}>
+        <div className="admin-order-sheet-heading"><h2 id={id}>{t('Order', 'الطلب')} <bdi>{number}</bdi></h2>
+          <button type="button" className="admin-dialog-close" aria-label={t('Close order sheet', 'إغلاق لوحة الطلب')} onClick={requestClose}><StoreIcon name="close" /></button></div>
+        <div className="stack">{children}</div>
+      </aside>
+    </div>, document.body)}
+    {confirmDiscard && <ConfirmDialog initiallyOpen dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      title={t('Discard unsaved changes?', 'هل تريد تجاهل التغييرات غير المحفوظة؟')}
+      description={t('Your changes will be lost.', 'ستفقد التغييرات التي أجريتها.')}
+      cancelLabel={t('Keep editing', 'متابعة التعديل')} confirmLabel={t('Discard', 'تجاهل')}
+      onDismiss={() => setConfirmDiscard(false)} onConfirm={close}>{() => null}</ConfirmDialog>}
   </OrderSheetDirty.Provider>
 }
-
 export function orderActionError(error: unknown, locale: AdminLocale) {
   const copy = adminCopy[locale].orderActions
   const known: Record<string, string> = { ORDER_STATUS_CHANGED: copy.changed, INVALID_TRANSITION: copy.invalidTransition,

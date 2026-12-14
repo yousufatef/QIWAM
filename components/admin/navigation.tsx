@@ -199,8 +199,8 @@ export function AdminSession({ role }: { role: Role }) {
     if (languageMenu.current) languageMenu.current.open = false
   }
   function chooseLocale(next: AdminLocale) {
+    closeMenu()
     setLocale(next)
-    if (languageMenu.current) languageMenu.current.open = false
     router.refresh()
   }
   async function signOut() {
