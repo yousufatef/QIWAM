@@ -188,12 +188,40 @@ button.admin-row-actions-trigger { display: grid; inline-size: 2.5rem; block-siz
 button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6e9e8; }
 .admin-row-actions-trigger .store-icon { inline-size: 1rem; block-size: 1rem; }
 .admin-row-actions-menu { z-index: 12; display: grid; min-inline-size: 9.5rem; max-inline-size: calc(100vw - 1.5rem); max-block-size: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; padding: .35rem; border: 1px solid var(--color-border); border-radius: .55rem; background: var(--color-surface); box-shadow: var(--shadow-raised); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.admin-table-filter-panel,.admin-row-actions-menu,[data-radix-popper-content-wrapper] > [role="menu"],[data-radix-popper-content-wrapper] > [role="dialog"])[data-state="open"] {
+    transform-origin:var(--radix-dropdown-menu-content-transform-origin,var(--radix-popover-content-transform-origin,center));
+    animation:admin-overlay-enter .36s cubic-bezier(.2,.8,.2,1) both;
+  }
+  :is(.admin-table-filter-panel,.admin-row-actions-menu,[data-radix-popper-content-wrapper] > [role="menu"],[data-radix-popper-content-wrapper] > [role="dialog"])[data-state="closed"] {
+    animation:admin-overlay-exit .2s ease both;
+  }
+  .admin-account-options,.admin-language-options {
+    content-visibility:hidden; opacity:0; transform:translateY(5px) scale(.985);
+    transition:content-visibility .32s allow-discrete, opacity .18s ease, transform .3s cubic-bezier(.2,.8,.2,1);
+  }
+  .admin-account-menu[open] > .admin-account-options,
+  .admin-language-menu[open] > .admin-language-options { content-visibility:visible; opacity:1; transform:translateY(0) scale(1); }
+  @starting-style {
+    .admin-account-menu[open] > .admin-account-options,
+    .admin-language-menu[open] > .admin-language-options { opacity:0; transform:translateY(5px) scale(.985); }
+  }
+}
+@keyframes admin-overlay-enter { from { opacity:0; transform:translateY(6px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes admin-overlay-exit { from { opacity:1; transform:translateY(0) scale(1); } to { opacity:0; transform:translateY(3px) scale(.99); } }
 .admin-row-action { display: flex; align-items: center; min-block-size: 2.5rem; gap: .55rem; padding: .45rem .6rem; border-radius: .3rem; color: var(--color-text); font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer; }
 .admin-row-action[data-highlighted] { outline: none; background: var(--color-admin-canvas); }
 .admin-row-action-danger { color: var(--color-error); }
 .admin-row-action .store-icon { inline-size: 1rem; block-size: 1rem; }
 .admin-confirm-dialog { inline-size: min(calc(100vi - 2rem), 28rem); max-inline-size: none; max-block-size: calc(100dvh - 2rem); margin: auto; padding: clamp(.9rem, 3vw, 1.4rem); border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-raised); overscroll-behavior: contain; }
 .admin-confirm-dialog::backdrop { background: var(--color-overlay); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.admin-confirm-dialog,.admin-mobile-sidebar-dialog)::backdrop {
+    opacity:var(--dialog-backdrop-opacity,1);
+    transition:opacity .18s ease, display .2s allow-discrete, overlay .2s allow-discrete;
+  }
+  @starting-style { :is(.admin-confirm-dialog,.admin-mobile-sidebar-dialog)[open]::backdrop { opacity:0; } }
+}
 .admin-confirm-dialog h2 { margin: 0; font-size: 1.1rem; }
 .admin-confirm-dialog p { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .admin-confirm-dialog-actions, .admin-dialog-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }

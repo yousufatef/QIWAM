@@ -15,6 +15,7 @@ import { IconAction, StoreIcon } from './icons'
 import { CatalogEmptyState } from './catalog-empty-state'
 import { QuickAdd } from './bag'
 import { CompareThumbnail } from './compare-thumbnail'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 import { useStoreActionToast, useTransientSuccess } from './action-feedback'
 import { saveCompareSelection } from './compare-controls'
 
@@ -289,12 +290,12 @@ export function ComparisonExperience({ locale, initialProducts, choices, initial
     pickerTrigger.current = event.currentTarget
     setPickerSlot(slot)
     setPickerQuery('')
-    picker.current?.showModal()
+    showAnimatedDialog(picker.current)
     requestAnimationFrame(() => search.current?.focus())
   }
 
   function closePicker() {
-    picker.current?.close()
+    void closeAnimatedDialog(picker.current)
   }
 
   function addProduct(choice: CompareChoice) {

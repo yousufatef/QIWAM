@@ -8,6 +8,7 @@ import { pathFor, ui } from '@/lib/catalog/copy'
 import { searchQueryLimit } from '@/lib/catalog/search-query'
 import type { Locale } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 import { IconAction } from './icons'
 import { CompareThumbnail } from './compare-thumbnail'
 import { CatalogEmptyState } from './catalog-empty-state'
@@ -88,17 +89,17 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
     const list = parse(snapshot())
     if (list.includes(slug)) report(saveCompareSelection(list.filter(item => item !== slug)), t.removed, true)
     else if (list.length < 2) report(saveCompareSelection([...list, slug]), t.added, true)
-    else dialog.current?.showModal()
+    else showAnimatedDialog(dialog.current)
   }
   function replace() {
     const list = parse(snapshot())
     if (list.includes(slug)) {
-      dialog.current?.close()
+      void closeAnimatedDialog(dialog.current)
       return
     }
     const saved = saveCompareSelection([...list.slice(-1), slug])
     report(saved, t.added, true)
-    if (saved) dialog.current?.close()
+    if (saved) void closeAnimatedDialog(dialog.current)
   }
   return <>
     {iconOnly ? <IconAction icon="compare" label={actionLabel} pressed={selected} success={success}
@@ -107,7 +108,7 @@ export function CompareToggle({ slug, locale, iconOnly = false, productTitle }: 
     <dialog ref={dialog} className="confirm-dialog" aria-label={t.replace}>
       <p>{ui.replace[locale]}</p>
       <div className="row">
-        <Button type="button" className="secondary" onClick={() => dialog.current?.close()}>{t.cancel}</Button>
+        <Button type="button" className="secondary" onClick={() => { void closeAnimatedDialog(dialog.current) }}>{t.cancel}</Button>
         <Button type="button" onClick={replace}>{t.replace}</Button>
       </div>
     </dialog>
@@ -124,10 +125,10 @@ export function ComparePicker({ locale, anchor, choices }: { locale: Locale; anc
   const shown = query.trim() ? matchCompareChoices(available, anchor, query) : available
   function open() {
     setQuery('')
-    dialog.current?.showModal()
+    showAnimatedDialog(dialog.current)
     input.current?.focus()
   }
-  const close = () => dialog.current?.close()
+  const close = () => { void closeAnimatedDialog(dialog.current) }
   return <>
     <Button ref={trigger} className="secondary compare-picker-trigger" type="button" aria-haspopup="dialog" onClick={open}>{t.choose}</Button>
     <dialog ref={dialog} className="compare-picker" aria-label={t.title}

@@ -11,6 +11,7 @@ import { normalizeSearch } from '@/lib/catalog/search-query'
 import type { AttributeDefinition, Copy, Locale, PublicProduct } from '@/lib/catalog/types'
 import { Button } from '@/components/shared/button'
 import { IconAction, StoreIcon } from './icons'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 
 export type Facet = 'department' | 'category' | 'brand' | 'goal' | 'type' | 'form' | 'flavor' | 'price' | 'sort'
 export type Facets = Partial<Record<Facet, Record<string, Copy>>>
@@ -120,7 +121,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 60rem)')
-    const closeOnDesktop = () => { if (desktop.matches) dialog.current?.close() }
+    const closeOnDesktop = () => { if (desktop.matches) void closeAnimatedDialog(dialog.current) }
     desktop.addEventListener('change', closeOnDesktop)
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [])
@@ -135,7 +136,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   }, [])
 
   function apply(next: Filters) {
-    dialog.current?.close()
+    void closeAnimatedDialog(dialog.current)
     setDraft(next)
     router.push(action + listingQuery(next, locked), { scroll: false })
   }
@@ -144,7 +145,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   }
   function dismiss() {
     setDraft(selection)
-    dialog.current?.close()
+    void closeAnimatedDialog(dialog.current)
   }
   const fields = <>
     <div className="filter-availability">
@@ -171,7 +172,7 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
       <Button type="button" className="filter-open secondary" aria-haspopup="dialog" aria-controls="catalog-filter-dialog"
         aria-expanded={opened} onClick={() => {
           if (!dialog.current?.open) {
-            dialog.current?.showModal()
+            showAnimatedDialog(dialog.current)
             setOpened(true)
           }
         }}>

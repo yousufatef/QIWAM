@@ -1,0 +1,12 @@
+/* Hide only the document scrollbar. Nested scrolling areas retain their own indicators. */
+html.storefront-root {
+  scrollbar-width: none;
+  scrollbar-gutter: stable;
+  -ms-overflow-style: none;
+}
+
+html.storefront-root::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}

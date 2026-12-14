@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { SITE } from '@/config/site'
 import { categories, departments } from '@/config/catalog'
 import { money, pathFor, ui } from '@/lib/catalog/copy'
@@ -17,6 +18,7 @@ import { EmptyState } from './empty-state'
 import { CatalogEmptyState } from './catalog-empty-state'
 import { ImagePlaceholder, StoreImage } from './store-image'
 import { IconAction, StoreIcon } from './icons'
+import { closeAnimatedDialog, showAnimatedDialog } from '@/components/shared/motion-dialog'
 
 const history = createSearchHistory(() => localStorage, SITE.storageKey + ':recent-searches')
 const copy = {
@@ -60,7 +62,8 @@ function SearchPreview({ item, locale, query, onNavigate }: {
   const { product, variant } = item
   const photo = variant.images[0] ?? product.images[0]
   const href = pathFor(locale, '/products/' + product.slug) + '?' + new URLSearchParams({ v: variant.sku })
-  return <li>
+  return <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: -4 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
     <Link href={href} prefetch={false} onClick={() => history.remember(query)} onNavigate={onNavigate}>
       <span className="search-result-image" data-department={product.department}>
         {photo ? <StoreImage src={photo.url} alt="" width={56} height={56} loading="eager" unoptimized /> : <ImagePlaceholder />}
@@ -73,7 +76,7 @@ function SearchPreview({ item, locale, query, onNavigate }: {
         <bdi>{money(variant.price, locale)}</bdi>
       </span>
     </Link>
-  </li>
+  </motion.li>
 }
 
 export function SearchOverlay({ locale, navigation }: { locale: Locale; navigation?: TaxonomyRecord[] }) {
@@ -131,13 +134,13 @@ export function SearchOverlay({ locale, navigation }: { locale: Locale; navigati
     if (dialog.current?.open) return
     if (!opened) setRecent(history.read())
     positionPanel()
-    dialog.current?.showModal()
+    showAnimatedDialog(dialog.current)
     setOpened(true)
     input.current?.focus({ preventScroll: true })
   }
 
   function closePanel() {
-    if (dialog.current?.open) dialog.current.close()
+    if (dialog.current?.open) void closeAnimatedDialog(dialog.current)
     else setOpened(false)
   }
 
@@ -265,8 +268,10 @@ export function SearchOverlay({ locale, navigation }: { locale: Locale; navigati
             <section className="search-result-section" aria-labelledby="search-products-title">
               <h3 id="search-products-title">{t.available}</h3>
               <ul className="search-results">
-                {(regularItems.length ? regularItems : offerItems).map(item =>
-                  <SearchPreview key={item.product.id} item={item} locale={locale} query={query} onNavigate={finishSearch} />)}
+                <AnimatePresence initial={false}>
+                  {(regularItems.length ? regularItems : offerItems).map(item =>
+                    <SearchPreview key={item.product.id} item={item} locale={locale} query={query} onNavigate={finishSearch} />)}
+                </AnimatePresence>
               </ul>
             </section>
             {regularItems.length > 0 && offerItems.length > 0 && <section className="search-result-section" aria-labelledby="search-offers-title">
