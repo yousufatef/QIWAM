@@ -1060,9 +1060,29 @@ html:has(.compare-picker[open]) { overflow:hidden; }
 .recent-products { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.55rem; margin:0; padding:0; list-style:none; }
 .recent-products a { display:flex; align-items:center; min-block-size:var(--control-target);
   padding:.4rem .65rem; border:1px solid var(--line); border-radius:var(--radius-control); background:var(--surface); overflow-wrap:anywhere; }
+.compare-skeleton-header > div:first-child { min-inline-size:0; }
+.compare-skeleton-breadcrumb { inline-size:5rem; block-size:.75rem; border-radius:var(--radius-control); }
+.compare-skeleton-header .route-skeleton-title { inline-size:10rem; block-size:2rem; }
+.compare-skeleton-toolbar { inline-size:9rem; block-size:2.5rem; border-radius:var(--radius-pill); }
+.compare-skeleton-start { align-items:center; }
+.compare-skeleton-intro { display:grid; align-content:center; gap:.65rem; }
+.compare-skeleton-copy-title { inline-size:min(100%,15rem); block-size:1.8rem; border-radius:var(--radius-control); }
+.compare-skeleton-copy-line { inline-size:min(100%,24rem); block-size:.75rem; border-radius:var(--radius-control); }
+.compare-skeleton-copy-line:last-child { inline-size:min(78%,18rem); }
+.compare-skeleton-slot { min-block-size:4.5rem; border-radius:var(--radius-card); }
 .compare-skeleton { display:grid; grid-template-columns:minmax(0,.65fr) repeat(2,minmax(0,1fr)); gap:.55rem; }
-.compare-skeleton :is(.compare-skeleton-label,.compare-skeleton-card) { min-block-size:clamp(8rem,24vw,17rem); border-radius:var(--radius-control); }
+.compare-skeleton-card { min-block-size:clamp(8rem,24vw,17rem); border-radius:var(--radius-control); }
 .compare-skeleton-row { grid-column:1 / -1; min-block-size:2.5rem; border-radius:var(--radius-control); }
+@media (max-width:tokens.$breakpoint-bag) {
+  .compare-skeleton-header { flex-direction:column; }
+  .compare-skeleton-toolbar { display:none; }
+  .compare-skeleton-start { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:48rem) {
+  .compare-skeleton--products { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .compare-skeleton--products .compare-skeleton-card { min-block-size:11rem; }
+  .compare-skeleton-row { min-block-size:3.5rem; }
+}
 .skeleton-line { display:block; inline-size:76%; block-size:.68rem; border-radius:1rem; }
 .skeleton-line:nth-child(2) { inline-size:92%; }
 .skeleton-line:nth-child(3) { inline-size:49%; }
