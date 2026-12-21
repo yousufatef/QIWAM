@@ -2,9 +2,9 @@ import Link from 'next/link'
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { Spinner } from '../shared/spinner'
 
-export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
+export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' | 'discount' |
   'search' | 'filter' | 'account' | 'globe' | 'logout' | 'menu' | 'minus' | 'chevron-left' | 'chevron-right' |
-  'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2' | 'tag' | 'upload' | 'funnel' | 'eye' | 'archive' | 'truck'
+  'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2' | 'tag' | 'upload' | 'funnel' | 'eye' | 'archive' | 'truck' | 'shield' | 'leaf' | 'message'
 
 export function StoreIcon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return <svg className="store-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -23,6 +23,9 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {name === 'eye' && <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" /></>}
     {name === 'archive' && <path d="M3 4h18v4H3zM5 8v12h14V8m-9 4h4" />}
     {name === 'truck' && <><path d="M3 7h11v11H3z" /><path d="M14 11h4l3 3v4h-7z" /><circle cx="7.5" cy="19" r="1.5" /><circle cx="17.5" cy="19" r="1.5" /></>}
+    {name === 'shield' && <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>}
+    {name === 'leaf' && <><path d="M20 4C10 4 5 8 5 15a5 5 0 0 0 5 5c7 0 11-6 10-16Z" /><path d="M4 21c3-5 7-8 12-11" /></>}
+    {name === 'message' && <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z" />}
     {name === 'close' && <path d="m18 6-12 12M6 6l12 12" />}
     {name === 'add' && <path d="M12 5v14M5 12h14" />}
     {name === 'edit' && <>
@@ -32,6 +35,11 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {name === 'filter' && <path d="M4 6h16M7 12h10m-7 6h4" />}
     {name === 'upload' && <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />}
     {name === 'funnel' && <path d="M3.5 4.5h17L14 12v5l-4 2v-7Z" fill="currentColor" />}
+    {name === 'discount' && <g transform="rotate(-12 12 12)">
+      <path d="M5 4.5h14a3 3 0 0 1 3 3v2a2.5 2.5 0 0 0 0 5v2a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-2a2.5 2.5 0 0 0 0-5v-2a3 3 0 0 1 3-3Z" />
+      <path d="m9.5 15 5-6" />
+      <path d="M9.5 9.5h.01m4.99 5h.01" strokeWidth="2.5" />
+    </g>}
     {name === 'tag' && <><path d="M3 4h8.5L21 13.5 13.5 21 4 11.5 3 4Z" /><circle cx="8" cy="8" r="1" /></>}
     {name === 'account' && <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></>}
     {name === 'globe' && <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>}

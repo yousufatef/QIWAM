@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { SITE } from '@/config/site'
 import { defaultTaxonomy } from '@/config/catalog'
 import type { TaxonomyRecord } from '@/lib/catalog/types'
@@ -17,9 +18,16 @@ import { StoreIcon } from './icons'
 import type { Locale } from '@/lib/catalog/types'
 
 const copy = {
-  en: { nav: 'Shop departments', skip: 'Skip to content', note: 'Across Egypt', footer: 'Sports nutrition, beauty and everyday care in one place.', shop: 'Shop', care: 'Customer care', legal: 'Legal' },
-  ar: { nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.', shop: 'التسوّق', care: 'خدمة العملاء', legal: 'المعلومات القانونية' },
+  en: { nav: 'Shop departments', skip: 'Skip to content', note: 'Across Egypt', footer: 'Sports nutrition, beauty and everyday care in one place.', shop: 'Shop', why: 'Why Qiwam', legal: 'Legal' },
+  ar: { nav: 'تسوق حسب القسم', skip: 'انتقل إلى المحتوى', note: 'في جميع أنحاء مصر', footer: 'التغذية الرياضية والجمال والعناية اليومية في مكان واحد.', shop: 'التسوّق', why: 'لماذا قوام؟', legal: 'المعلومات القانونية' },
 }
+
+const footerPromises = [
+  { icon: 'truck', href: '/shipping-and-delivery', en: 'Delivery across Egypt', ar: 'توصيل لكل مصر' },
+  { icon: 'compare', href: '/compare', en: 'Compare products', ar: 'قارن المنتجات' },
+  { icon: 'shopping-bag', href: '/track', en: 'Track your order', ar: 'تتبّع طلبك' },
+  { icon: 'message', href: '/support', en: 'Order support', ar: 'المساعدة في طلبك' },
+] as const
 
 const wordmarkImages = {
   header: { en: '/brand/Qiwam-English-Dark.svg', ar: '/brand/Qiwam-Arabic-Dark.svg' },
@@ -35,8 +43,9 @@ function Wordmark({ locale, variant }: { locale: Locale; variant: 'header' | 'fo
 
 const fallbackDepartments = defaultTaxonomy().filter(row => row.kind === 'department')
 
-export function StoreHeader({ locale, departments = fallbackDepartments }: { locale: Locale; departments?: TaxonomyRecord[] }) {
+export function StoreHeader({ locale, departments = fallbackDepartments, hasOffers = false }: { locale: Locale; departments?: TaxonomyRecord[]; hasOffers?: boolean }) {
   const pathname = usePathname()
+  const reduceMotion = useReducedMotion()
   const nav = useRef<HTMLElement>(null)
   const other = locale === 'ar' ? 'en' : 'ar'
   const raw = pathname.replace(/^\/(?:ar|_en)(?=\/|$)/, '') || '/'
@@ -78,14 +87,17 @@ export function StoreHeader({ locale, departments = fallbackDepartments }: { loc
         </nav>
       </div>
       <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
+        <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw.startsWith('/offers') ? 'page' : undefined}>
+          <StoreIcon name="discount" />
+          {ui.offers[locale]}{hasOffers && <motion.span className="nav-offers-dot" aria-hidden="true"
+            initial={false} animate={reduceMotion ? { opacity: 1 } : { opacity: [.72, 1, .72] }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }} />}
+        </Link>
         <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
         {departments.map(({ code, label, slug }) => {
           const href = '/departments/' + (slug ?? code)
           return <Link key={code} href={pathFor(locale, href)} aria-current={raw === href ? 'page' : undefined}>{label[locale]}</Link>
         })}
-        {/* <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw === '/offers' ? 'page' : undefined}>
-          <StoreIcon name="tag" />{ui.offers[locale]}
-        </Link> */}
       </nav></div>
     </header>
   </>
@@ -109,13 +121,6 @@ export function StoreFooter({ locale, departments = fallbackDepartments }: { loc
         ...departments.map(({ code, label, slug }) => ({ href: '/departments/' + (slug ?? code), title: label[locale] })),
       ]
     },
-    {
-      title: t.care, items: [
-        { href: '/track', title: informationCopy.tracking[locale] },
-        ...(['contact', 'support', 'shipping-and-delivery', 'returns-and-refunds'] as const).map(slug =>
-          ({ href: '/' + slug, title: storeInformation[slug].title[locale] })),
-      ]
-    },
   ]
   return <footer className="store-footer"><div className="site-width">
     <div className="footer-grid">
@@ -131,9 +136,20 @@ export function StoreFooter({ locale, departments = fallbackDepartments }: { loc
         </summary>
         <nav aria-label={title}>{items.map(item => <Link key={item.href} href={pathFor(locale, item.href)}>{item.title}</Link>)}</nav>
       </details>)}
+      <section className="footer-promises" aria-labelledby="footer-promises-title">
+        <h2 id="footer-promises-title">{t.why}</h2>
+        <ul>{footerPromises.map(item => <li key={item.href}>
+          <Link href={pathFor(locale, item.href)}>
+            <StoreIcon name={item.icon} />
+            {item[locale]}
+          </Link>
+        </li>)}</ul>
+      </section>
     </div>
     <div className="footer-base">
       <nav aria-label={t.legal}>
+        <Link href={pathFor(locale, '/contact')}>{storeInformation.contact.title[locale]}</Link>
+        <Link href={pathFor(locale, '/returns-and-refunds')}>{storeInformation['returns-and-refunds'].title[locale]}</Link>
         <Link href={pathFor(locale, '/privacy-policy')}>{storeInformation['privacy-policy'].title[locale]}</Link>
         <Link href={pathFor(locale, '/terms-and-conditions')}>{storeInformation['terms-and-conditions'].title[locale]}</Link>
       </nav>

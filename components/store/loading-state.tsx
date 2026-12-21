@@ -35,13 +35,21 @@ export function ProductDetailsSkeleton({ label }: { label: string }) {
   </LoadingState>
 }
 
-export function CompareSkeleton({ label }: { label: string }) {
+export function CompareSkeleton({ label, hasProducts }: { label: string; hasProducts: boolean }) {
   return <LoadingState label={label} className="comparison-page">
-    <Skeleton className="route-skeleton-title" />
-    <div className="compare-skeleton" aria-hidden="true">
-      <Skeleton className="compare-skeleton-label" /><Skeleton className="compare-skeleton-card" /><Skeleton className="compare-skeleton-card" />
+    <header className="comparison-page-header compare-skeleton-header" aria-hidden="true">
+      <div><Skeleton className="compare-skeleton-breadcrumb" /><Skeleton className="route-skeleton-title" /></div>
+      <Skeleton className="compare-skeleton-toolbar" />
+    </header>
+    {hasProducts ? <div className="compare-skeleton compare-skeleton--products" aria-hidden="true">
+      <Skeleton className="compare-skeleton-card" /><Skeleton className="compare-skeleton-card" />
       {Array.from({ length: 5 }, (_, index) => <Skeleton className="compare-skeleton-row" key={index} />)}
-    </div>
+    </div> : <section className="comparison-start compare-skeleton-start" aria-hidden="true">
+      <div className="compare-skeleton-intro"><Skeleton className="compare-skeleton-copy-title" /><Skeleton className="compare-skeleton-copy-line" /><Skeleton className="compare-skeleton-copy-line" /></div>
+      <div className="comparison-start-slots">
+        {[0, 1].map(index => <Skeleton className="compare-skeleton-slot" key={index} />)}
+      </div>
+    </section>}
   </LoadingState>
 }
 

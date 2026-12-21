@@ -10,7 +10,7 @@ import { IconAction, StoreIcon } from '@/components/store/icons'
 import { useStoreActionToast } from '@/components/store/action-feedback'
 import { Button } from '@/components/shared/button'
 import { AdminTableFilter, AdminTableSearch, type AdminFilterValues } from './table-ui'
-import { useAdminCopy, useAdminLocale, useAdminText } from './navigation'
+import { useAdminCopy, useAdminLabels, useAdminLocale, useAdminText } from './navigation'
 import { Pagination } from './pagination'
 import { request } from './shared'
 import { translateAdminError } from './copy'
@@ -201,6 +201,7 @@ export function AdminRecords({ area, items, tree, role, context, history, verifi
 }
 
 function InventoryEditor({ slug, variant, version, display }: { slug: string; variant: RecordVariant; version: number; display: string }) {
+  const labels = useAdminLabels()
   const locale = useAdminLocale()
   const router = useRouter()
   const notify = useStoreActionToast()
@@ -238,8 +239,8 @@ function InventoryEditor({ slug, variant, version, display }: { slug: string; va
           setError(error instanceof Error ? translateAdminError(locale, error.message) : t('Request failed.', 'تعذر تنفيذ الطلب.'))
         } finally { setBusy(false) }
       }}>
-        <NumberField required label={t('Price (EGP)', 'السعر (ج.م)')} value={price} onChange={setPrice} />
-        <NumberField label={t('Compare-at price (EGP)', 'السعر قبل الخصم (ج.م)')} value={compareAt} onChange={setCompareAt} />
+        <NumberField required label={labels.price} value={price} onChange={setPrice} />
+        <NumberField label={labels.compareAt} value={compareAt} onChange={setCompareAt} />
         {stock !== null && <NumberField required label={t('Stock', 'المخزون')} value={stock} onChange={setStock} />}
         <label className="inline"><input type="checkbox" checked={stock === null} onChange={event => setStock(event.target.checked ? null : 0)} />
           {t('Unlimited stock', 'مخزون غير محدود')}</label>
