@@ -40,4 +40,4 @@ Screenshots and the repeatable CDP script are in [`docs/evidence/admin-sidebar/`
 
 ## Remaining browser acceptance
 
-Verify sidebar touch scrolling on a physical or non-headless touch browser. The automated CDP coverage is repeatable with the disposable loopback setup described in [`docs/A12_BROWSER_VERIFICATION.md`](../A12_BROWSER_VERIFICATION.md); the screenshots above document the completed checks.
+Verify sidebar touch scrolling on a physical or non-headless touch browser. See the [A12 acceptance report](A12_BROWSER_ACCEPTANCE.md) for the disposable loopback environment and the [setup script](../../scripts/a12-remaining-acceptance.ps1) for provisioning details.
