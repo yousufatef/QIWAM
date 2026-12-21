@@ -117,10 +117,13 @@ td, th { padding: .75rem; border-block-end: 1px solid var(--line); text-align: s
 .store-nav a:hover { background:var(--color-surface-accent); color:var(--text); }
 .store-nav a[aria-current] { background:var(--accent-soft); color:var(--accent); }
 .store-nav a[aria-current]::after { opacity:1; transform:scaleX(1); }
-.store-nav .nav-offers { gap:.4rem; padding-inline:.9rem; background:var(--deep); color:var(--on-accent);
-  border:1px solid var(--deep); border-radius:.35rem; font-weight:800; }
-.store-nav .nav-offers .store-icon { inline-size:1rem; block-size:1rem; }
-.store-nav .nav-offers:hover, .store-nav .nav-offers[aria-current] { background:var(--cream); border-color:var(--gold); color:var(--gold); }
+.store-nav .nav-offers { gap:.5rem; padding-inline:1rem; background:var(--accent-soft); color:var(--deep);
+  border-radius:var(--radius-pill); font-weight:700; }
+.store-nav .nav-offers .store-icon { inline-size:1.4rem; block-size:1.4rem; color:var(--accent); }
+.store-nav .nav-offers:hover { background:color-mix(in srgb,var(--accent) 9%,var(--accent-soft)); }
+.store-nav .nav-offers[aria-current] { background:var(--deep); color:var(--on-accent); }
+.store-nav .nav-offers[aria-current] .store-icon { color:var(--cream); }
+.store-nav .nav-offers[aria-current] .nav-offers-dot { background:var(--cream); }
 .store-nav .nav-offers::after { display:none; }
 .store-nav::-webkit-scrollbar { height:.25rem; }
 .store-nav::-webkit-scrollbar-thumb { border-radius:1rem; background:var(--color-border-control); }

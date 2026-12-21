@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/catalog/types'
 import { listPublicBrands, storefrontCatalog, taxonomy } from '@/server/modules/catalog/service'
 import { ProductCard } from './product-card'
 import { DepartmentCarousel } from './department-carousel'
-import { OffersSpotlight } from './offers-experience'
+import { OffersSpotlight } from './offers-spotlight'
 
 const copy = {
   en: {
@@ -19,7 +19,7 @@ const copy = {
     featured: 'Featured products', allProducts: 'View all products',
     offerTitle: 'Thoughtful offers, chosen for you',
     offerDescription: 'Explore current price reductions across the Qiwam collection.',
-    offerCta: 'Explore current offers', discoverCta: 'Explore the collection',
+    discoverCta: 'Explore the collection',
   },
   ar: {
     heroEyebrow: 'قوام · العناية والعافية والحياة اليومية',
@@ -30,7 +30,7 @@ const copy = {
     featured: 'منتجات مختارة', allProducts: 'عرض كل المنتجات',
     offerTitle: '\u0639\u0631\u0648\u0636 \u0645\u062e\u062a\u0627\u0631\u0629 \u0628\u0639\u0646\u0627\u064a\u0629',
     offerDescription: '\u0627\u0643\u062a\u0634\u0641 \u062a\u062e\u0641\u064a\u0636\u0627\u062a \u0627\u0644\u0623\u0633\u0639\u0627\u0631 \u0627\u0644\u062d\u0627\u0644\u064a\u0629 \u0639\u0644\u0649 \u0645\u062c\u0645\u0648\u0639\u0629 \u0642\u0648\u0627\u0645.',
-    offerCta: '\u0627\u0643\u062a\u0634\u0641 \u0627\u0644\u0639\u0631\u0648\u0636 \u0627\u0644\u062d\u0627\u0644\u064a\u0629', discoverCta: '\u0627\u0643\u062a\u0634\u0641 \u0627\u0644\u0645\u062c\u0645\u0648\u0639\u0629',
+    discoverCta: '\u0627\u0643\u062a\u0634\u0641 \u0627\u0644\u0645\u062c\u0645\u0648\u0639\u0629',
   },
 }
 
@@ -62,8 +62,6 @@ export async function Home({ locale }: { locale: Locale }) {
       <DepartmentCarousel departments={departments} locale={locale} heading={t.categories} counts={departmentCounts} />
     </section>
     {offers.length > 0 ? <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
-      <div className="section-heading"><h2 id="home-offers-title">{t.offerTitle}</h2>
-        <Link href={pathFor(locale, '/offers')}>{t.offerCta}</Link></div>
       <OffersSpotlight offers={offers.slice(0, 4)} locale={locale} />
     </section> : <section className="home-section home-section--offers" aria-labelledby="home-offers-title">
       <div className="section-heading"><h2 id="home-offers-title">{t.offerTitle}</h2></div>

@@ -87,12 +87,13 @@ export function StoreHeader({ locale, departments = fallbackDepartments, hasOffe
         </nav>
       </div>
       <div className="store-nav-wrap"><nav ref={nav} className="site-width store-nav" aria-label={t.nav}>
-        <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
         <Link className="nav-offers" href={pathFor(locale, '/offers')} aria-current={raw.startsWith('/offers') ? 'page' : undefined}>
+          <StoreIcon name="discount" />
           {ui.offers[locale]}{hasOffers && <motion.span className="nav-offers-dot" aria-hidden="true"
             initial={false} animate={reduceMotion ? { opacity: 1 } : { opacity: [.72, 1, .72] }}
             transition={reduceMotion ? { duration: 0 } : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }} />}
         </Link>
+        <Link href={pathFor(locale, '/products')} aria-current={raw === '/products' ? 'page' : undefined}>{ui.catalog[locale]}</Link>
         {departments.map(({ code, label, slug }) => {
           const href = '/departments/' + (slug ?? code)
           return <Link key={code} href={pathFor(locale, href)} aria-current={raw === href ? 'page' : undefined}>{label[locale]}</Link>

@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { Spinner } from '../shared/spinner'
 
-export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' |
+export type IconName = 'shopping-bag' | 'compare' | 'heart' | 'remove' | 'close' | 'add' | 'edit' | 'discount' |
   'search' | 'filter' | 'account' | 'globe' | 'logout' | 'menu' | 'minus' | 'chevron-left' | 'chevron-right' |
   'chevron-down' | 'more' | 'check' | 'refresh' | 'swap' | 'external-link' | 'trash-2' | 'tag' | 'upload' | 'funnel' | 'eye' | 'archive' | 'truck' | 'shield' | 'leaf' | 'message'
 
@@ -35,6 +35,11 @@ export function StoreIcon({ name, filled = false }: { name: IconName; filled?: b
     {name === 'filter' && <path d="M4 6h16M7 12h10m-7 6h4" />}
     {name === 'upload' && <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />}
     {name === 'funnel' && <path d="M3.5 4.5h17L14 12v5l-4 2v-7Z" fill="currentColor" />}
+    {name === 'discount' && <g transform="rotate(-12 12 12)">
+      <path d="M5 4.5h14a3 3 0 0 1 3 3v2a2.5 2.5 0 0 0 0 5v2a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-2a2.5 2.5 0 0 0 0-5v-2a3 3 0 0 1 3-3Z" />
+      <path d="m9.5 15 5-6" />
+      <path d="M9.5 9.5h.01m4.99 5h.01" strokeWidth="2.5" />
+    </g>}
     {name === 'tag' && <><path d="M3 4h8.5L21 13.5 13.5 21 4 11.5 3 4Z" /><circle cx="8" cy="8" r="1" /></>}
     {name === 'account' && <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></>}
     {name === 'globe' && <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>}
