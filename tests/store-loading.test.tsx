@@ -48,11 +48,17 @@ describe('Storefront route loading state', () => {
 
   it('uses labeled route shapes for product details and comparison', () => {
     const detail = renderToStaticMarkup(<ProductDetailsSkeleton label={ui.loading.en} />)
-    const compare = renderToStaticMarkup(<CompareSkeleton label={ui.loading.ar} />)
+    const compare = renderToStaticMarkup(<CompareSkeleton label={ui.loading.ar} hasProducts />)
     expect(detail).toContain('product-gallery-area product-hero-media')
     expect(detail).toContain(`aria-label="${ui.loading.en}"`)
     expect(compare).toContain('compare-skeleton-card')
     expect(compare).toContain(`aria-label="${ui.loading.ar}"`)
     expect(detail + compare).not.toContain('q-spinner')
+  })
+
+  it('shows empty comparison slots when no products are selected', () => {
+    const html = renderToStaticMarkup(<CompareSkeleton label={ui.loading.en} hasProducts={false} />)
+    expect(html).toContain('compare-skeleton-slot')
+    expect(html).not.toContain('compare-skeleton-card')
   })
 })
