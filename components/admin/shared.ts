@@ -12,7 +12,7 @@ export const admin = {
   approve: 'Approve verification', reject: 'Reject verification', save: 'Save product', saved: 'Saved.',
   variant: 'Variant', variants: 'Variants', addVariant: 'Add variant', remove: 'Remove',
   active: 'Active', sku: 'SKU', pack: 'Net content', unit: 'Unit', packCount: 'Units per pack',
-  flavor: 'Flavor', scent: 'Scent', price: 'Price (EGP)', compareAt: 'Compare-at price (EGP)',
+  flavor: 'Flavor', scent: 'Scent', price: 'Current selling price (EGP)', compareAt: 'Original price before discount (EGP, optional)',
   stock: 'Stock', unlimited: 'Unlimited stock', servingSize: 'Serving size', servings: 'Servings per container',
   order: 'Display order', bestBefore: 'Best-before date', facts: 'Label facts', inherit: 'Use shared product label facts',
   addFact: 'Add fact', factsCode: 'Label fact', amount: 'Amount', choose: 'Select', none: 'None',
