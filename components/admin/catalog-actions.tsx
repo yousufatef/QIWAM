@@ -73,7 +73,7 @@ export function CatalogDialog({ title, children, onClose, className, dirty, busy
   useEffect(() => {
     const element = dialog.current
     if (element && !element.open) showAnimatedDialog(element)
-    return () => { if (element?.open) void closeAnimatedDialog(element) }
+    // Only dismiss starts an exit animation. Strict Mode replays this effect on mount.
   }, [body])
   return body ? createPortal(<dialog ref={dialog} data-motion-manual-cancel className={['admin-confirm-dialog', className].filter(Boolean).join(' ')} dir={locale === 'ar' ? 'rtl' : 'ltr'} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget) dismiss() }}

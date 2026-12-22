@@ -231,7 +231,7 @@ button.admin-row-actions-trigger:is(:hover, [data-state=open]) { background: #e6
 button.admin-dialog-close { display: inline-grid; flex: none; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; min-block-size: 0; padding: 0; border: 0; border-radius: .45rem; color: var(--color-text); background: transparent; }
 button.admin-dialog-close:hover { background: var(--color-admin-canvas); }
 button.admin-dialog-close .store-icon { inline-size: 1.15rem; block-size: 1.15rem; }
-.admin-confirm-dialog--delete { inline-size: min(calc(100vi - 2rem), 29rem); padding: 1rem; border-radius: .6rem; }
+.admin-confirm-dialog--delete { inline-size: min(calc(100vi - 2rem), 29rem); padding: 1rem; border-radius: .6rem; white-space: normal; text-align: start; }
 .admin-confirm-dialog--delete > .stack { gap: .5rem; }
 .admin-confirm-dialog--delete .admin-dialog-heading { align-items: center; gap: .65rem; }
 .admin-confirm-dialog--delete :is(h2, .admin-delete-description) { direction: inherit; text-align: start; }
