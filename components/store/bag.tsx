@@ -193,18 +193,21 @@ export function useBagAdd(locale: Locale, variantId: string, price: number, quan
   return { add, busy, feedback }
 }
 
-export function BagAddFeedback({ feedback, locale }: { feedback?: { message: string; added: boolean }; locale: Locale }) {
+export function BagAddFeedback({ feedback, locale, inBag }: {
+  feedback?: { message: string; added: boolean }; locale: Locale; inBag?: boolean;
+}) {
   const open = useContext(DrawerContext)
+  const message = feedback?.added && inBag === false ? undefined : feedback?.message
   return <div className="purchase-feedback">
-    <span role="status">{feedback?.message}</span>
-    {feedback?.added && (open ?
+    <span role="status">{message ?? (inBag && (locale === 'ar' ? 'في حقيبتك' : 'In your bag'))}</span>
+    {(inBag ?? feedback?.added) && (open ?
       <Button type="button" className="bag-text-action" onClick={open} aria-haspopup="dialog">{copy[locale].view}</Button> :
       <Link href={pathFor(locale, '/bag')} prefetch={false}>{copy[locale].view}</Link>)}
   </div>
 }
 
-export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle, buttonText }: {
-  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string; buttonText?: string;
+export function QuickAdd({ locale, variantId, price, iconOnly = false, productTitle, buttonText, inBag }: {
+  locale: Locale; variantId: string; price: number; iconOnly?: boolean; productTitle?: string; buttonText?: string; inBag?: boolean;
 }) {
   const { add, busy, feedback } = useBagAdd(locale, variantId, price, 1)
   const notify = useStoreActionToast()
@@ -227,7 +230,7 @@ export function QuickAdd({ locale, variantId, price, iconOnly = false, productTi
       <Button type="button" aria-label={label} aria-busy={busy || undefined} onClick={() => { void addToBag() }} disabled={busy}>
         {busy ? <Spinner label={loadingLabel} showLabel={false} className="q-spinner--button" /> : buttonText ?? ui.addToBag[locale]}
       </Button>}
-    {!iconOnly && <BagAddFeedback feedback={feedback} locale={locale} />}
+    {!iconOnly && <BagAddFeedback feedback={feedback} locale={locale} inBag={inBag} />}
   </div>
 }
 export function Bag({ locale, closeDrawer }: { locale: Locale; closeDrawer?: () => void }) {
