@@ -130,7 +130,9 @@ export function AttributeInput({ code, value, required, change, fieldPath, defin
   return <><label>{title}<input aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined} data-field-path={fieldPath} value={String(value ?? '')} onChange={event => change(event.target.value || undefined)} /></label>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
 }
 
-export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; change: (value: Fact[]) => void; fieldPrefix?: string }) {
+export function FactsEditor({ value, change, fieldPrefix, compact = false, requiredCodes = [] }: {
+  value: Fact[]; change: (value: Fact[]) => void; fieldPrefix?: string; compact?: boolean; requiredCodes?: string[]
+}) {
   const locale = useAdminLocale()
   const t = useCatalogText()
   const issues = useContext(AdminFieldIssues)
@@ -139,17 +141,18 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
   function update(index: number, fact: Fact) {
     change(value.map((old, i) => i === index ? fact : old))
   }
-  return <><fieldset className="stack" data-field-path={fieldPrefix} tabIndex={fieldPrefix ? -1 : undefined}
-    aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined}><legend>{translateAdmin(locale, admin.facts)}</legend>
-    {value.map((fact, index) => <div className="controls" key={index}>
-      <label>{translateAdmin(locale, admin.factsCode)}<select data-field-path={fieldPrefix ? `${fieldPrefix}.${index}.code` : undefined} value={fact.code} onChange={event => {
+  return <><fieldset className={compact ? 'creation-facts' : 'stack'} data-field-path={fieldPrefix} tabIndex={fieldPrefix ? -1 : undefined}
+    aria-invalid={Boolean(issue)} aria-describedby={issue ? errorId : undefined}><legend>{translateAdmin(locale, admin.facts)}{requiredCodes.length > 0 && ' *'}</legend>
+    {compact && requiredCodes.length > 0 && <p>{t('Required', 'مطلوب')} · {requiredCodes.map(code => factDefinitions[code]?.label[locale] ?? code).join(', ')}</p>}
+    {value.map((fact, index) => <div className={compact ? 'creation-fact-row' : 'controls'} key={index}>
+      <AdminField required label={translateAdmin(locale, admin.factsCode)} fieldPath={fieldPrefix ? `${fieldPrefix}.${index}.code` : undefined}><select value={fact.code} onChange={event => {
         const code = event.target.value
         update(index, { ...fact, code, unit: factDefinitions[code].units[0] })
-      }}>{Object.entries(factDefinitions).map(([code, definition]) => <option value={code} key={code}>{locale === 'ar' ? definition.label.ar : definition.label.en}</option>)}</select></label>
-      <NumberField fieldPath={fieldPrefix ? `${fieldPrefix}.${index}.amount` : undefined} label={admin.amount} value={fact.amount} step="any" onChange={amount => update(index, { ...fact, amount: amount ?? 0 })} />
-      <label>{translateAdmin(locale, admin.unit)}<select data-field-path={fieldPrefix ? `${fieldPrefix}.${index}.unit` : undefined} value={fact.unit} onChange={event => update(index, { ...fact, unit: event.target.value as Unit })}>
+      }}>{Object.entries(factDefinitions).map(([code, definition]) => <option value={code} key={code}>{locale === 'ar' ? definition.label.ar : definition.label.en}</option>)}</select></AdminField>
+      <NumberField required fieldPath={fieldPrefix ? `${fieldPrefix}.${index}.amount` : undefined} label={admin.amount} value={Number.isNaN(fact.amount) ? undefined : fact.amount} step="any" onChange={amount => update(index, { ...fact, amount: amount ?? (compact ? NaN : 0) })} />
+      <AdminField required label={translateAdmin(locale, admin.unit)} fieldPath={fieldPrefix ? `${fieldPrefix}.${index}.unit` : undefined}><select dir="ltr" value={fact.unit} onChange={event => update(index, { ...fact, unit: event.target.value as Unit })}>
         {factDefinitions[fact.code]?.units.map(unit => <option value={unit} key={unit}>{unit}</option>)}
-      </select></label>
+      </select></AdminField>
       <ConfirmDialog dir={locale === 'ar' ? 'rtl' : 'ltr'} className="admin-confirm-dialog--delete"
         title={t('Delete Label Fact', 'حذف بيان الملصق')}
         description={<AdminDeleteDescription entity={t('Label Fact', 'بيان الملصق')} name={factDefinitions[fact.code]?.label[locale] ?? fact.code}
@@ -157,11 +160,15 @@ export function FactsEditor({ value, change, fieldPrefix }: { value: Fact[]; cha
         confirmLabel={t('Delete', 'حذف')} cancelLabel={translateAdmin(locale, 'Cancel')}
         onConfirm={() => change(value.filter((_, i) => i !== index))}>
         {open => <IconAction icon="remove" label={`${translateAdmin(locale, 'Remove fact')} ${index + 1}`}
-          text={translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
+          text={compact ? undefined : translateAdmin(locale, admin.remove)} tooltip={false} variant="destructive" onClick={open} />}
       </ConfirmDialog>
     </div>)}
     <IconAction icon="add" label={translateAdmin(locale, admin.addFact)} text={translateAdmin(locale, admin.addFact)} tooltip={false}
-      onClick={() => change([...value, { code: 'protein', amount: 0, unit: 'g' }])} />
+      onClick={() => {
+        const code = requiredCodes.find(code => factDefinitions[code] && !value.some(fact => fact.code === code)) ?? 'protein'
+        change([...value, { code, amount: compact ? NaN : 0, unit: factDefinitions[code].units[0] }])
+        if (compact) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-field-path="${fieldPrefix}.${value.length}.code"]`)?.focus())
+      }} />
   </fieldset>{issue && <p id={errorId} className="q-form-message" role="alert">{translateAdmin(locale, issue.message)}</p>}</>
 }
 
@@ -173,7 +180,7 @@ export function ImagesEditor({ value, change, fieldPrefix, single = false, canUp
   const locale = useAdminLocale()
   const formId = useId()
   const t = useCatalogText()
-  const title = translateAdmin(locale, admin.images)
+  const title = single && canUpload ? t('Main product image *', 'صورة المنتج الرئيسية *') : translateAdmin(locale, admin.images)
   const issues = useContext(AdminFieldIssues)
   const limit = single ? 1 : maxProductImages
   const writable = canUpload && !disabled
