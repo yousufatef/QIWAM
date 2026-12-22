@@ -48,9 +48,11 @@ export function quotePriceChanged(quote: Pick<QuoteView, 'lines'>, lines: Array<
   return quote.lines.some(line => prices.get(line.id) !== line.unitPrice)
 }
 export type OrderReceipt = { number: string; lookupToken: string; total: number; lines: OrderLine[] }
-export type TrackingView = Pick<QuoteView, 'lines' | 'subtotal' | 'discount' | 'deliveryFee' | 'total'> & {
-  number: string; status: Status; zone: Copy; city: string; locale: Locale
-  daysMin: number; daysMax: number; courier: string | null; courierReference: string | null
+export const privateTokenPattern = /^[A-Za-z0-9_-]{43}$/
+export type TrackingView = Pick<QuoteView, 'subtotal' | 'discount' | 'deliveryFee' | 'total'> & {
+  lines: Array<Omit<QuotedLine, 'sku'> & { sku?: string }>
+  number: string; status: Status; createdAt: string; zone?: Copy; city?: string; locale?: Locale
+  daysMin: number; daysMax: number; courier?: string | null; courierReference?: string | null
   events: Array<{ status: Status; at: string }>
 }
 

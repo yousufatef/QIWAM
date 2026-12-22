@@ -2,6 +2,17 @@ import type { Locale } from '@/lib/catalog/types'
 
 export const commerceCopy = {
   en: {
+    privateTitle: 'Save your private tracking link', privateHint: 'Check your order on any device without signing in. Your link works until 30 days after delivery or cancellation.',
+    privacy: 'Anyone with the link can see your order details. Keep it private. Creating a new link replaces the previous one.',
+    createLink: 'Create tracking link', generating: 'Creating your link…', ready: 'Your tracking link is ready.',
+    linkFailed: 'We couldn’t create the link. Your order is safe.', retryLink: 'Try creating the link again',
+    copyLink: 'Copy tracking link', shareLink: 'Share link', openLink: 'Track my order', copied: 'Tracking link copied.',
+    shareFallback: 'Sharing is unavailable. The link has been copied.', manualCopy: 'Select and copy the link above.',
+    expiredLink: 'This private tracking link has expired. Find your order using your order number and mobile number.',
+    invalidLink: 'This private link is unavailable. You can still look up your order.',
+    refreshStatus: 'Refresh status', orderDate: 'Order placed', deliveredOn: 'Delivered on', cancelledOn: 'Cancelled on',
+    noOrder: 'No order is open on this device', unitPrice: 'Unit price', thanks: 'Thank you for shopping with Qiwam.',
+
     checkout: 'Checkout', contact: 'Contact information', name: 'Full name', phone: 'Egyptian mobile number', email: 'Email', optional: 'optional',
     delivery: 'Delivery', zone: 'Governorate', city: 'City or district', address: 'Street address and building', landmark: 'Landmark (optional)',
     notes: 'Delivery notes (optional)', chooseZone: 'Select a governorate', unavailable: 'Delivery is currently unavailable. Please check again later.',
@@ -25,6 +36,17 @@ export const commerceCopy = {
     reference: 'Courier reference', destination: 'Delivery area', deliveryEstimate: 'Estimated delivery', invalidZone: 'Choose a governorate available for delivery.',
   },
   ar: {
+    privateTitle: 'احتفظ برابط تتبّع طلبك', privateHint: 'تابع طلبك من أي جهاز من غير تسجيل دخول. يظل الرابط صالحًا حتى ٣٠ يومًا بعد تسليم الطلب أو إلغائه.',
+    privacy: 'أي شخص معه الرابط يقدر يشوف تفاصيل طلبك، فاحتفظ به لنفسك. إنشاء رابط جديد يلغي الرابط السابق.',
+    createLink: 'إنشاء رابط التتبّع', generating: 'جارٍ إنشاء الرابط…', ready: 'رابط التتبّع جاهز.',
+    linkFailed: 'تعذّر إنشاء الرابط. طلبك محفوظ.', retryLink: 'إعادة محاولة إنشاء الرابط',
+    copyLink: 'نسخ رابط التتبّع', shareLink: 'مشاركة الرابط', openLink: 'تتبّع طلبي', copied: 'تم نسخ رابط التتبّع.',
+    shareFallback: 'المشاركة غير متاحة، فنسخنا الرابط لك.', manualCopy: 'حدّد الرابط بالأعلى وانسخه.',
+    expiredLink: 'انتهت صلاحية رابط التتبّع الخاص بك. يمكنك متابعة طلبك برقم الطلب ورقم الموبايل.',
+    invalidLink: 'رابط التتبّع غير متاح. ما زال بإمكانك البحث عن طلبك.',
+    refreshStatus: 'تحديث الحالة', orderDate: 'تاريخ الطلب', deliveredOn: 'تاريخ التسليم', cancelledOn: 'تاريخ الإلغاء',
+    noOrder: 'لا يوجد طلب مفتوح على هذا الجهاز', unitPrice: 'سعر الوحدة', thanks: 'شكرًا لتسوّقك مع قوام.',
+
     checkout: 'إتمام الطلب', contact: 'بيانات التواصل', name: 'الاسم بالكامل', phone: 'رقم الموبايل المصري', email: 'البريد الإلكتروني', optional: 'اختياري',
     delivery: 'التوصيل', zone: 'المحافظة', city: 'المدينة أو الحي', address: 'اسم الشارع ورقم المبنى', landmark: 'علامة مميزة (اختياري)',
     notes: 'ملاحظات التوصيل (اختياري)', chooseZone: 'اختر المحافظة', unavailable: 'التوصيل غير متاح حاليًا. حاول مرة أخرى لاحقًا.',

@@ -54,6 +54,13 @@ export const commerceOrders = pgTable('commerce_orders', {
   check('commerce_order_is_cod', sql`${table.payment} = 'cod'`),
 ])
 
+// Keep bearer credential metadata out of full order rows returned to admin clients.
+export const commerceTrackingLinks = pgTable('commerce_tracking_links', {
+  orderId: uuid().primaryKey().references(() => commerceOrders.id, { onDelete: 'cascade' }),
+  trackingTokenHash: text().notNull().unique(),
+  trackingTokenExpiresAt: time(),
+}, table => [check('commerce_tracking_hash_valid', sql`${table.trackingTokenHash} ~ '^[0-9a-f]{64}$'`)])
+
 export const commerceOrderItems = pgTable('commerce_order_items', {
   id: serial().primaryKey(), orderId: uuid().notNull().references(() => commerceOrders.id),
   variantId: uuid().notNull().references(() => catalogVariants.id),

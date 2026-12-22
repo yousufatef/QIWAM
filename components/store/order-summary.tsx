@@ -17,7 +17,8 @@ export function OrderSummary({ locale, order, showItemImages = false, showImageP
         </span>}
         <div><strong>{localized(line.title, locale)}</strong>
           <small>{localized(line.option, locale)} · ×{line.qty}</small>
-          {showItemImages && <small><bdi>{line.sku}</bdi></small>}
+          {showItemImages && !line.sku && <small>{t.unitPrice} <bdi>{money(line.unitPrice, locale)}</bdi></small>}
+          {showItemImages && line.sku && <small><bdi>{line.sku}</bdi></small>}
         </div>
       </div>
       <bdi>{money(line.unitPrice * line.qty, locale)}</bdi>

@@ -50,6 +50,13 @@
       "when": 1797014861466,
       "tag": "0006_workable_tigra",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797863844888,
+      "tag": "0007_nervous_guardsmen",
+      "breakpoints": true
     }
   ]
 }

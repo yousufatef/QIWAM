@@ -22,8 +22,8 @@ import { catalogContext, removeTaxonomy, resolveCatalogSlugs, writeAssignment, w
 import { assignmentsInput, attributeCode, attributeInput, brandInput, catalogCode, importInput, productInput, reviewInput, saveInput, taxonomyInput, typeInput, variantInput, variantPatch, verificationInput } from './modules/catalog/schemas'
 import { CatalogError } from './shared/errors'
 import { catalogCsvInput, exportCatalogCsv, parseCatalogCsv } from './modules/catalog/catalog-csv'
-import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, fulfillOrder, listOrders, lookup, orderDetail, orderNotifications, placeOrder, previewOrderReadiness, promotionSettings, quote, replayOrder, requireOrderPlacement, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
-import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, transitionInput, zoneInput } from './modules/commerce/schemas'
+import { activeZones, deactivateDelivery, deletePromotion, deliverySettings, fulfillOrder, issueTrackingLink, limitTracking, listOrders, lookup, orderDetail, orderNotifications, placeOrder, previewOrderReadiness, promotionSettings, quote, replayOrder, requireOrderPlacement, saveDelivery, savePromotion, track, transitionOrder } from './modules/commerce/service'
+import { fulfillmentInput, lookupInput, orderNumber, orderQuery, placeInput, promoInput, quoteInput, trackingInput, trackingLinkInput, transitionInput, zoneInput } from './modules/commerce/schemas'
 import { database } from './db'
 import { catalogMediaAssets } from './db/schema'
 import { maxImageBytes, mediaAssetsEnabled, prepareProductImage, uploadProductImage, validateImageUpload } from './modules/media/provider'
@@ -125,14 +125,23 @@ app.post('/orders', async (c, next) => {
   after(() => dispatchEmailOutbox())
   return c.json(result)
 })
+function trackingIp(forwarded?: string) {
+  return (process.env.VERCEL ? forwarded?.split(',')[0]?.trim() : undefined) || 'local'
+}
+app.post('/orders/tracking-link', validate('json', trackingLinkInput), async c => {
+  await limitTracking(trackingIp(c.req.header('x-forwarded-for')), 'issue')
+  const { number, lookupToken } = c.req.valid('json')
+  return c.json(await issueTrackingLink(number, lookupToken))
+})
 app.post('/orders/track', validate('json', lookupInput), async c => {
-  const ip = (process.env.VERCEL ? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() : undefined) || 'local'
+  const ip = trackingIp(c.req.header('x-forwarded-for'))
   const { number, phone } = c.req.valid('json')
   return c.json(await lookup(number, phone, ip))
 })
 app.post('/orders/tracking', validate('json', trackingInput), async c => {
-  const { number, token } = c.req.valid('json')
-  return c.json(await track(number, token))
+  const input = c.req.valid('json')
+  if ('privateToken' in input) await limitTracking(trackingIp(c.req.header('x-forwarded-for')), 'resolve')
+  return c.json(await track(input))
 })
 
 const loginBody = z.object({ email: z.email().max(254), password: z.string().min(1).max(72).refine(value => Buffer.byteLength(value) <= 72) })

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { hash } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -6,7 +6,8 @@ import site from '../server/app'
 import { SITE } from '../config/site'
 import { neonFixture } from '../config/demo'
 import { database } from '../server/db'
-import { commerceOrders, commercePromos, deliveryZones } from '../server/db/commerce-schema'
+import { trackingExpiry } from '../server/modules/commerce/service'
+import { commerceTrackingLinks, commerceOrderEvents, commerceOrders, commercePromos, deliveryZones } from '../server/db/commerce-schema'
 import { adminUsers, catalogProducts, catalogVariants } from '../server/db/schema'
 import type { OrderReceipt, QuoteView } from '../lib/commerce'
 import type { Product } from '../lib/catalog/types'
@@ -208,10 +209,12 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect((await change(first.number, 'pending', 'confirmed')).status).toBe(200)
     const cancelled = await Promise.all([change(first.number, 'confirmed', 'cancelled', { reason: 'Fixture cancel' }),
       change(first.number, 'confirmed', 'cancelled', { reason: 'Fixture duplicate' })])
-    expect(cancelled.map(item => item.status).sort()).toEqual([200, 409])
+    // A repeated transition to the current status is an idempotent success.
+    expect(cancelled.map(item => item.status)).toEqual([200, 200])
     expect(await stock(id)).toBe(2)
     const adminDetail = await api('/admin/orders/' + first.number, undefined, { cookie: ownerCookie })
-    expect(await adminDetail.json()).toMatchObject({ items: [{ deducted: 1, restored: 1, unitPrice: 1500 }], order: { status: 'cancelled' } })
+    expect(await adminDetail.json()).toMatchObject({ items: [{ deducted: 1, restored: 1, unitPrice: 1500 }], order: { status: 'cancelled' },
+      events: [{ status: 'pending' }, { status: 'confirmed' }, { status: 'cancelled' }] })
     expect((await database().select().from(commercePromos).where(eq(commercePromos.code, code)))[0].usedCount).toBe(0)
     expect((await api('/admin/promos/' + code, undefined, { method: 'DELETE', cookie: ownerCookie, csrf: true })).status).toBe(409)
   }, 15000)
@@ -281,7 +284,7 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     const removed = await api(skuPath, { version: editor.version }, { ...auth, method: 'DELETE' })
     expect(removed.status).toBe(409)
     expect(await removed.json()).toMatchObject({ error: { code: 'VARIANT_IN_USE' } })
-    expect((await api('/admin/products', { ...editor, product: { ...editor.product, status: 'archived' } }, { ...auth, method: 'PUT' })).status).toBe(200)
+    expect((await api('/admin/products', { ...editor, product: { ...editor.product, active: false, status: 'archived' } }, { ...auth, method: 'PUT' })).status).toBe(200)
     expect((await change(order.number, 'pending', 'cancelled', { reason: 'Archive test' })).status).toBe(200)
     expect(await stock(id)).toBe(1)
     expect(await (await api('/admin/orders/' + order.number, undefined, auth)).json()).toMatchObject({
@@ -359,10 +362,93 @@ describe.skipIf(!url)('COD HTTP API with PostgreSQL', () => {
     expect(await stock(id)).toBeNull()
   })
 
+  it.each(['delivered', 'cancelled'] as const)('rotates private links and enforces the %s deadline', async terminal => {
+    const { id } = await seed(2)
+    const { body } = await quoted(id)
+    const key = randomUUID()
+    const receipt: OrderReceipt = await (await api('/orders', body, { key })).json()
+    const { number, lookupToken } = receipt
+    const issue = () => api('/orders/tracking-link', { number, lookupToken })
+    const resolve = (privateToken: string) => api('/orders/tracking', { privateToken })
+    const [row] = await database().select().from(commerceOrders).where(eq(commerceOrders.number, number))
+    const saved = async () => (await database().select().from(commerceTrackingLinks)
+      .where(eq(commerceTrackingLinks.orderId, row.id)))[0]
+    expect((await api('/orders/tracking-link', { number })).status).toBe(400)
+    const other = await (await api('/orders', body, { key: randomUUID() })).json()
+    expect((await api('/orders/tracking-link', { number: other.number, lookupToken })).status).toBe(404)
+    expect((await resolve(lookupToken)).status).toBe(404)
+    const logs = [vi.spyOn(console, 'log'), vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')]
+    const replies = await Promise.all([issue(), issue()])
+    const tokens = await Promise.all(replies.map(async reply => {
+      expect(reply.headers.get('cache-control')).toBe('no-store')
+      const data = await reply.json()
+      expect(Object.keys(data)).toEqual(['token'])
+      expect(data.token).toMatch(/^[\w-]{43}$/)
+      return data.token as string
+    }))
+    expect(new Set(tokens).size).toBe(2)
+    const stored = await saved()
+    expect(stored.trackingTokenExpiresAt).toBeNull()
+    const active = tokens.find(token => createHash('sha256').update(token).digest('hex') === stored.trackingTokenHash)!
+    expect(active).toBeTruthy()
+    for (const token of tokens) expect(JSON.stringify(stored)).not.toContain(token)
+    expect((await resolve(tokens.find(token => token !== active)!)).status).toBe(404)
+    expect((await api('/orders/tracking', { privateToken: active, number: other.number })).status).toBe(400)
+    const result = await resolve(active)
+    expect(result.headers.get('cache-control')).toBe('no-store')
+    const raw = await result.text()
+    const logged = JSON.stringify(logs.map(spy => spy.mock.calls))
+    for (const spy of logs) spy.mockRestore()
+    for (const secret of [lookupToken, ...tokens, stored.trackingTokenHash]) expect(logged).not.toContain(secret)
+    expect(JSON.parse(raw)).toMatchObject({ number, status: 'pending', events: [{ status: 'pending' }] })
+    for (const value of [id, row.id, key, stored.trackingTokenHash, active, lookupToken, row.phone, ...Object.values(input)]) {
+      expect(raw).not.toContain(value)
+    }
+    expect(await (await api('/orders/receipt', {}, { key })).json()).toEqual(receipt)
+    expect(await stock(id)).toBe(0)
+    if (terminal === 'delivered') {
+      expect((await change(number, 'pending', 'confirmed')).status).toBe(200)
+      expect((await api('/admin/orders/' + number + '/fulfillment', {
+        courier: 'Test', courierReference: '1234', fulfillmentNote: 'Internal',
+      }, { method: 'PUT', cookie: ownerCookie, csrf: true })).status).toBe(200)
+      expect((await change(number, 'confirmed', 'shipped')).status).toBe(200)
+      expect((await saved()).trackingTokenExpiresAt).toBeNull()
+    }
+    const finish = () => change(number, terminal === 'delivered' ? 'shipped' : 'pending', terminal, { reason: 'Private reason' })
+    expect((await finish()).status).toBe(200)
+    const events = await database().select().from(commerceOrderEvents).where(eq(commerceOrderEvents.orderId, row.id))
+    const at = events.find(event => event.status === terminal)!.at
+    const deadline = new Date(at.getTime() + 30 * 86400000)
+    expect((await saved()).trackingTokenExpiresAt).toEqual(deadline)
+    expect((await finish()).status).toBe(200)
+    const finished = await (await resolve(active)).text()
+    expect(JSON.parse(finished).status).toBe(terminal)
+    expect(finished).not.toContain('Private reason')
+    expect(finished).not.toContain('Internal')
+    expect((await saved()).trackingTokenExpiresAt).toEqual(deadline)
+    const replacement = (await (await issue()).json()).token
+    expect((await saved()).trackingTokenExpiresAt).toEqual(deadline)
+    expect((await resolve(active)).status).toBe(404)
+    expect((await resolve(replacement)).status).toBe(200)
+    await database().update(commerceTrackingLinks).set({ trackingTokenExpiresAt: new Date(0) })
+      .where(eq(commerceTrackingLinks.orderId, row.id))
+    const expired = await resolve(replacement)
+    expect(expired.status).toBe(404)
+    expect(await expired.json()).toMatchObject({ error: { code: 'TRACKING_LINK_EXPIRED' } })
+  })
+
   it('throttles repeated failed lookups', async () => {
     const statuses: number[] = []
     for (let index = 0; index < 11; index++) statuses.push((await api('/orders/track', { number: 'QW-0000000000000000', phone: '01212345678' })).status)
     expect(statuses).toContain(404)
     expect(statuses.at(-1)).toBe(429)
   })
+})
+
+it('clears the deadline on active states and anchors a subsequent terminal deadline to its new event', () => {
+  expect(trackingExpiry('delivered', new Date(0))).toEqual(new Date(30 * 86400000))
+  for (const status of ['pending', 'confirmed', 'shipped', 'out_for_delivery'] as const) {
+    expect(trackingExpiry(status, new Date(1))).toBeNull()
+  }
+  expect(trackingExpiry('cancelled', new Date(10000))).toEqual(new Date(30 * 86400000 + 10000))
 })

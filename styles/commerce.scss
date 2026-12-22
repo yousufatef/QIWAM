@@ -73,7 +73,23 @@ body:has(.checkout-shell) .store-header, body:has(.checkout-shell) .store-footer
 .tracking-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; }
 .tracking-heading small { flex-basis: 100%; }
 .tracking-again { width: fit-content; }
+.private-link { min-inline-size: 0; background: var(--color-surface-warm); border-inline-start: .25rem solid var(--color-action-primary); }
+.private-link :is(h2, p) { margin: 0; }
+.private-link small { color: var(--color-text-muted); }
+.private-link input { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; font-size: 1rem; }
+.private-link > button { justify-self: start; }
+.private-link [role=status]:empty { display: none; }
+.private-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+@media (max-width: 40rem) {
+  .private-actions > * { width: 100%; }
+}
 .order-timeline time { color: var(--muted); }
+.order-timeline li { position: relative; padding-inline-start: 1.2rem; }
+.order-timeline li::before { content: ''; position: absolute; inset-inline-start: .15rem; inset-block-start: 1.1rem; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--color-border); }
+.order-timeline li[aria-current]::before { background: var(--color-action-primary); box-shadow: 0 0 0 .15rem var(--color-surface-accent); }
+.commerce-grid .admin-order-item { display: flex; gap: .75rem; align-items: center; min-inline-size: 0; overflow-wrap: anywhere; }
+.commerce-grid .admin-order-thumbnail { flex: none; display: grid; inline-size: 3.5rem; block-size: 3.5rem; }
+.commerce-grid .admin-order-thumbnail > * { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; }
 .checkout-skeleton { display:grid; align-content:start; gap:.8rem; min-block-size:70vh; }
 .checkout-skeleton-breadcrumb { display:flex; gap:.5rem; }
 .checkout-skeleton-breadcrumb .storefront-skeleton { width:3.2rem; height:.6rem; }

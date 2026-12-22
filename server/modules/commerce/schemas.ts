@@ -25,7 +25,11 @@ export const placeInput = quoteInput.extend({
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
 })
 export const lookupInput = z.object({ number, phone: z.string().max(40) })
-export const trackingInput = z.object({ number, token: z.string().max(100) })
+export const trackingInput = z.union([
+  z.strictObject({ number, token: z.string().max(100) }),
+  z.strictObject({ privateToken: z.string().max(100) }),
+])
+export const trackingLinkInput = z.strictObject({ number, lookupToken: z.string().max(100) })
 const optionalField = <T extends z.ZodType>(field: T) => z.preprocess(value => value === '' ? undefined : value, field.optional())
 export const orderQuery = z.object({
   q: optionalField(z.string().trim().max(100)), status: optionalField(z.enum(statuses)),

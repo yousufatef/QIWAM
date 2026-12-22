@@ -4,15 +4,15 @@ import type { z } from 'zod'
 import { governorates } from '../../../config/delivery'
 import { demoPin, neonDemoEnabled, neonDemoSkuPrefix, neonFixture, orderPlacementQuoteOnly, previewOrdersEnabled, previewOrdersRequested, productionOrdersEnabled, vercelPreview } from '../../../config/demo'
 import { variantLabel } from '../../../lib/catalog/copy'
-import { courierHandoffReady, egyptPhone, eligiblePromo, statuses, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type Status, type TrackingView } from '../../../lib/commerce'
+import { courierHandoffReady, egyptPhone, eligiblePromo, privateTokenPattern, statuses, totals, transitions, type DeliveryZone, type OrderReceipt, type QuoteView, type Status, type TrackingView } from '../../../lib/commerce'
 import type { Actor } from '../../../lib/catalog/types'
 import { database } from '../../db'
-import { commerceOrderEvents, commerceOrderItems, commerceOrders, commercePromos, commerceTrackingLimits, deliveryZones } from '../../db/commerce-schema'
+import { commerceOrderEvents, commerceOrderItems, commerceOrders, commercePromos, commerceTrackingLimits, commerceTrackingLinks, deliveryZones } from '../../db/commerce-schema'
 import { catalogProducts, catalogVariants } from '../../db/schema'
 import { CatalogError } from '../../shared/errors'
 import { eligibleCatalog } from '../catalog/service'
 import { lockCatalog, type Transaction } from '../catalog/lock'
-import { orderNumber, type PlaceInput, type QuoteInput, type fulfillmentInput, type orderQuery, type promoInput, type transitionInput, type zoneInput } from './schemas'
+import { orderNumber, type PlaceInput, type QuoteInput, type fulfillmentInput, type orderQuery, type promoInput, type trackingInput, type transitionInput, type zoneInput } from './schemas'
 import { enqueueOrderEmails, enqueueStatusEmail } from '../email/outbox'
 import { notifyAdminTelegram } from '../notifications/telegram-admin'
 
@@ -315,6 +315,8 @@ export async function transitionOrder(number: string, change: z.infer<typeof tra
     }
     const now = new Date()
     await tx.update(commerceOrders).set({ status: change.to, updatedAt: now }).where(eq(commerceOrders.id, order.id))
+    await tx.update(commerceTrackingLinks).set({ trackingTokenExpiresAt: trackingExpiry(change.to, now) })
+      .where(eq(commerceTrackingLinks.orderId, order.id))
     await tx.insert(commerceOrderEvents).values({ orderId: order.id, actorId: actor.id, status: change.to,
       note: change.to === 'cancelled' ? change.reason : undefined, at: now })
     if (!vercelPreview()) await enqueueStatusEmail(tx, { ...order, status: change.to, updatedAt: now }, change.to)
@@ -387,8 +389,9 @@ export async function deletePromotion(code: string, actor: Actor) {
   })
 }
 
-export async function limitTracking(ip: string) {
-  const key = commerceHmac('tracking-limit', ip)
+export async function limitTracking(ip: string, scope: 'phone' | 'issue' | 'resolve' = 'phone') {
+  const key = commerceHmac(scope === 'phone' ? 'tracking-limit' : 'tracking-limit-' + scope, ip)
+  const maximum = scope === 'resolve' ? 180 : scope === 'issue' ? 30 : 10
   const now = new Date()
   const expiresAt = new Date(now.getTime() + 600000)
   const expired = lte(commerceTrackingLimits.expiresAt, now)
@@ -397,7 +400,7 @@ export async function limitTracking(ip: string) {
     .onConflictDoUpdate({ target: commerceTrackingLimits.key, set: {
       hits: sql`case when ${expired} then 1 else ${commerceTrackingLimits.hits} + 1 end`,
       expiresAt: sql`case when ${expired} then excluded."expiresAt" else ${commerceTrackingLimits.expiresAt} end`,
-    }, setWhere: or(expired, lt(commerceTrackingLimits.hits, 10)) }).returning({ hits: commerceTrackingLimits.hits })
+    }, setWhere: or(expired, lt(commerceTrackingLimits.hits, maximum)) }).returning({ hits: commerceTrackingLimits.hits })
   if (!row) throw new CatalogError(429, 'TRACKING_RATE_LIMIT')
   if (row.hits === 1) await db.delete(commerceTrackingLimits).where(lt(commerceTrackingLimits.expiresAt, now))
 }
@@ -413,15 +416,67 @@ export async function lookup(number: string, phone: string, ip: string) {
   return { number, token: trackingToken(order) }
 }
 
-export async function track(number: string, token: string): Promise<TrackingView> {
-  if (!orderNumber.test(number) || !/^[\w-]{43}$/.test(token)) throw trackingMismatch()
+export function trackingExpiry(status: Status, at: Date) {
+  return transitions[status].length ? null : new Date(at.getTime() + 30 * 86400000)
+}
+
+function privateDigest(token: string) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+async function authorizedOrder(tx: Transaction, number: string, token: string, lock = false) {
+  if (!orderNumber.test(number) || !privateTokenPattern.test(token)) throw trackingMismatch()
+  const query = tx.select().from(commerceOrders).where(eq(commerceOrders.number, number))
+  const [order] = await (lock ? query.for('update') : query)
+  if (!order || !timingSafeEqual(Buffer.from(token), Buffer.from(trackingToken(order)))) throw trackingMismatch()
+  return order
+}
+
+export async function issueTrackingLink(number: string, lookupToken: string) {
   return database().transaction(async tx => {
-    const [order] = await tx.select().from(commerceOrders).where(eq(commerceOrders.number, number))
-    if (!order || !timingSafeEqual(Buffer.from(token), Buffer.from(trackingToken(order)))) throw trackingMismatch()
+    await requirePreviewOrderTarget(tx)
+    await requireProductionOrderTarget(tx)
+    // Serialize with status transitions and other issuers. Every successful retry
+    // replaces the previous digest, so only the last committed link works.
+    const order = await authorizedOrder(tx, number, lookupToken, true)
+    let trackingTokenExpiresAt = null
+    if (!transitions[order.status].length) {
+      const [event] = await tx.select({ at: commerceOrderEvents.at }).from(commerceOrderEvents)
+        .where(and(eq(commerceOrderEvents.orderId, order.id), eq(commerceOrderEvents.status, order.status)))
+        .orderBy(desc(commerceOrderEvents.id)).limit(1)
+      trackingTokenExpiresAt = trackingExpiry(order.status, event?.at ?? order.updatedAt)
+      if (!trackingTokenExpiresAt || trackingTokenExpiresAt.getTime() <= Date.now()) throw trackingMismatch()
+    }
+    const token = randomBytes(32).toString('base64url')
+    const values = { trackingTokenHash: privateDigest(token), trackingTokenExpiresAt }
+    await tx.insert(commerceTrackingLinks).values({ orderId: order.id, ...values })
+      .onConflictDoUpdate({ target: commerceTrackingLinks.orderId, set: values })
+    return { token }
+  })
+}
+
+export async function track(input: z.infer<typeof trackingInput>): Promise<TrackingView> {
+  return database().transaction(async tx => {
+    const portable = 'privateToken' in input
+    let order: Order
+    if (portable) {
+      if (!privateTokenPattern.test(input.privateToken)) throw trackingMismatch()
+      await requirePreviewOrderTarget(tx)
+      await requireProductionOrderTarget(tx)
+      const [link] = await tx.select({ order: commerceOrders, expiresAt: commerceTrackingLinks.trackingTokenExpiresAt })
+        .from(commerceTrackingLinks).innerJoin(commerceOrders, eq(commerceTrackingLinks.orderId, commerceOrders.id))
+        .where(eq(commerceTrackingLinks.trackingTokenHash, privateDigest(input.privateToken)))
+      if (!link) throw trackingMismatch()
+      if (link.expiresAt && link.expiresAt.getTime() <= Date.now()) throw new CatalogError(404, 'TRACKING_LINK_EXPIRED')
+      order = link.order
+    } else order = await authorizedOrder(tx, input.number, input.token)
     const { items, events } = await history(tx, order.id)
     const { status, subtotal, discount, deliveryFee, total, city, zoneName, locale, daysMin, daysMax, courier, courierReference } = order
-    return { number, status, subtotal, discount, deliveryFee, total, city, zone: zoneName, locale, daysMin, daysMax, courier, courierReference,
-      lines: items.map(({ variantId, sku, title, option, unitPrice, qty, image }) => ({ id: variantId, sku, title, option, unitPrice, qty, image })),
+    return { number: order.number, createdAt: order.createdAt.toISOString(), status, subtotal, discount, deliveryFee, total, daysMin, daysMax,
+      ...(!portable && { city, zone: zoneName, locale, courier, courierReference }),
+      lines: items.map(({ variantId, sku, title, option, unitPrice, qty, image }, index) => ({
+        ...(portable ? { id: String(index) } : { id: variantId, sku }), title, option, unitPrice, qty, image,
+      })),
       events: events.map(({ status, at }) => ({ status, at: at.toISOString() })),
     }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })

@@ -67,14 +67,19 @@ export function StoreHeader({ locale, departments = fallbackDepartments, hasOffe
     return () => observer.disconnect()
   }, [raw])
   return <>
-    <a className="skip-link" href="#main-content">{t.skip}</a>
+    <a className="skip-link" href="#main-content" onClick={event => {
+      if (raw === '/track' && window.location.hash) {
+        event.preventDefault()
+        document.getElementById('main-content')?.focus()
+      }
+    }}>{t.skip}</a>
     <header className="store-header">
       <div className="store-meta"><div className="site-width">
         <span>{t.note}</span>
         <a href={pathFor(other, raw)} lang={other} onClick={event => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
           event.preventDefault()
-          window.location.assign(pathFor(other, raw) + window.location.search)
+          window.location.assign(pathFor(other, raw) + window.location.search + (raw === '/track' ? window.location.hash : ''))
         }}>{other === 'ar' ? 'العربية' : 'English'}</a>
       </div></div>
       <div className="site-width store-toolbar">
