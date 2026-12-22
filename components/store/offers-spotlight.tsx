@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { motion, useReducedMotion, type Variants } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react'
 import { useId, useState } from 'react'
 import { money, pathFor } from '@/lib/catalog/copy'
 import type { StoreOffer } from '@/lib/catalog/offers'
@@ -21,8 +21,14 @@ const reveal: Variants = {
   visible: { opacity: 1, y: 0, transition: { duration: .42, ease: 'easeOut' } },
 }
 
+const slide: Variants = {
+  enter: (offset: number) => ({ opacity: 0, x: offset }),
+  center: { opacity: 1, x: 0 },
+  exit: (offset: number) => ({ opacity: 0, x: -offset }),
+}
+
 export function OffersSpotlight({ offers, locale }: { offers: StoreOffer[]; locale: Locale }) {
-  const [index, setIndex] = useState(0)
+  const [{ index, direction }, setSlide] = useState({ index: 0, direction: 0 })
   const ringId = useId()
   const reduced = useReducedMotion()
   const offer = offers[index] ?? offers[0]
@@ -37,17 +43,23 @@ export function OffersSpotlight({ offers, locale }: { offers: StoreOffer[]; loca
     .format((variant.price - original) / original)
   const t = copy[locale]
   const rtl = locale === 'ar'
-  const step = (delta: number) => setIndex(current => (current + delta + offers.length) % offers.length)
+  const step = (delta: number) => setSlide(current => ({
+    index: (current.index + delta + offers.length) % offers.length,
+    direction: rtl ? -delta : delta,
+  }))
+  const offset = reduced ? 0 : direction * 36
 
   return <motion.article className="offer-spotlight" variants={reveal}
     initial={reduced ? false : 'hidden'} whileInView="visible" viewport={{ once: true, amount: .15 }}>
     <div className="offer-visual">
       {image && <Link className="offer-image" href={href} aria-label={title}>
-        <motion.span variants={{ hidden: { opacity: 0, scale: .96 }, visible: { opacity: 1, scale: 1 } }}
-          transition={{ duration: .55, ease: 'easeOut' }}>
-          <Image src={image.url} alt={localized(image.alt, locale) || title} width={900} height={900}
-            sizes="(max-width: 44rem) 80vw, (max-width: 80rem) 40vw, 500px" unoptimized />
-        </motion.span>
+        <AnimatePresence initial={false} custom={offset}>
+          <motion.span key={variant.id} custom={offset} variants={slide} initial="enter" animate="center" exit="exit"
+            transition={{ duration: reduced ? 0 : .32, ease: 'easeOut' }}>
+            <Image src={image.url} alt={localized(image.alt, locale) || title} width={900} height={900}
+              sizes="(max-width: 44rem) 80vw, (max-width: 80rem) 40vw, 500px" unoptimized />
+          </motion.span>
+        </AnimatePresence>
       </Link>}
       <motion.span className="offer-discount" variants={{ hidden: { scale: .85, opacity: 0 }, visible: { scale: 1, opacity: 1 } }}
         transition={{ duration: .35, delay: .22 }}>
@@ -62,7 +74,8 @@ export function OffersSpotlight({ offers, locale }: { offers: StoreOffer[]; loca
           </text>
           <path fill="currentColor" d="m50 6 3 4-3 4-3-4zm0 80 3 4-3 4-3-4zM6 50l4-3 4 3-4 3zm80 0 4-3 4 3-4 3z" />
         </motion.svg>
-        <bdi>{discount}</bdi>
+        <motion.bdi key={variant.id} initial={offset ? { opacity: 0, scale: .85 } : false}
+          animate={{ opacity: 1, scale: 1 }} transition={{ duration: .25 }}>{discount}</motion.bdi>
       </motion.span>
       {offers.length > 1 && <>
         <button type="button" className="offer-prev" aria-label={t.previous} onClick={() => step(-1)}>
@@ -76,11 +89,14 @@ export function OffersSpotlight({ offers, locale }: { offers: StoreOffer[]; loca
     <motion.div className="offer-details" variants={{ visible: { transition: { delayChildren: .12, staggerChildren: .07 } } }}>
       <motion.span className="offer-label" variants={reveal}>{t.label}</motion.span>
       <motion.div aria-live="polite" aria-atomic="true" variants={reveal}>
-        <h2 id="home-offers-title">{title}</h2>
-        <div className="offer-prices">
-          <strong><bdi>{money(variant.price, locale)}</bdi></strong>
-          <del><span className="offer-sr">{t.original} </span><bdi>{money(original, locale)}</bdi></del>
-        </div>
+        <motion.div key={variant.id} initial={offset ? { opacity: 0, x: offset / 2 } : false}
+          animate={{ opacity: 1, x: 0 }} transition={{ duration: .3, ease: 'easeOut' }}>
+          <h2 id="home-offers-title">{title}</h2>
+          <div className="offer-prices">
+            <strong><bdi>{money(variant.price, locale)}</bdi></strong>
+            <del><span className="offer-sr">{t.original} </span><bdi>{money(original, locale)}</bdi></del>
+          </div>
+        </motion.div>
       </motion.div>
       <motion.div className="offer-actions" variants={reveal}>
         <Link className="button offer-shop" href={href}>{t.shop}

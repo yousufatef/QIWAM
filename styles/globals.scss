@@ -40,7 +40,7 @@ input:not([type=checkbox]), select, textarea { width: 100%; min-width: 0; min-bl
 input[type=checkbox] { accent-color: var(--accent); }
 textarea { min-block-size: 4.5rem; }
 button, .button, .q-button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-block-size: var(--control-target); border: 1px solid var(--color-action-primary); border-radius: var(--radius-action); background: var(--color-action-primary); color: var(--color-on-action); padding: .55rem .9rem; cursor: pointer; text-decoration: none; text-align: center; font-weight: 650; }
-:is(button, .button, .q-button):hover:not(:disabled) { background: var(--color-action-primary-hover); border-color: var(--color-action-primary-hover); }
+:is(button, .button, .q-button):hover:not(:disabled) { background: var(--color-action-primary-hover); border-color: var(--color-action-primary-hover); color: var(--color-on-action); }
 .q-button:active:not(:disabled), .icon-action:active:not(:disabled) { filter: brightness(.94); }
 button:disabled { cursor: default; opacity: .55; }
 .secondary, .q-button--secondary { color: var(--color-action-primary); background: var(--color-surface); }

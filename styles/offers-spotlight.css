@@ -21,8 +21,8 @@
   border-radius: var(--radius-card);
   background: var(--surface);
 }
-.offer-image { @apply absolute inset-0; border-radius: inherit; }
-.offer-image span { @apply block h-full w-full; padding: 1.75rem 3rem; }
+.offer-image { @apply absolute inset-0 overflow-hidden; border-radius: inherit; }
+.offer-image span { @apply absolute inset-0 block h-full w-full; padding: 1.75rem 3rem; }
 .offer-image img { @apply block h-full w-full object-contain; }
 .offer-discount {
   @apply absolute grid place-items-center overflow-hidden rounded-full font-bold;
@@ -50,7 +50,7 @@
 }
 .offer-prev { inset-inline-start: .25rem; }
 .offer-next { inset-inline-end: .25rem; }
-.offer-visual button:hover:not(:disabled) { background: var(--accent-soft); }
+.offer-visual button:hover:not(:disabled) { background: var(--accent-soft); color: var(--offer-ink); }
 .offer-details { @apply min-w-0; }
 .offer-label {
   @apply block font-bold uppercase;

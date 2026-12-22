@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useAnimate, useReducedMotion } from 'motion/react'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { pathFor, sorts, ui } from '@/lib/catalog/copy'
+import { SortControl } from './sort-control'
+import { pathFor, ui } from '@/lib/catalog/copy'
 import { localized } from '@/lib/catalog/rules'
 import type { StoreOffer } from '@/lib/catalog/offers'
 import type { Locale } from '@/lib/catalog/types'
@@ -83,12 +84,8 @@ export function OffersExperience({ offers, locale }: { offers: StoreOffer[]; loc
     </div> : <>
       <div className="offers-toolbar">
         <span>{t.count(offers.length)}</span>
-        {offers.length > 1 && <label>
-          <span>{t.sort}</span>
-          <select value={sort} onChange={event => changeSort(event.target.value)}>
-            {offerSorts.map(key => <option key={key} value={key}>{sorts[key][locale]}</option>)}
-          </select>
-        </label>}
+        {offers.length > 1 && <SortControl label={t.sort} locale={locale}
+          selectedSort={sort} options={offerSorts} onChange={changeSort} />}
       </div>
       <div className="offers-grid">
         {results.map(({ product, variant }, index) => {

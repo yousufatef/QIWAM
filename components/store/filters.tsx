@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { attributes, categories as legacyCategories, flavorLabels, productForms } from '@/config/catalog'
-import { bands, sorts, ui } from '@/lib/catalog/copy'
+import { SortControl } from './sort-control'
+import { bands, ui } from '@/lib/catalog/copy'
 import { filterCatalog, type Filters } from '@/lib/catalog/discovery'
 import { listingQuery } from '@/lib/catalog/listing'
 import { localized } from '@/lib/catalog/rules'
@@ -72,7 +73,6 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
   const [draft, setDraft] = useState(selection)
   const [opened, setOpened] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
-  const sortMenu = useRef<HTMLDetailsElement>(null)
   const router = useRouter()
   const t = menus[locale]
   const dept = draft.department ?? (draft.category ? categories[draft.category]?.department : undefined)
@@ -125,15 +125,6 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
     desktop.addEventListener('change', closeOnDesktop)
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [])
-  useEffect(() => {
-    const menu = sortMenu.current
-    if (!menu) return
-    const dismissOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false
-    }
-    document.addEventListener('pointerdown', dismissOutside)
-    return () => document.removeEventListener('pointerdown', dismissOutside)
-  }, [])
 
   function apply(next: Filters) {
     void closeAnimatedDialog(dialog.current)
@@ -180,28 +171,8 @@ export function FiltersPanel({ locale, action, products, facets, selection, lock
       </Button>
       {results > 0 && <p className="catalog-count" role="status">{locale === 'ar' ? <>{ui.results.ar} <bdi>{formatCount.format(results)}</bdi></> :
         <><bdi>{formatCount.format(results)}</bdi> {results === 1 ? 'result' : 'results'}</>}</p>}
-      <details className="sort-control" ref={sortMenu} onKeyDown={event => {
-        if (event.key !== 'Escape' || !event.currentTarget.open) return
-        event.stopPropagation()
-        event.currentTarget.open = false
-        event.currentTarget.querySelector('summary')?.focus()
-      }} onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-      }}>
-        <summary><span><small>{t.sort}</small><strong>{sorts[selectedSort][locale]}</strong></span><StoreIcon name="chevron-down" /></summary>
-        <ul aria-label={t.sort}>
-          {Object.entries(sorts).map(([code, label]) => <li key={code}><button type="button" value={code}
-            aria-pressed={code === selectedSort} onClick={() => {
-              if (sortMenu.current) {
-                sortMenu.current.open = false
-                sortMenu.current.querySelector('summary')?.focus()
-              }
-              if (code !== selectedSort) apply(changed(selection, 'sort', code, categories))
-            }}>
-            {label[locale]}{code === selectedSort && <StoreIcon name="check" />}
-          </button></li>)}
-        </ul>
-      </details>
+      <SortControl label={t.sort} locale={locale} selectedSort={selectedSort}
+        onChange={code => apply(changed(selection, 'sort', code, categories))} />
     </div>
     {active.length > 0 && <ul className="catalog-applied" aria-label={t.applied}>
       {active.map(filter => <li key={filter.key}><Button type="button" variant="secondary" onClick={() => apply(filter.next)}
